@@ -201,9 +201,17 @@ func (s *Server) registerConfig() {
 		Component string `query:"component" doc:"Only the entries that apply to this component"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getCatalog", Method: http.MethodGet, Path: "/config/catalog/{project}",
-		Summary: "Settings catalog of a project: every setting with type, default, docs and impact", Tags: tags},
+		Summary: "Settings catalog of a project: every setting with type, default, docs and impact", Tags: tags,
+		Description: "Needs config.read; the BIND catalog (bind) also opens with dns.read, because the DNS pages type every BIND option from it."},
 		func(ctx context.Context, in *catalogInput) (*struct{ Body CatalogDocs }, error) {
-			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+			if in.Project == catalog.Bind {
+				// The DNS pages' option editors read the BIND catalog.
+				if _, err := require(ctx, auth.PermDNSRead); err != nil {
+					if _, err := require(ctx, auth.PermConfigRead); err != nil {
+						return nil, err
+					}
+				}
+			} else if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
 			cat, err := catalog.Default()

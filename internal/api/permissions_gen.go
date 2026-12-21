@@ -51,7 +51,7 @@ var operationAuth = map[string]opAuth{
 	"getBackupSchedule":           {Permissions: []string{"backup.full"}},
 	"getBackupSettings":           {Permissions: []string{"backup.full"}},
 	"getBackupStatus":             {Permissions: []string{"backup.full"}},
-	"getCatalog":                  {Permissions: []string{"config.read"}},
+	"getCatalog":                  {Conditional: []string{"config.read", "dns.read"}},
 	"getCatalogSchema":            {Permissions: []string{"config.read"}},
 	"getComponent":                {Permissions: []string{"config.read"}},
 	"getConfigFile":               {Permissions: []string{"config.read"}},

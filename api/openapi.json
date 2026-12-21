@@ -14351,6 +14351,7 @@
     },
     "/config/catalog/{project}": {
       "get": {
+        "description": "Needs config.read; the BIND catalog (bind) also opens with dns.read, because the DNS pages type every BIND option from it.",
         "operationId": "getCatalog",
         "parameters": [
           {
@@ -14407,7 +14408,8 @@
         "tags": [
           "config"
         ],
-        "x-permission": "config.read"
+        "x-permission": "",
+        "x-permission-conditional": "config.read dns.read"
       }
     },
     "/config/catalog/{project}/schema": {
@@ -15459,7 +15461,8 @@
         "summary": "Ask a DNS server one question with dig: the answer, authority and additional sections, flags, response code and timing",
         "tags": [
           "dns"
-        ]
+        ],
+        "x-permission": "dns.read"
       }
     },
     "/dns/plan": {

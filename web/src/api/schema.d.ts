@@ -852,7 +852,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Settings catalog of a project: every setting with type, default, docs and impact */
+        /**
+         * Settings catalog of a project: every setting with type, default, docs and impact
+         * @description Needs config.read; the BIND catalog (bind) also opens with dns.read, because the DNS pages type every BIND option from it.
+         */
         get: operations["getCatalog"];
         put?: never;
         post?: never;
