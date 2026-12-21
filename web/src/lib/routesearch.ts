@@ -52,3 +52,52 @@ export function validateDashboardsSearch(s: Record<string, unknown>): {
 } {
   return typeof s.board === 'string' && /^[a-z0-9-]{1,40}$/.test(s.board) ? { board: s.board } : {}
 }
+
+/* ---------- DNS ---------- */
+
+export const ZONE_TABS = ['records', 'settings', 'dnssec', 'history'] as const
+export type ZoneTab = (typeof ZONE_TABS)[number]
+
+/** validateZoneSearch keeps a zone page's tab (/zones/example.net?tab=settings). */
+export function validateZoneSearch(s: Record<string, unknown>): { tab?: ZoneTab } {
+  return typeof s.tab === 'string' && (ZONE_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as ZoneTab } : {}
+}
+
+export const SERVER_TABS = ['listeners', 'recursion', 'access', 'tsig', 'views', 'logging', 'options'] as const
+export type ServerTab = (typeof SERVER_TABS)[number]
+
+/** validateServerSearch keeps the DNS server page's tab (/server?tab=tsig). */
+export function validateServerSearch(s: Record<string, unknown>): { tab?: ServerTab } {
+  return typeof s.tab === 'string' && (SERVER_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as ServerTab } : {}
+}
+
+export const DEPLOYMENT_TABS = ['pending', 'review', 'deploy', 'status'] as const
+export type DeploymentTab = (typeof DEPLOYMENT_TABS)[number]
+
+/** validateDeploymentsSearch keeps the Deployments tab and the job a
+ * deployment follows (/deployments?tab=deploy&job=42). */
+export function validateDeploymentsSearch(s: Record<string, unknown>): { tab?: DeploymentTab; job?: number } {
+  const out: { tab?: DeploymentTab; job?: number } = {}
+  if (typeof s.tab === 'string' && (DEPLOYMENT_TABS as readonly string[]).includes(s.tab)) out.tab = s.tab as DeploymentTab
+  const j = typeof s.job === 'number' ? s.job : typeof s.job === 'string' ? Number(s.job) : NaN
+  if (Number.isInteger(j) && j > 0) out.job = j
+  return out
+}
+
+/** validateLookupSearch keeps a lookup's question in the URL, so other
+ * pages can link to it (/lookup?name=www.example.net&type=A). */
+export function validateLookupSearch(s: Record<string, unknown>): { name?: string; type?: string; server?: string } {
+  const out: { name?: string; type?: string; server?: string } = {}
+  if (typeof s.name === 'string' && s.name.length <= 255) out.name = s.name
+  if (typeof s.type === 'string' && /^[A-Z0-9]{1,10}$/.test(s.type)) out.type = s.type
+  if (typeof s.server === 'string' && s.server.length <= 64) out.server = s.server
+  return out
+}
+
+export const DNSSEC_TABS = ['policies', 'builtin', 'zones'] as const
+export type DnssecTab = (typeof DNSSEC_TABS)[number]
+
+/** validateDnssecSearch keeps the DNSSEC page's tab (/dnssec?tab=zones). */
+export function validateDnssecSearch(s: Record<string, unknown>): { tab?: DnssecTab } {
+  return typeof s.tab === 'string' && (DNSSEC_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as DnssecTab } : {}
+}
