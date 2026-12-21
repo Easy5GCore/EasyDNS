@@ -84,6 +84,42 @@ func TestSerialFollowsContent(t *testing.T) {
 	}
 }
 
+// TestSerialAboveFloor: a serial a failed deployment wrote (and put back)
+// is never reused: the next change goes above it, while an unchanged zone
+// keeps its deployed serial.
+func TestSerialAboveFloor(t *testing.T) {
+	p := minimalPlan()
+	first, err := Render(p, RenderInput{Now: fixedNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := map[string]ZoneState{}
+	floor := map[string]uint32{}
+	for _, z := range first.Zones {
+		prior[z.Path] = z.State()
+		floor[z.Path] = z.Serial + 5 // a failed deployment went this far
+	}
+	same, err := Render(p, RenderInput{Prior: prior, Floor: floor, Now: fixedNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range same.Zones {
+		if z.Changed || z.Serial != 2026122101 {
+			t.Errorf("unchanged zone %s: %+v", z.Zone, z)
+		}
+	}
+	p.Zones[0].Records[7].Data = []string{"192.0.2.82"}
+	changed, err := Render(p, RenderInput{Prior: prior, Floor: floor, Now: fixedNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range changed.Zones {
+		if z.Zone == "example.net" && (!z.Changed || z.Serial != 2026122107) {
+			t.Errorf("changed zone above the floor: %+v", z)
+		}
+	}
+}
+
 // TestSerialNeverGoesBackOnSplit: a zone shared between views gets a file
 // per view once it has host-local records; the new file continues from the
 // zone's deployed serial instead of restarting at today's first.

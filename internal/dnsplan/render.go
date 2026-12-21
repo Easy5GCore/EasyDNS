@@ -20,6 +20,10 @@ type RenderInput struct {
 	// serial and content hash. A zone keeps its serial while its content
 	// is unchanged.
 	Prior map[string]ZoneState
+	// Floor is, by path, the highest serial any deployment wrote to the
+	// file, one that was put back included: a bumped serial exceeds it, so
+	// a secondary that saw it still transfers the next change.
+	Floor map[string]uint32
 	// Now dates new serials (YYYYMMDDnn); zero = the current time.
 	Now time.Time
 }
@@ -103,7 +107,7 @@ func Render(p Plan, in RenderInput) (*Output, error) {
 				// zone's highest deployed serial, never below it.
 				prior.Serial, ok = zoneFloor(in.Prior, z.Name)
 			}
-			zf := settle(render, prior, ok, now)
+			zf := settle(render, prior, ok, in.Floor[inst.path], now)
 			zf.Zone, zf.View, zf.Path = z.Name, inst.view, inst.path
 			out.Files[inst.path] = render(zf.Serial)
 			out.Zones = append(out.Zones, zf)
@@ -135,14 +139,19 @@ func zoneFloor(prior map[string]ZoneState, zone string) (uint32, bool) {
 }
 
 // settle gives a zone its serial: the prior one while the content (hashed
-// with serial 0) is unchanged, else a newer YYYYMMDDnn, always increasing.
-func settle(render func(uint32) string, prior ZoneState, havePrior bool, now time.Time) ZoneFile {
+// with serial 0) is unchanged, else a newer YYYYMMDDnn, always increasing
+// (above floor too).
+func settle(render func(uint32) string, prior ZoneState, havePrior bool, floor uint32, now time.Time) ZoneFile {
 	sum := sha256.Sum256([]byte(render(0)))
 	hash := "sha256:" + hex.EncodeToString(sum[:])
 	if havePrior && prior.Hash == hash && prior.Serial != 0 {
 		return ZoneFile{Serial: prior.Serial, Hash: hash}
 	}
-	return ZoneFile{Serial: NextSerial(prior.Serial, havePrior, now), Hash: hash, Changed: true}
+	prev := prior.Serial
+	if floor != 0 && (!havePrior || int32(floor-prev) > 0) {
+		prev, havePrior = floor, true
+	}
+	return ZoneFile{Serial: NextSerial(prev, havePrior, now), Hash: hash, Changed: true}
 }
 
 // NextSerial is the serial after prev: YYYYMMDD01 of today (UTC), or prev
@@ -172,7 +181,7 @@ func renderZoneFile(z *Zone, view string, sets []visible, serial uint32) string 
 		in = " in view " + view
 	}
 	fmt.Fprintf(&b, "; Zone %s%s: %s.\n", z.Name, in, what)
-	b.WriteString("; Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next\n; DNS deployment merges them into its new rendering.\n")
+	b.WriteString("; Managed by EasyDNS: rendered from the DNS plan. Edit the records in EasyDNS:\n; the next DNS deployment replaces changes made to this file.\n")
 	ttl := z.DefaultTTL
 	if ttl == 0 {
 		ttl = DefaultZoneTTL

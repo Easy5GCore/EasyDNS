@@ -1,6 +1,6 @@
 ; Zone dyn.example.net: primary zone.
-; Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
-; DNS deployment merges them into its new rendering.
+; Managed by EasyDNS: rendered from the DNS plan. Edit the records in EasyDNS:
+; the next DNS deployment replaces changes made to this file.
 $TTL 3600
 dyn.example.net.                        3600    IN SOA    ns1.dyn.example.net. hostmaster.dyn.example.net. 2026122101 3600 900 1209600 300
 dyn.example.net.                        3600    IN NS     ns1.example.net.

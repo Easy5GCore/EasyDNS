@@ -1,2 +1,2 @@
-/var/lib/bind/easydns/zones/db.dyn.example.net view="" serial=2026122101 changed=true sha256:84c5ac2359e87deb7876893623d4d94a3c1152b85f773f7652e3dccbde829d80
-/var/lib/bind/easydns/zones/db.example.net view="" serial=2026122101 changed=true sha256:882382c5c59cafae6cbd8657489fb35248323aa69ef43578f037b8cfeb2fb5b9
+/var/lib/bind/easydns/zones/db.dyn.example.net view="" serial=2026122101 changed=true sha256:29d149b8e00f57470bac0485ba4f6b7821158b5c3c0f67ef3e920db30ad276a0
+/var/lib/bind/easydns/zones/db.example.net view="" serial=2026122101 changed=true sha256:8282a342f066c5f1da319d26e9a9a71d589aa38efe116f7b017124f2b8683251

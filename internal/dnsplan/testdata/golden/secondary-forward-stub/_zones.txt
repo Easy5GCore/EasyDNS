@@ -1,1 +1,1 @@
-/var/lib/bind/easydns/zones/db.root-redirect view="" serial=2026122101 changed=true sha256:e863f32f35e3dccc93e5e759a6fc2fcd2bd7a4694458ca274d1cad68e5cac553
+/var/lib/bind/easydns/zones/db.root-redirect view="" serial=2026122101 changed=true sha256:731b2ab53ca17412d94d00c2effd2a11a5053deecb3612c24df33b058e37c4d6

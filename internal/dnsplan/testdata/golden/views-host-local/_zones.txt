@@ -1,4 +1,4 @@
-/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa.default view="default" serial=2026122101 changed=true sha256:90d6474044b63c2ceb4d203dfa0221a58bf17094b5731a7c446fe0eab4ee4e84
-/var/lib/bind/easydns/zones/db.5gc.mnc001.mcc001.3gppnetwork.org.core-01 view="core-01" serial=2026122101 changed=true sha256:9b62b2394d8cb34428ed804ac0d771dc47c7179c06ad77a50055bd2e2dd8c3ec
-/var/lib/bind/easydns/zones/db.5gc.mnc001.mcc001.3gppnetwork.org.default view="default" serial=2026122101 changed=true sha256:a665abd3351f89aebad1c8b08d0df7aa6a203738b6a56bb5cb347c174f98ce7d
-/var/lib/bind/easydns/zones/db.example.net.core-01 view="core-01" serial=2026122101 changed=true sha256:050a6acd4f9d987a7788741c920aaa5ef506414c3105ae4027ce9116e01aaabc
+/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa.default view="default" serial=2026122101 changed=true sha256:52a4b6a06bd65db4077c7f8c980e957ea809d178cdfb2014a5e904e3c92548cb
+/var/lib/bind/easydns/zones/db.5gc.mnc001.mcc001.3gppnetwork.org.core-01 view="core-01" serial=2026122101 changed=true sha256:476813e836cc6dc5c281610f38eabf94960a55b46fddd1f552720d4cdad492bf
+/var/lib/bind/easydns/zones/db.5gc.mnc001.mcc001.3gppnetwork.org.default view="default" serial=2026122101 changed=true sha256:6995d773f2874d274fc17fb41196190f32cbb8fb6d5786e8dc8b6cd4c94ffe6f
+/var/lib/bind/easydns/zones/db.example.net.core-01 view="core-01" serial=2026122101 changed=true sha256:16a4200b49e64555d49e8e15db335b4ae2c1335f1f3d8caa7199866ec1d13857

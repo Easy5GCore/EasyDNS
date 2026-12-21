@@ -1,2 +1,2 @@
-/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa view="" serial=2026122101 changed=true sha256:42d4b0d8f062cc289a148a38dbeae1cee163f2801d5560dc8e06b480a42738d4
-/var/lib/bind/easydns/zones/db.example.net view="" serial=2026122101 changed=true sha256:882382c5c59cafae6cbd8657489fb35248323aa69ef43578f037b8cfeb2fb5b9
+/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa view="" serial=2026122101 changed=true sha256:07fd5840f35151316fdf15900b65426f0b1f7a30ca2a48248d9e8f3582f2c118
+/var/lib/bind/easydns/zones/db.example.net view="" serial=2026122101 changed=true sha256:8282a342f066c5f1da319d26e9a9a71d589aa38efe116f7b017124f2b8683251
