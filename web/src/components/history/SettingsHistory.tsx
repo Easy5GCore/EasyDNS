@@ -105,9 +105,12 @@ export function SettingsHistoryDialog({ kind, open, onOpenChange }: { kind: Sett
       full
       title={`History: ${list.data?.title ?? ''}`}
       description={
-        list.data?.confirm
-          ? 'Every version is kept. A rollback is checked like a new change, then reverted unless you confirm it in time.'
-          : 'Every version is kept. A rollback is checked like saving the settings, and recorded as a new version.'
+        (kind === 'dns' ? 'The newest 100 deployed versions are kept. ' : 'The newest 200 versions are kept. ') +
+        (list.data?.confirm
+          ? 'A rollback is checked like a new change, then reverted unless you confirm it in time.'
+          : kind === 'dns'
+            ? 'A rollback is checked and deployed like a new deployment, and recorded as a new version.'
+            : 'A rollback is checked like saving the settings, and recorded as a new version.')
       }
     >
       {list.isLoading ? (

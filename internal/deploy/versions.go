@@ -97,6 +97,8 @@ type RollbackRequest struct {
 	// settings.
 	Draft string
 	Actor audit.Actor
+	// Reason is recorded in the new version's summary.
+	Reason string
 }
 
 // ErrDraftPending means the rollback must be told what to do with the
@@ -120,7 +122,7 @@ func (p *Provisioner) Rollback(ctx context.Context, req RollbackRequest) (uint64
 	}
 	t := pv.Target
 	job, err := p.Deploy(ctx, DeployRequest{Plan: &t, Expect: pv.Preview.Expect, Actor: req.Actor, Source: SourceRollback, RollbackOf: req.ID,
-		KeepDraft: pv.DraftDiffers && req.Draft == "keep"})
+		Reason: req.Reason, KeepDraft: pv.DraftDiffers && req.Draft == "keep"})
 	return job, pv, err
 }
 

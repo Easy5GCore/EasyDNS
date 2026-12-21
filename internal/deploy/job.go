@@ -30,6 +30,8 @@ type DeployRequest struct {
 	Source string
 	// RollbackOf is the version a rollback redeploys.
 	RollbackOf uint64
+	// Reason, for a rollback, is recorded in the version's summary.
+	Reason string
 	// KeepDraft leaves the saved draft as it is.
 	KeepDraft bool
 	// Title and Trigger name the job (a redeploy after a restore).
@@ -280,6 +282,9 @@ func (r *run) spec() jobs.Spec {
 			sum := summary(c.target)
 			if r.req.RollbackOf != 0 {
 				sum = fmt.Sprintf("rollback to version %d: %s", r.req.RollbackOf, sum)
+				if r.req.Reason != "" {
+					sum += " (" + r.req.Reason + ")"
+				}
 			}
 			var actorID uint64
 			if r.req.Actor.Type == "user" {

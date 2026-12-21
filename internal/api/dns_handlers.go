@@ -442,7 +442,7 @@ func (d dnsSites) PreviewRollback(ctx context.Context, id uint64, pv *HistoryPre
 }
 
 func (d dnsSites) Rollback(ctx context.Context, id uint64, in HistoryRollbackRequest, actor audit.Actor) (uint64, error) {
-	job, _, err := d.p.Rollback(ctx, deploy.RollbackRequest{ID: id, Expect: in.Expect, Draft: in.Draft, Actor: actor})
+	job, _, err := d.p.Rollback(ctx, deploy.RollbackRequest{ID: id, Expect: in.Expect, Draft: in.Draft, Actor: actor, Reason: in.Reason})
 	var pe *deploy.ProblemsError
 	switch {
 	case err == nil:
