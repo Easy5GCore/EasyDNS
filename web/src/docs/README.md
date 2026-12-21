@@ -18,13 +18,13 @@ the rules below.
 - Pages: `web/src/docs/<section>/<slug>.md`, served at `/docs/<section>/<slug>`.
 - Sections, in order (directory = section id), each with its pages in order:
   - `getting-started` (order 1): overview, install, first-setup
+  - `dns` (order 2): zones-and-records, dns-server, dnssec, deployments-and-rollback,
+    setup-wizard, lookup (telecom DNS and the integrations get their pages when those land)
   - `network` (order 3): interfaces-and-addresses, firewall, changes-and-rollback, routing,
     dynamic-routing
   - `operations` (order 4): configuration-and-deploy, components (one guide for every
     `/config/<component>` page), health, services, dashboards-and-metrics, logs,
     users-roles-and-tokens, audit, security-best-practices, secret-rotation, backup-and-restore
-  - Order 2 is kept for the DNS section (zones, telecom DNS, the DNS server, DNSSEC, deployments),
-    which comes with those pages.
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,
   `icon` (a lucide-react icon name from `web/src/lib/docs/icon-names.ts`; add new ones there and in
   `web/src/components/docs/icons.tsx`).

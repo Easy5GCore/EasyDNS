@@ -16,6 +16,9 @@ Every file EasyDNS manages can be seen and changed in the GUI, either as individ
 
 **The live files are the truth.** EasyDNS doesn't keep a private model of these files that it renders over them: it reads and edits the files on disk. A change made over SSH shows up in the GUI, and a change made in the GUI is an ordinary edit you can read in the file.
 
+> [!IMPORTANT]
+> BIND is the exception: its DNS configuration is made on the DNS pages ([Zones](/zones), [DNS server](/server), [DNSSEC](/dnssec)) as one DNS plan, and deployed from [Deployments](/deployments), not applied here. The plan renders `named.conf.options`, `named.conf.local`, `named.conf.root-hints`, `easydns/keys.conf`, `easydns/policies.conf` and the zone files under `/var/lib/bind/easydns/zones`. An edit to one of those `/etc/bind` files on the DNS (BIND) page or over SSH is a hand edit: the next DNS deployment keeps it, merges it, or stops on a conflict you resolve in Review. The plan's zone files are replaced at every deployment. See [Deployments and rollback](/docs/dns/deployments-and-rollback#hand-edits).
+
 **Every version is kept.** EasyDNS records every version of every file it manages. Edits made outside EasyDNS (with an editor over SSH, or by a package upgrade) are detected and recorded too, never silently overwritten or reverted. Any recorded version can be put back in one step.
 
 ## How EasyDNS does it
@@ -26,7 +29,7 @@ A *component* is one program (or a few that belong together), its configuration 
 
 | Component | Files | Applied by | Checked with |
 |---|---|---|---|
-| DNS (BIND), `dns` | Everything under `/etc/bind`: `named.conf`, `named.conf.options`, `named.conf.local`, `named.conf.default-zones`, the zone files, `rndc.key` and the other files there | Reload of `named.service` | `named-checkconf -z named.conf`: the whole configuration and every zone it loads |
+| DNS (BIND), `dns` | Everything under `/etc/bind`: `named.conf`, `named.conf.options`, `named.conf.local`, `named.conf.default-zones`, the zone files, `rndc.key` and the other files there (most rendered from the DNS plan, see above) | Reload of `named.service` | `named-checkconf -z named.conf`: the whole configuration and every zone it loads |
 | Chrony, `chrony` | `/etc/chrony/chrony.conf`, `conf.d/*.conf`, `sources.d/*.sources` | Restart of `chrony.service` | `chronyd -p` on the whole configuration; the files of the Chrony page's **Time** view (`easydns.conf`, `easydns.sources`) also keep to the directives that view writes |
 | Prometheus, `prometheus` | `/etc/prometheus/prometheus.yml`, `/etc/default/prometheus`, `/etc/default/prometheus-node-exporter`, `/etc/default/prometheus-bind-exporter` | Restart of the node exporter, the BIND exporter and `prometheus.service`, in that order | `promtool check config prometheus.yml` |
 | Grafana, `grafana` | `/etc/grafana/grafana.ini` | Restart of `grafana-server.service` | None |
@@ -161,6 +164,7 @@ See [Users, roles and API tokens](/docs/operations/users-roles-and-tokens).
 ## See also
 
 - [Components](/docs/operations/components): the component pages, the Settings view and Advanced mode in detail
+- [Deployments and rollback](/docs/dns/deployments-and-rollback): how the DNS plan reaches BIND
 - [Audit log](/docs/operations/audit): every apply and outside change is recorded
 - [Logs and log shipping](/docs/operations/logs): what a service said when it restarted
 - [Changes and rollback](/docs/network/changes-and-rollback): the network has its own confirm-or-revert flow
