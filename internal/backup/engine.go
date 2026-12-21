@@ -159,6 +159,8 @@ var dirSources = []dirSource{
 		Description: "Chrony (host time): its configuration and time sources"},
 	{Path: "/etc/bind", Units: []string{"named.service"},
 		Description: "BIND: its whole configuration directory as it is on disk (options, zones, keys; hand edits included)"},
+	{Path: "/var/lib/bind/easydns", Units: []string{"named.service"},
+		Description: "BIND: the DNSSEC keys and the zone files EasyDNS deploys (the restored DNS plan is deployed again after a restore)"},
 	{Path: "/etc/prometheus/prometheus.yml", File: true, Units: []string{"prometheus.service"},
 		Description: "Prometheus's configuration"},
 	{Path: "/etc/default/prometheus", File: true, Units: []string{"prometheus.service"}, Description: "Prometheus's options"},
