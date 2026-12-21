@@ -56,7 +56,7 @@ fi
 make go >/dev/null
 stage=$(mktemp -d); out=$(mktemp -d)
 trap 'rm -rf "$stage" "$out"' EXIT
-cp bin/easydns-api bin/easydns-agent bin/easydnsctl packaging/frr/install-frr.sh packaging/coredump/setup-coredump.sh "$stage/"
+cp bin/easydns-api bin/easydns-agent bin/easydnsctl packaging/frr/install-frr.sh packaging/bind/install-bind.sh packaging/coredump/setup-coredump.sh "$stage/"
 cp packaging/systemd/*.service packaging/etc/easydns.yaml packaging/sql/bootstrap.sql "$stage/"
 tar -C "$stage" -czf "$out/bundle.tgz" .
 scp "${ssh_opts[@]}" -q "$out/bundle.tgz" "$target:/tmp/easydns-bundle.tgz"
@@ -77,6 +77,7 @@ sudo chmod 600 /etc/easydns/credentials/easydns-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
 sudo bash "$d"/setup-coredump.sh
 sudo bash "$d"/install-frr.sh
+sudo bash "$d"/install-bind.sh
 rm -rf "$d"
 sudo systemctl daemon-reload
 sudo systemctl enable easydns-net-guard.service easydns-firewall.service

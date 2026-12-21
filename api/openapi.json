@@ -1319,6 +1319,167 @@
         ],
         "type": "object"
       },
+      "BindLookupEDNS": {
+        "additionalProperties": false,
+        "properties": {
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "udp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "flags",
+          "udp"
+        ],
+        "type": "object"
+      },
+      "BindLookupRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ttl",
+          "class",
+          "type",
+          "data"
+        ],
+        "type": "object"
+      },
+      "BindLookupResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BindLookupResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "additional": {
+            "items": {
+              "$ref": "#/components/schemas/BindLookupRecord"
+            },
+            "type": "array"
+          },
+          "answer": {
+            "items": {
+              "$ref": "#/components/schemas/BindLookupRecord"
+            },
+            "type": "array"
+          },
+          "authority": {
+            "items": {
+              "$ref": "#/components/schemas/BindLookupRecord"
+            },
+            "type": "array"
+          },
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "edns": {
+            "$ref": "#/components/schemas/BindLookupEDNS"
+          },
+          "error": {
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "message_size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "opcode": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "question": {
+            "items": {
+              "$ref": "#/components/schemas/BindLookupRecord"
+            },
+            "type": "array"
+          },
+          "rtt_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "type": "string"
+          },
+          "signed": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "server",
+          "port",
+          "flags",
+          "question",
+          "answer",
+          "authority",
+          "additional",
+          "rtt_ms",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "CatalogDocs": {
         "additionalProperties": false,
         "properties": {
@@ -4601,6 +4762,62 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "LookupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LookupRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dnssec": {
+            "description": "Set the DO bit (dig +dnssec): DNSSEC signatures come back",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "Sign the query with this deployed TSIG key (by name); its secret never leaves the host",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to look up (www.example.net; a trailing dot is optional)",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "norec": {
+            "description": "Clear the RD bit (dig +norec): the server answers only from what it holds",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "The server's port; 0 = 53",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "server": {
+            "description": "The IP address of the server asked: a listener of this host or any other server; empty = 127.0.0.1",
+            "type": "string"
+          },
+          "tcp": {
+            "description": "Ask over TCP (dig +tcp) instead of UDP",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "The record type asked for (A, AAAA, SOA, MX, TXT, SRV, NAPTR, NS, PTR, CAA, TLSA, DS, DNSKEY, RRSIG, ANY, ...)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
         ],
         "type": "object"
       },
@@ -15201,6 +15418,48 @@
           "config"
         ],
         "x-permission": "config.write"
+      }
+    },
+    "/dns/lookup": {
+      "post": {
+        "description": "The agent runs dig +yaml against the server (a listener of this host by default) and returns the parsed message. With key, the query is signed with that deployed TSIG key: the agent copies the key from keys.conf into a root-only file for the run, and neither the request, the response nor any log holds the secret. A server that doesn't answer is a 200 with error set.",
+        "operationId": "lookupDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindLookupResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask a DNS server one question with dig: the answer, authority and additional sections, flags, response code and timing",
+        "tags": [
+          "dns"
+        ]
       }
     },
     "/dns/plan": {

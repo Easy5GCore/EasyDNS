@@ -234,3 +234,84 @@ func (c *Client) BindZoneStatus(ctx context.Context, req BindZoneStatusRequest) 
 	var out BindZoneStatusResponse
 	return &out, c.do(ctx, http.MethodPost, "/v1/bind/zonestatus", req, &out)
 }
+
+// LookupTypes are the record types a lookup may ask for.
+var LookupTypes = []string{"A", "AAAA", "ANY", "CAA", "CDNSKEY", "CDS", "CNAME", "DNSKEY", "DS", "HTTPS", "MX", "NAPTR",
+	"NS", "NSEC", "NSEC3PARAM", "PTR", "RRSIG", "SOA", "SRV", "SVCB", "TLSA", "TXT"}
+
+// BindLookupRequest asks a DNS server one question with dig.
+type BindLookupRequest struct {
+	// Server is the IP address asked (a listener of this host or any
+	// other server).
+	Server string `json:"server"`
+	// Port; 0 = 53.
+	Port int    `json:"port,omitempty"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// DNSSEC sets the DO bit (+dnssec): signatures come back.
+	DNSSEC bool `json:"dnssec,omitempty"`
+	// NoRec clears the RD bit (+norec): the server answers from what it
+	// holds and doesn't recurse.
+	NoRec bool `json:"norec,omitempty"`
+	// TCP asks over TCP (+tcp) instead of UDP.
+	TCP bool `json:"tcp,omitempty"`
+	// Key names a deployed TSIG key (keys.conf) that signs the query; its
+	// secret never leaves the host.
+	Key string `json:"key,omitempty"`
+}
+
+// BindLookupRecord is one record of an answer.
+type BindLookupRecord struct {
+	Name  string `json:"name"`
+	TTL   uint32 `json:"ttl"`
+	Class string `json:"class"`
+	Type  string `json:"type"`
+	Data  string `json:"data"`
+}
+
+// BindLookupEDNS is the answer's EDNS pseudo-section.
+type BindLookupEDNS struct {
+	Version int      `json:"version"`
+	Flags   []string `json:"flags"`
+	UDP     int      `json:"udp"`
+}
+
+// BindLookupResult is dig's answer, parsed; never key material (a TSIG
+// pseudo-section is reduced to Signed).
+type BindLookupResult struct {
+	// Command is the dig command line, the key file shown as "(key NAME)".
+	Command []string `json:"command"`
+	Server  string   `json:"server"`
+	Port    int      `json:"port"`
+	// Protocol is UDP or TCP.
+	Protocol string `json:"protocol,omitempty"`
+	// Status is the response code (NOERROR, NXDOMAIN, SERVFAIL, REFUSED…).
+	Status string `json:"status,omitempty"`
+	Opcode string `json:"opcode,omitempty"`
+	// Flags are the header flags of the response (qr aa tc rd ra ad cd).
+	Flags      []string           `json:"flags"`
+	Question   []BindLookupRecord `json:"question"`
+	Answer     []BindLookupRecord `json:"answer"`
+	Authority  []BindLookupRecord `json:"authority"`
+	Additional []BindLookupRecord `json:"additional"`
+	EDNS       *BindLookupEDNS    `json:"edns,omitempty"`
+	// Signed: the response carried a TSIG signature.
+	Signed bool `json:"signed,omitempty"`
+	// RTTMs is the time between query and response as dig reports it;
+	// DurationMs the whole dig run.
+	RTTMs       int64 `json:"rtt_ms"`
+	DurationMs  int64 `json:"duration_ms"`
+	MessageSize int   `json:"message_size,omitempty"`
+	// Notes are dig's remarks (";; …" lines, such as a TSIG that didn't
+	// verify).
+	Notes []string `json:"notes,omitempty"`
+	// Error is why no answer came (dig's message: timed out, no servers
+	// could be reached…).
+	Error string `json:"error,omitempty"`
+}
+
+// BindLookup asks a DNS server one question with dig.
+func (c *Client) BindLookup(ctx context.Context, req BindLookupRequest) (*BindLookupResult, error) {
+	var out BindLookupResult
+	return &out, c.do(ctx, http.MethodPost, "/v1/bind/lookup", req, &out)
+}

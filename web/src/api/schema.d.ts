@@ -1195,6 +1195,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a DNS server one question with dig: the answer, authority and additional sections, flags, response code and timing
+         * @description The agent runs dig +yaml against the server (a listener of this host by default) and returns the parsed message. With key, the query is signed with that deployed TSIG key: the agent copies the key from keys.conf into a root-only file for the run, and neither the request, the response nor any log holds the secret. A server that doesn't answer is a 200 with error set.
+         */
+        post: operations["lookupDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dns/plan": {
         parameters: {
             query?: never;
@@ -3163,6 +3183,51 @@ export interface components {
             duration_ms: number;
             ok: boolean;
         };
+        BindLookupEDNS: {
+            flags: string[];
+            /** Format: int64 */
+            udp: number;
+            /** Format: int64 */
+            version: number;
+        };
+        BindLookupRecord: {
+            class: string;
+            data: string;
+            name: string;
+            /** Format: int32 */
+            ttl: number;
+            type: string;
+        };
+        BindLookupResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BindLookupResult.json
+             */
+            readonly $schema?: string;
+            additional: components["schemas"]["BindLookupRecord"][];
+            answer: components["schemas"]["BindLookupRecord"][];
+            authority: components["schemas"]["BindLookupRecord"][];
+            command: string[];
+            /** Format: int64 */
+            duration_ms: number;
+            edns?: components["schemas"]["BindLookupEDNS"];
+            error?: string;
+            flags: string[];
+            /** Format: int64 */
+            message_size?: number;
+            notes?: string[];
+            opcode?: string;
+            /** Format: int64 */
+            port: number;
+            protocol?: string;
+            question: components["schemas"]["BindLookupRecord"][];
+            /** Format: int64 */
+            rtt_ms: number;
+            server: string;
+            signed?: boolean;
+            status?: string;
+        };
         CatalogDocs: {
             /**
              * Format: uri
@@ -4291,6 +4356,33 @@ export interface components {
             code?: string;
             password: string;
             username: string;
+        };
+        LookupRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LookupRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Set the DO bit (dig +dnssec): DNSSEC signatures come back */
+            dnssec?: boolean;
+            /** @description Sign the query with this deployed TSIG key (by name); its secret never leaves the host */
+            key?: string;
+            /** @description The name to look up (www.example.net; a trailing dot is optional) */
+            name: string;
+            /** @description Clear the RD bit (dig +norec): the server answers only from what it holds */
+            norec?: boolean;
+            /**
+             * Format: int64
+             * @description The server's port; 0 = 53
+             */
+            port?: number;
+            /** @description The IP address of the server asked: a listener of this host or any other server; empty = 127.0.0.1 */
+            server?: string;
+            /** @description Ask over TCP (dig +tcp) instead of UDP */
+            tcp?: boolean;
+            /** @description The record type asked for (A, AAAA, SOA, MX, TXT, SRV, NAPTR, NS, PTR, CAA, TLSA, DS, DNSKEY, RRSIG, ANY, ...) */
+            type: string;
         };
         MFAChallenge: {
             /** Format: date-time */
@@ -9135,6 +9227,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionMeta"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    lookupDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindLookupResult"];
                 };
             };
             /** @description Error */

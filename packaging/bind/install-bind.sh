@@ -11,9 +11,29 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 pkgs=(bind9 bind9-utils bind9-dnsutils)
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'; }
+
+# Ubuntu confines dig with AppArmor. Signed lookups (POST /dns/lookup with a
+# TSIG key) hand dig one key in a root-only file under /run/easydns/lookup
+# for the run; the local rule lets the profile read those files and nothing
+# else of /run. Appended to the administrator's local file once; the
+# profile is reloaded when the rule was added.
+dig_apparmor() {
+	local prof=/etc/apparmor.d/dig local=/etc/apparmor.d/local/dig
+	local rule='/run/easydns/lookup/*.key r,'
+	[ -f "$prof" ] || return 0
+	grep -qxF "$rule" "$local" 2>/dev/null && return 0
+	mkdir -p /etc/apparmor.d/local
+	printf '# EasyDNS: signed lookups read one TSIG key file here (removed after the run).\n%s\n' "$rule" >>"$local"
+	if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
+		apparmor_parser -r "$prof" || echo "install-bind.sh: warning: could not reload the dig AppArmor profile" >&2
+	fi
+	echo "dig may read /run/easydns/lookup/*.key (signed lookups)"
+}
+
 newly=()
 for p in "${pkgs[@]}"; do installed "$p" || newly+=("$p"); done
 if [ ${#newly[@]} -eq 0 ]; then
+	dig_apparmor
 	echo "BIND is installed"
 	exit 0
 fi
@@ -30,4 +50,5 @@ apt-get -q -o DPkg::Lock::Timeout=900 update
 if [[ " ${newly[*]} " == *" bind9 "* ]]; then
 	systemctl disable --now named.service 2>/dev/null || true
 fi
+dig_apparmor
 echo "BIND installed (stopped and disabled until the first DNS deployment)"

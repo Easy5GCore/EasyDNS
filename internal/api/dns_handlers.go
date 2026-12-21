@@ -89,6 +89,7 @@ func (s *Server) dnsReady() error {
 
 func (s *Server) registerDNS() {
 	tags := []string{"dns"}
+	s.registerLookup()
 
 	type planOutput struct {
 		ETag string `header:"ETag"`

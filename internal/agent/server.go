@@ -106,6 +106,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	s.backupRoutes(mux)
 	s.bindRoutes(mux)
+	s.lookupRoutes(mux)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

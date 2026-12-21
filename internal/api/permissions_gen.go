@@ -118,6 +118,7 @@ var operationAuth = map[string]opAuth{
 	"loginPasskeyOptions":         {Public: true},
 	"loginTOTP":                   {Public: true},
 	"logout":                      {Public: true},
+	"lookupDNS":                   {Permissions: []string{"dns.read"}},
 	"passkeySignIn":               {Public: true},
 	"passkeySignInOptions":        {Public: true},
 	"previewDNSPlan":              {Permissions: []string{"dns.read"}, Conditional: []string{"dns.write"}},
