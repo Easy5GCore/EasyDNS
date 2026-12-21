@@ -8118,7 +8118,8 @@
             "type": "array"
           },
           "origin": {
-            "$ref": "#/components/schemas/Origin"
+            "$ref": "#/components/schemas/Origin",
+            "description": "Where the set comes from; left out = admin"
           },
           "owner": {
             "type": "string"
@@ -8147,8 +8148,7 @@
         "required": [
           "owner",
           "type",
-          "data",
-          "origin"
+          "data"
         ],
         "type": "object"
       },

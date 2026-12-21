@@ -5517,7 +5517,8 @@ export interface components {
         };
         RRSet: {
             data: string[];
-            origin: components["schemas"]["Origin"];
+            /** @description Where the set comes from; left out = admin */
+            origin?: components["schemas"]["Origin"];
             owner: string;
             pinned?: boolean;
             scope?: string;

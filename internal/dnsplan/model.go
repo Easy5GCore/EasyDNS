@@ -281,7 +281,7 @@ type RRSet struct {
 	// Data are the records' rdata in canonical presentation form (as
 	// named-compilezone -s full prints it): names fully qualified.
 	Data   []string `json:"data"`
-	Origin Origin   `json:"origin"`
+	Origin Origin   `json:"origin" required:"false" doc:"Where the set comes from; left out = admin"`
 	// Scope is global (every view of the zone) or host-local (only the
 	// views listed in Views). "" = global.
 	Scope string `json:"scope,omitempty"`
