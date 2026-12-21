@@ -1,0 +1,30 @@
+[Unit]
+Description=EasyDNS privileged agent
+Documentation=https://github.com/Easy5GCore/EasyDNS
+After=local-fs.target
+Before=easydns-api.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/easydns-agent
+Restart=on-failure
+RestartSec=2
+# The agent writes allow-listed files under /etc and controls the appliance's units, so
+# it runs as root; it accepts connections only from root and the easydns user.
+RuntimeDirectory=easydns
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0022
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

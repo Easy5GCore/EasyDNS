@@ -1,0 +1,17 @@
+[Unit]
+Description=EasyDNS network guard (reverts a network change that was not confirmed before a restart)
+Documentation=https://github.com/Easy5GCore/EasyDNS
+DefaultDependencies=no
+After=local-fs.target
+# frr.service too: an unconfirmed change's FRR files are restored before
+# FRR starts.
+Before=systemd-networkd.service network-pre.target easydns-firewall.service frr.service
+Wants=network-pre.target
+ConditionPathExists=/var/lib/easydns/net/pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/easydns-agent net-guard
+
+[Install]
+WantedBy=sysinit.target
