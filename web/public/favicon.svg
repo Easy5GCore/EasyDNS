@@ -1,0 +1,19 @@
+<!-- EasyDNS favicon: the logo simplified for small sizes (solid name nodes, heavier lines). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="166" y1="230" x2="346" y2="350">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="256" y1="200" x2="256" y2="136">
+      <stop offset="0" stop-color="#00c985"/>
+      <stop offset="1" stop-color="#b4ff43"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="22"/>
+  <path d="M256 196 V250 M166 300 V250 H346 V300 M256 250 V300" fill="none" stroke="url(#aqua)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="168" r="34" fill="url(#green)"/>
+  <circle cx="166" cy="324" r="30" fill="url(#aqua)"/>
+  <circle cx="256" cy="324" r="30" fill="url(#aqua)"/>
+  <circle cx="346" cy="324" r="30" fill="url(#aqua)"/>
+</svg>
