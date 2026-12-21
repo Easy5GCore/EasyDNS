@@ -2,7 +2,7 @@
 // nowhere, from which severity) and categories (which messages go to which
 // channels); and the statistics channel the Prometheus bind exporter reads.
 import { Plus, Trash2 } from "lucide-react";
-import { Button, Input, Select, Switch } from "@/components/ui";
+import { Button, Callout, Input, Select, Switch } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { problemText, type LogCategory, type LogChannel, type Plan } from "@/lib/dnsplan";
 import {
@@ -397,6 +397,12 @@ export function LoggingTab({ plan, set, ro, problems }: TabProps) {
           {st.enabled ? "On" : "Off"}
         </label>
         <FieldError text={pt("server.statistics")} />
+        {st.enabled && exporterCut(st) && (
+          <Callout tone="warn" title="The BIND dashboards won't get these statistics">
+            The Prometheus bind exporter reads http://127.0.0.1:8053/. With another address or port, or an allow list
+            without 127.0.0.1, it can't, and the BIND dashboards go blank.
+          </Callout>
+        )}
         <div className="grid gap-3 md:grid-cols-[240px_120px_1fr]">
           <div>
             <FieldLabel text={STATISTICS_TERMS.address.label} help={STATISTICS_TERMS.address.help} />
@@ -442,4 +448,13 @@ export function LoggingTab({ plan, set, ro, problems }: TabProps) {
       </Section>
     </>
   );
+}
+
+/** exporterCut: the statistics channel is on but not where the bind
+ * exporter reads it (127.0.0.1:8053, allowing 127.0.0.1). */
+function exporterCut(st: Plan["server"]["statistics"]): boolean {
+  const allow = st.allow ?? [];
+  const allowed = allow.length === 0 || allow.some((a) => ["127.0.0.1", "127.0.0.1/32", "localhost", "any"].includes(a.trim()));
+  const addr = st.address ?? "127.0.0.1";
+  return !["127.0.0.1", "0.0.0.0", "*"].includes(addr) || (st.port ?? 8053) !== 8053 || !allowed;
 }
