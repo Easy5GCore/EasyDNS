@@ -1,0 +1,373 @@
+// Command easydns-api serves the EasyDNS web UI and REST API. It runs as
+// the unprivileged easydns user; privileged operations go through
+// easydns-agent.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
+	"github.com/Easy5GCore/EasyDNS/internal/api"
+	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
+	"github.com/Easy5GCore/EasyDNS/internal/audit"
+	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/configengine"
+	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/jobs"
+	"github.com/Easy5GCore/EasyDNS/internal/logging"
+	"github.com/Easy5GCore/EasyDNS/internal/logs"
+	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/secrets"
+	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
+	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
+	"github.com/Easy5GCore/EasyDNS/internal/version"
+	"github.com/Easy5GCore/EasyDNS/internal/ws"
+)
+
+// frrExporterPort is prometheus-frr-exporter's port (L3 mode).
+const frrExporterPort = 9342
+
+func main() {
+	cfgPath := flag.String("config", "", "configuration file (default /etc/easydns/easydns.yaml or $EASYDNS_CONFIG)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	dumpSpec := flag.Bool("openapi", false, "print the OpenAPI document and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Version, version.Commit)
+		return
+	}
+	if *dumpSpec {
+		b, err := api.OpenAPISpec()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "easydns-api:", err)
+			os.Exit(1)
+		}
+		os.Stdout.Write(append(b, '\n'))
+		return
+	}
+	if err := run(*cfgPath); err != nil {
+		fmt.Fprintln(os.Stderr, "easydns-api:", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfgPath string) error {
+	cfg, err := appconfig.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	log := logging.New(logging.Options{Level: logging.ParseLevel(cfg.Log.Level), JSON: cfg.Log.JSON})
+	slog.SetDefault(log)
+	log.Info("starting", "version", version.Version, "commit", version.Commit, "listen", cfg.HTTP.Listen)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
+	if err != nil {
+		return fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	if err != nil {
+		return err
+	}
+	clear(kek)
+
+	database, err := db.Open(ctx, cfg.Database)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	authSvc := auth.NewService(database, box, cfg.Auth)
+	if err := authSvc.SeedBuiltinRoles(ctx); err != nil {
+		return fmt.Errorf("seed roles: %w", err)
+	}
+	auditLog := audit.New(database)
+	hub := ws.NewHub(log)
+	runner := jobs.NewRunner(database, hub, log)
+	if err := runner.RecoverInterrupted(ctx); err != nil {
+		log.Warn("recover interrupted jobs", "err", err)
+	}
+	agent := agentapi.NewClient(cfg.Agent.Socket)
+	store := secretstore.New(database, box)
+	// Workflows that run as jobs use the traced agent: every privileged
+	// operation they make is recorded in the job's detailed log.
+	traced := jobs.Trace(agent)
+	engine := configengine.New(database, traced, store, runner, auditLog, hub, log, configengine.DefaultComponents())
+	// EasyDNS: the DNS plan provisioner plugs in here. In the 5G core
+	// sibling the core provisioner adds the plan's listeners and peers to the firewall
+	// (services callback), observes component files (engine.SetObserver),
+	// lists the plan's address pools (netSvc.SetCorePools) and holds
+	// network changes while it deploys (netSvc.SetGuard). Until the DNS
+	// plan exists the firewall knows only the web UI's listener.
+	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
+		out := network.Services{}
+		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyDNS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
+		}
+		return out
+	})
+	// Dynamic routing: keys and passwords in the secret store, each change
+	// as a job, and the FRR exporter's port.
+	netSvc.SetSecrets(store)
+	netSvc.SetJobs(runner)
+	netSvc.SetFRRExporterPort(func(context.Context) int { return frrExporterPort })
+
+	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
+	for _, c := range engine.Components() {
+		for _, u := range c.Units {
+			known[u] = true
+		}
+	}
+	logSvc := logs.NewService(database, agent, store, auditLog, engine.Components, log)
+	hub.SetStreamStarter(api.LogStreamStarter(agent, func(u string) bool { return known[u] }, logSvc.StartStream))
+
+	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
+	if err != nil {
+		return err
+	}
+
+	// The UI certificate: created self-signed on first start, then replaced
+	// from the GUI (appliance CA or upload) without a restart.
+	var tlsStore *tlsutil.Store
+	if !cfg.HTTP.Insecure {
+		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
+		var ips []net.IP
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+			ips = append(ips, ip)
+		}
+		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
+		if err != nil {
+			return fmt.Errorf("tls: %w", err)
+		}
+		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
+			return fmt.Errorf("tls: %w", err)
+		}
+		if created {
+			// A fresh install: serve a certificate from the appliance CA right
+			// away, so trusting the downloadable CA once is enough.
+			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
+			} else {
+				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
+			}
+		}
+		if renewed, err := tlsStore.RenewIfDue(); err != nil {
+			log.Warn("renewing the UI certificate failed", "err", err)
+		} else if renewed {
+			log.Info("renewed the UI certificate from the appliance CA")
+		}
+		go func() {
+			t := time.NewTicker(24 * time.Hour)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if renewed, err := tlsStore.RenewIfDue(); err != nil {
+						log.Warn("renewing the UI certificate failed", "err", err)
+					} else if renewed {
+						log.Info("renewed the UI certificate from the appliance CA")
+					}
+				}
+			}
+		}()
+	}
+
+	deps := api.Deps{
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
+		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
+		// EasyDNS: the DNS plan provisioner plugs in here (CoreSites: the
+		// plan's history; Rotator: the plan's generated secrets).
+	}
+	apiServer := api.NewServer(deps)
+	handler := apiServer.Handler()
+
+	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
+
+	var bg sync.WaitGroup
+	bg.Add(5)
+	// The config-file watcher records edits made outside EasyDNS. After
+	// a full restore (ADR-0032) the restored plan is redeployed first;
+	// the watcher starts once that is done.
+	// EasyDNS: the DNS plan provisioner plugs in here as the Restorer.
+	restored := api.FinishRestore(ctx, agent, noPlan{}, runner, auditLog, log)
+	go func() {
+		defer bg.Done()
+		select {
+		case <-restored:
+		case <-ctx.Done():
+			return
+		}
+		engine.Watch(ctx, 20*time.Second)
+	}()
+	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
+	bg.Add(1)
+	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
+	// Routing neighbor states, for the events list and the pending
+	// change's job log.
+	go func() { defer bg.Done(); netSvc.WatchRouting(ctx) }()
+	// Re-mask secret values stored in the history under older masking
+	// rules, once per rules version (counts only in the log and audit).
+	go func() {
+		defer bg.Done()
+		rep, err := engine.ScrubHistoryOnce(ctx)
+		switch {
+		case err != nil:
+			log.Error("history scrub failed", "err", err)
+		case rep != nil:
+			log.Info("history scrub done", "rules_version", rep.RulesVersion, "rows_changed", rep.RowsChanged,
+				"values_masked", rep.ValuesMasked, "kept_in_store", rep.Kept, "remaining", rep.Remaining, "audit_records_flagged", rep.AuditRecords)
+		}
+	}()
+	// Log shipping runs here, reading the journal through the agent: the
+	// private keys stay in this process (decrypted from the secret store
+	// only when used) and the root agent never talks to remote servers.
+	go func() { defer bg.Done(); logSvc.Run(ctx) }()
+	go func() {
+		defer bg.Done()
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := authSvc.PurgeExpiredSessions(ctx); err != nil {
+					log.Warn("purge sessions", "err", err)
+				}
+			}
+		}
+	}()
+
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Listen,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	if err != nil {
+		return err
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		if cfg.HTTP.Insecure {
+			log.Warn("serving plain HTTP (http.insecure is set); use only for development")
+			errCh <- srv.Serve(ln)
+			return
+		}
+		if tlsStore == nil {
+			errCh <- errors.New("tls: no certificate store")
+			return
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+		errCh <- srv.ServeTLS(ln, "", "")
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			stop()
+			bg.Wait()
+			return err
+		}
+	}
+	log.Info("shutting down")
+	shCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shCtx)
+	bg.Wait()
+	runner.Wait()
+	return nil
+}
+
+// setupToken guards first-run administrator creation: while no user exists
+// a random token is written to <state>/setup-token (mode 0600, readable by
+// whoever installed the appliance) and must be presented to the setup
+// wizard. It's removed once the first administrator exists.
+type setupToken struct {
+	mu    sync.Mutex
+	token string
+	path  string
+	log   *slog.Logger
+}
+
+func newSetupToken(ctx context.Context, stateDir string, a *auth.Service, log *slog.Logger) (*setupToken, error) {
+	st := &setupToken{path: filepath.Join(stateDir, "setup-token"), log: log}
+	n, err := a.UserCount(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		_ = os.Remove(st.path)
+		return st, nil
+	}
+	if b, err := os.ReadFile(st.path); err == nil && len(b) >= 32 {
+		st.token = string(trimNL(b))
+	} else {
+		raw := make([]byte, 24)
+		if _, err := rand.Read(raw); err != nil {
+			return nil, err
+		}
+		st.token = hex.EncodeToString(raw)
+		if err := os.MkdirAll(stateDir, 0o750); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(st.path, []byte(st.token+"\n"), 0o600); err != nil {
+			return nil, fmt.Errorf("write setup token: %w", err)
+		}
+	}
+	log.Warn("no administrator exists yet: open the web UI and enter the setup token", "token_file", st.path)
+	return st, nil
+}
+
+func trimNL(b []byte) []byte {
+	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r' || b[len(b)-1] == ' ') {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
+func (s *setupToken) get() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.token
+}
+
+func (s *setupToken) done() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.token = ""
+	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log.Warn("remove setup token", "err", err)
+	}
+}
+
+// noPlan is the Restorer until the DNS plan provisioner exists: a restored
+// backup has no plan to redeploy.
+type noPlan struct{}
+
+func (noPlan) RedeployRestored(context.Context, string, string) (uint64, error) { return 0, nil }
