@@ -1,0 +1,324 @@
+{
+  "schema": 1,
+  "server": {
+    "listeners": [
+      {
+        "address": "127.0.0.1",
+        "port": 53,
+        "role": "both"
+      },
+      {
+        "address": "::1",
+        "port": 53,
+        "role": "both"
+      }
+    ],
+    "recursion": {
+      "enabled": true,
+      "allow_recursion": [
+        "localhost"
+      ],
+      "dnssec_validation": "auto"
+    },
+    "allow_transfer": [
+      "none"
+    ],
+    "logging": {},
+    "statistics": {
+      "enabled": true,
+      "address": "127.0.0.1",
+      "port": 8053,
+      "allow": [
+        "127.0.0.1"
+      ]
+    }
+  },
+  "zones": [
+    {
+      "name": "example.net",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.example.net.",
+        "rname": "hostmaster.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "dnssec": {
+        "policy": "standard"
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.net.",
+            "ns2.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "MX",
+          "data": [
+            "10 mail.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "TXT",
+          "data": [
+            "\"v=spf1 mx -all\""
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "AAAA",
+          "data": [
+            "2001:db8::30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns2",
+          "type": "A",
+          "data": [
+            "198.51.100.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "mail",
+          "type": "A",
+          "data": [
+            "192.0.2.25"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "www",
+          "type": "A",
+          "ttl": 300,
+          "data": [
+            "192.0.2.80",
+            "192.0.2.81"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ftp",
+          "type": "CNAME",
+          "data": [
+            "www.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "sub",
+          "type": "NS",
+          "data": [
+            "ns.sub.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns.sub",
+          "type": "A",
+          "data": [
+            "192.0.2.53"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "sub",
+          "type": "DS",
+          "data": [
+            "12345 13 2 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "_443._tcp.www",
+          "type": "TLSA",
+          "data": [
+            "3 1 1 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "CAA",
+          "data": [
+            "0 issue \"ca.example.net\"",
+            "0 iodef \"mailto:security@example.net\""
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "example.org",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.example.org.",
+        "rname": "hostmaster.example.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "dnssec": {
+        "policy": "csk-ed25519",
+        "inline_signing": "yes"
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.org."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "A",
+          "data": [
+            "192.0.2.31"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "A",
+          "data": [
+            "192.0.2.31"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "keys.example.net",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.keys.example.net.",
+        "rname": "hostmaster.keys.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "DNSKEY",
+          "data": [
+            "257 3 13 GojIhhXUN/u4v54ZQqGSnyhWJwaubCvTmeexv7bR6edbkrSqQpF64cYbcB7wNcP+e+MAnLr+Wi9xMWyQLc8NAA=="
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    }
+  ],
+  "dnssec_policies": [
+    {
+      "name": "standard",
+      "keys": [
+        {
+          "role": "ksk",
+          "algorithm": "ecdsap256sha256",
+          "lifetime": "unlimited"
+        },
+        {
+          "role": "zsk",
+          "algorithm": "ecdsap256sha256",
+          "lifetime": "P90D"
+        }
+      ],
+      "nsec3": {
+        "iterations": 0
+      },
+      "signatures_validity": "14d",
+      "signatures_refresh": "5d",
+      "dnskey_ttl": "3600",
+      "max_zone_ttl": "86400",
+      "publish_safety": "1h",
+      "retire_safety": "1h",
+      "purge_keys": "P90D",
+      "zone_propagation_delay": "300",
+      "parent_ds_ttl": "3600",
+      "parent_propagation_delay": "1h",
+      "cds_digest_types": [
+        "sha-256"
+      ]
+    },
+    {
+      "name": "csk-ed25519",
+      "keys": [
+        {
+          "role": "csk",
+          "algorithm": "ed25519"
+        }
+      ],
+      "cdnskey": "yes"
+    }
+  ]
+}

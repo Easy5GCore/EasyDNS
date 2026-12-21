@@ -1,0 +1,15 @@
+; Zone epc.mnc001.mcc001.3gppnetwork.org: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+; DNS deployment merges them into its new rendering.
+$TTL 300
+epc.mnc001.mcc001.3gppnetwork.org.      300     IN SOA    ns.epc.mnc001.mcc001.3gppnetwork.org. hostmaster.epc.mnc001.mcc001.3gppnetwork.org. 2026122101 3600 900 604800 300
+epc.mnc001.mcc001.3gppnetwork.org.      300     IN NS     ns.epc.mnc001.mcc001.3gppnetwork.org.
+epc.mnc001.mcc001.3gppnetwork.org.      300     IN NAPTR  10 50 "s" "aaa+ap16777251:diameter.sctp" "" _diameter._sctp.epc.mnc001.mcc001.3gppnetwork.org.
+_diameter._sctp.epc.mnc001.mcc001.3gppnetwork.org. 300     IN SRV    10 50 3868 hss.epc.mnc001.mcc001.3gppnetwork.org.
+internet.apn.epc.mnc001.mcc001.3gppnetwork.org. 300     IN NAPTR  10 50 "a" "x-3gpp-pgw:x-s5-gtp:x-s8-gtp:x-s2b-gtp" "" topon.pgw1.node.epc.mnc001.mcc001.3gppnetwork.org.
+hss.epc.mnc001.mcc001.3gppnetwork.org.  300     IN A      198.51.100.23
+mmec01.mmegi8001.mme.epc.mnc001.mcc001.3gppnetwork.org. 300     IN A      198.51.100.20
+topon.pgw1.node.epc.mnc001.mcc001.3gppnetwork.org. 300     IN A      198.51.100.21
+topon.sgw1.node.epc.mnc001.mcc001.3gppnetwork.org. 300     IN A      198.51.100.22
+ns.epc.mnc001.mcc001.3gppnetwork.org.   300     IN A      192.0.2.30
+tac-lb01.tac-hb00.tac.epc.mnc001.mcc001.3gppnetwork.org. 300     IN NAPTR  10 50 "a" "x-3gpp-sgw:x-s5-gtp:x-s11" "" topon.sgw1.node.epc.mnc001.mcc001.3gppnetwork.org.

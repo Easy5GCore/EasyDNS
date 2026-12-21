@@ -1,0 +1,8 @@
+; Zone example.org: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+; DNS deployment merges them into its new rendering.
+$TTL 3600
+example.org.                            3600    IN SOA    ns1.example.org. hostmaster.example.org. 2026122101 3600 900 1209600 300
+example.org.                            3600    IN NS     ns1.example.org.
+example.org.                            3600    IN A      192.0.2.31
+ns1.example.org.                        3600    IN A      192.0.2.31

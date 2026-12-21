@@ -1,0 +1,9 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+zone "example.net" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.example.net";
+	allow-query { any; };
+};

@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "server": {
+    "listeners": [
+      {
+        "address": "127.0.0.1",
+        "port": 53,
+        "role": "both"
+      },
+      {
+        "address": "::1",
+        "port": 53,
+        "role": "both"
+      }
+    ],
+    "recursion": {
+      "enabled": true,
+      "allow_recursion": [
+        "localhost"
+      ],
+      "dnssec_validation": "auto"
+    },
+    "allow_transfer": [
+      "none"
+    ],
+    "acls": [
+      {
+        "name": "secondaries",
+        "elements": [
+          "key xfr-example",
+          "198.51.100.2"
+        ]
+      }
+    ],
+    "keys": [
+      {
+        "name": "xfr-example",
+        "algorithm": "hmac-sha256",
+        "secret_ref": "tsig/xfr-example"
+      },
+      {
+        "name": "ddns-update",
+        "algorithm": "hmac-sha512",
+        "secret_ref": "tsig/ddns-update"
+      }
+    ],
+    "logging": {},
+    "statistics": {
+      "enabled": true,
+      "address": "127.0.0.1",
+      "port": 8053,
+      "allow": [
+        "127.0.0.1"
+      ]
+    },
+    "statements": [
+      {
+        "name": "server",
+        "value": "192.0.2.1 { keys \"xfr-example\"; }"
+      }
+    ]
+  },
+  "zones": [
+    {
+      "name": "example.net",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.example.net.",
+        "rname": "hostmaster.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "allow_transfer": [
+        "secondaries"
+      ],
+      "notify": "explicit",
+      "also_notify": [
+        {
+          "address": "198.51.100.2",
+          "key": "xfr-example"
+        },
+        {
+          "address": "2001:db8::2",
+          "port": 5353
+        }
+      ],
+      "extra": [
+        {
+          "name": "zone-statistics",
+          "value": "full"
+        },
+        {
+          "name": "notify-delay",
+          "value": "5"
+        }
+      ],
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.net.",
+            "ns2.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "MX",
+          "data": [
+            "10 mail.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "TXT",
+          "data": [
+            "\"v=spf1 mx -all\""
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "AAAA",
+          "data": [
+            "2001:db8::30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns2",
+          "type": "A",
+          "data": [
+            "198.51.100.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "mail",
+          "type": "A",
+          "data": [
+            "192.0.2.25"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "www",
+          "type": "A",
+          "ttl": 300,
+          "data": [
+            "192.0.2.80",
+            "192.0.2.81"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ftp",
+          "type": "CNAME",
+          "data": [
+            "www.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dyn.example.net",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.dyn.example.net.",
+        "rname": "hostmaster.dyn.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "allow_update": [
+        "key ddns-update"
+      ],
+      "extra": [
+        {
+          "name": "max-journal-size",
+          "value": "10m"
+        },
+        {
+          "name": "serial-update-method",
+          "value": "increment"
+        }
+      ],
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "printer",
+          "type": "A",
+          "data": [
+            "192.0.2.150"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "example.org",
+      "type": "secondary",
+      "primaries": [
+        {
+          "address": "192.0.2.1",
+          "key": "xfr-example"
+        }
+      ],
+      "allow_transfer": [
+        "none"
+      ]
+    }
+  ]
+}

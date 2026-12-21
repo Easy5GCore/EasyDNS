@@ -1,0 +1,23 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+zone "5gc.mnc001.mcc001.3gppnetwork.org" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.5gc.mnc001.mcc001.3gppnetwork.org";
+};
+
+zone "epc.mnc001.mcc001.3gppnetwork.org" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.epc.mnc001.mcc001.3gppnetwork.org";
+};
+
+zone "ims.mnc001.mcc001.3gppnetwork.org" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.ims.mnc001.mcc001.3gppnetwork.org";
+};
+
+zone "epc.mnc001.mcc001.pub.3gppnetwork.org" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.epc.mnc001.mcc001.pub.3gppnetwork.org";
+};

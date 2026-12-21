@@ -1,0 +1,60 @@
+// BIND options, ACLs, logging and the statistics channel.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+include "/etc/bind/easydns/keys.conf";
+include "/etc/bind/easydns/policies.conf";
+
+acl "blocked" {
+	203.0.113.66;
+	203.0.113.67;
+};
+
+acl "clients" {
+	!blocked;
+	198.51.100.0/24;
+	203.0.113.0/24;
+	2001:db8:100::/48;
+};
+
+options {
+	directory "/var/cache/bind";
+	key-directory "/var/lib/bind/easydns/keys";
+	listen-on port 53 { 192.0.2.30; 192.0.2.31; 127.0.0.1; };
+	listen-on-v6 port 53 { 2001:db8::31; ::1; };
+	recursion yes;
+	allow-recursion { localhost; clients; };
+	allow-recursion-on { 192.0.2.31; 2001:db8::31; 127.0.0.1; ::1; };
+	allow-query-cache-on { 192.0.2.31; 2001:db8::31; 127.0.0.1; ::1; };
+	forward first;
+	forwarders { 192.0.2.53; 198.51.100.53 port 5353; 2001:db8::53; };
+	dnssec-validation auto;
+	allow-query { any; };
+	allow-transfer { none; };
+	max-cache-size 256m;
+	version none;
+	prefetch 2 9;
+	rate-limit { responses-per-second 20; window 5; };
+	tcp-clients 300;
+};
+
+logging {
+	channel queries_log {
+		file "/var/log/named/queries.log" versions 3 size 20m;
+		severity info;
+		print-time yes;
+	};
+	channel security_log {
+		syslog daemon;
+		severity notice;
+		print-category yes;
+		print-severity yes;
+	};
+	category queries { queries_log; };
+	category security { security_log; default_syslog; };
+	category lame-servers { null; };
+};
+
+statistics-channels {
+	inet 127.0.0.1 port 8053 allow { 127.0.0.1; };
+};

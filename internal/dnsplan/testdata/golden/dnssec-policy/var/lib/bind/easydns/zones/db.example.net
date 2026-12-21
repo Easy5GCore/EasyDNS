@@ -1,0 +1,22 @@
+; Zone example.net: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+; DNS deployment merges them into its new rendering.
+$TTL 3600
+example.net.                            3600    IN SOA    ns1.example.net. hostmaster.example.net. 2026122101 3600 900 1209600 300
+example.net.                            3600    IN NS     ns1.example.net.
+example.net.                            3600    IN NS     ns2.example.net.
+example.net.                            3600    IN MX     10 mail.example.net.
+example.net.                            3600    IN TXT    "v=spf1 mx -all"
+example.net.                            3600    IN CAA    0 iodef "mailto:security@example.net"
+example.net.                            3600    IN CAA    0 issue "ca.example.net"
+ftp.example.net.                        3600    IN CNAME  www.example.net.
+mail.example.net.                       3600    IN A      192.0.2.25
+ns1.example.net.                        3600    IN A      192.0.2.30
+ns1.example.net.                        3600    IN AAAA   2001:db8::30
+ns2.example.net.                        3600    IN A      198.51.100.30
+sub.example.net.                        3600    IN NS     ns.sub.example.net.
+sub.example.net.                        3600    IN DS     12345 13 2 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
+ns.sub.example.net.                     3600    IN A      192.0.2.53
+www.example.net.                        300     IN A      192.0.2.80
+www.example.net.                        300     IN A      192.0.2.81
+_443._tcp.www.example.net.              3600    IN TLSA   3 1 1 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF

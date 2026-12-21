@@ -1,0 +1,28 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+zone "example.net" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.example.net";
+	allow-transfer { secondaries; };
+	notify explicit;
+	also-notify { 198.51.100.2 key "xfr-example"; 2001:db8::2 port 5353; };
+	zone-statistics full;
+	notify-delay 5;
+};
+
+zone "dyn.example.net" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.dyn.example.net";
+	allow-update { key "ddns-update"; };
+	max-journal-size 10m;
+	serial-update-method increment;
+};
+
+zone "example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/db.example.org";
+	primaries { 192.0.2.1 key "xfr-example"; };
+	allow-transfer { none; };
+};

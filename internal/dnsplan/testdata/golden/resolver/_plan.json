@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "server": {
+    "listeners": [
+      {
+        "address": "192.0.2.30",
+        "port": 53,
+        "role": "auth",
+        "service": "dns-auth"
+      },
+      {
+        "address": "192.0.2.31",
+        "port": 53,
+        "role": "recursive",
+        "service": "dns-rec"
+      },
+      {
+        "address": "2001:db8::31",
+        "port": 53,
+        "role": "recursive",
+        "service": "dns-rec"
+      },
+      {
+        "address": "127.0.0.1",
+        "port": 53,
+        "role": "both"
+      },
+      {
+        "address": "::1",
+        "port": 53,
+        "role": "both"
+      }
+    ],
+    "recursion": {
+      "enabled": true,
+      "allow_recursion": [
+        "localhost",
+        "clients"
+      ],
+      "forwarders": [
+        {
+          "address": "192.0.2.53"
+        },
+        {
+          "address": "198.51.100.53",
+          "port": 5353
+        },
+        {
+          "address": "2001:db8::53"
+        }
+      ],
+      "forward": "first",
+      "dnssec_validation": "auto"
+    },
+    "allow_query": [
+      "any"
+    ],
+    "allow_transfer": [
+      "none"
+    ],
+    "acls": [
+      {
+        "name": "blocked",
+        "elements": [
+          "203.0.113.66",
+          "203.0.113.67"
+        ]
+      },
+      {
+        "name": "clients",
+        "elements": [
+          "!blocked",
+          "198.51.100.0/24",
+          "203.0.113.0/24",
+          "2001:db8:100::/48"
+        ]
+      }
+    ],
+    "logging": {
+      "channels": [
+        {
+          "name": "queries_log",
+          "destination": "file",
+          "file": "/var/log/named/queries.log",
+          "versions": 3,
+          "size": "20m",
+          "severity": "info",
+          "print_time": true
+        },
+        {
+          "name": "security_log",
+          "destination": "syslog",
+          "facility": "daemon",
+          "severity": "notice",
+          "print_category": true,
+          "print_severity": true
+        }
+      ],
+      "categories": [
+        {
+          "name": "queries",
+          "channels": [
+            "queries_log"
+          ]
+        },
+        {
+          "name": "security",
+          "channels": [
+            "security_log",
+            "default_syslog"
+          ]
+        },
+        {
+          "name": "lame-servers",
+          "channels": [
+            "null"
+          ]
+        }
+      ]
+    },
+    "statistics": {
+      "enabled": true,
+      "address": "127.0.0.1",
+      "port": 8053,
+      "allow": [
+        "127.0.0.1"
+      ]
+    },
+    "extra": [
+      {
+        "name": "max-cache-size",
+        "value": "256m"
+      },
+      {
+        "name": "version",
+        "value": "none"
+      },
+      {
+        "name": "prefetch",
+        "value": "2 9"
+      },
+      {
+        "name": "rate-limit",
+        "value": "{ responses-per-second 20; window 5; }"
+      },
+      {
+        "name": "tcp-clients",
+        "value": "300"
+      }
+    ]
+  },
+  "zones": [
+    {
+      "name": "example.net",
+      "type": "primary",
+      "soa": {
+        "mname": "ns1.example.net.",
+        "rname": "hostmaster.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 1209600,
+        "minimum": 300
+      },
+      "allow_query": [
+        "any"
+      ],
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns1.example.net."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns1",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "resolver",
+          "type": "A",
+          "data": [
+            "192.0.2.31"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "resolver",
+          "type": "AAAA",
+          "data": [
+            "2001:db8::31"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    }
+  ]
+}

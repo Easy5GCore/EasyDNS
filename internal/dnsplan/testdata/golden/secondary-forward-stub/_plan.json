@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "server": {
+    "listeners": [
+      {
+        "address": "127.0.0.1",
+        "port": 53,
+        "role": "both"
+      },
+      {
+        "address": "::1",
+        "port": 53,
+        "role": "both"
+      }
+    ],
+    "recursion": {
+      "enabled": true,
+      "allow_recursion": [
+        "localhost"
+      ],
+      "dnssec_validation": "auto"
+    },
+    "allow_transfer": [
+      "none"
+    ],
+    "logging": {},
+    "statistics": {
+      "enabled": true,
+      "address": "127.0.0.1",
+      "port": 8053,
+      "allow": [
+        "127.0.0.1"
+      ]
+    }
+  },
+  "zones": [
+    {
+      "name": "example.org",
+      "type": "secondary",
+      "primaries": [
+        {
+          "address": "192.0.2.1"
+        },
+        {
+          "address": "2001:db8::1",
+          "port": 5353
+        }
+      ]
+    },
+    {
+      "name": "corp.example.net",
+      "type": "forward",
+      "forwarders": [
+        {
+          "address": "198.51.100.53"
+        },
+        {
+          "address": "198.51.100.54"
+        }
+      ],
+      "forward": "only"
+    },
+    {
+      "name": "nofwd.example.net",
+      "type": "forward"
+    },
+    {
+      "name": "partner.example.net",
+      "type": "stub",
+      "primaries": [
+        {
+          "address": "203.0.113.53"
+        }
+      ]
+    },
+    {
+      "name": "internal.example.net",
+      "type": "static-stub",
+      "server_addresses": [
+        "192.0.2.60",
+        "2001:db8::60"
+      ]
+    },
+    {
+      "name": "lab.example.net",
+      "type": "static-stub",
+      "server_names": [
+        "ns1.example.org."
+      ]
+    },
+    {
+      "name": ".",
+      "type": "mirror"
+    },
+    {
+      "name": ".",
+      "type": "redirect",
+      "soa": {
+        "mname": "localhost.",
+        "rname": "hostmaster.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "localhost."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "localhost",
+          "type": "A",
+          "data": [
+            "127.0.0.1"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "*",
+          "type": "A",
+          "data": [
+            "192.0.2.99"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "*",
+          "type": "AAAA",
+          "data": [
+            "2001:db8::99"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        }
+      ]
+    }
+  ]
+}

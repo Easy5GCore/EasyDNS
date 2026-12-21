@@ -1,0 +1,528 @@
+{
+  "schema": 1,
+  "server": {
+    "listeners": [
+      {
+        "address": "192.0.2.30",
+        "port": 53,
+        "role": "auth",
+        "service": "dns-auth"
+      },
+      {
+        "address": "192.0.2.31",
+        "port": 53,
+        "role": "recursive",
+        "service": "dns-rec"
+      },
+      {
+        "address": "127.0.0.1",
+        "port": 53,
+        "role": "both"
+      }
+    ],
+    "recursion": {
+      "enabled": true,
+      "allow_recursion": [
+        "localhost",
+        "ue-pools",
+        "appliances"
+      ],
+      "dnssec_validation": "auto"
+    },
+    "allow_transfer": [
+      "none"
+    ],
+    "acls": [
+      {
+        "name": "ue-pools",
+        "elements": [
+          "203.0.113.0/24"
+        ]
+      },
+      {
+        "name": "appliances",
+        "elements": [
+          "198.51.100.0/24"
+        ]
+      }
+    ],
+    "logging": {},
+    "statistics": {
+      "enabled": true,
+      "address": "127.0.0.1",
+      "port": 8053,
+      "allow": [
+        "127.0.0.1"
+      ]
+    }
+  },
+  "zones": [
+    {
+      "name": "epc.mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.epc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.epc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "NAPTR",
+          "data": [
+            "10 50 \"s\" \"aaa+ap16777251:diameter.sctp\" \"\" _diameter._sctp.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "diameter-realm",
+            "reason": "Diameter realm: S6a over SCTP (TS 29.272)"
+          }
+        },
+        {
+          "owner": "_diameter._sctp",
+          "type": "SRV",
+          "data": [
+            "10 50 3868 hss.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "diameter-realm",
+            "reason": "Diameter peer for the realm"
+          }
+        },
+        {
+          "owner": "hss",
+          "type": "A",
+          "data": [
+            "198.51.100.23"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "HSS S6a address"
+          }
+        },
+        {
+          "owner": "mmec01.mmegi8001.mme",
+          "type": "A",
+          "data": [
+            "198.51.100.20"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "mme-address",
+            "reason": "MME of group 8001, code 01"
+          }
+        },
+        {
+          "owner": "internet.apn",
+          "type": "NAPTR",
+          "data": [
+            "10 50 \"a\" \"x-3gpp-pgw:x-s5-gtp:x-s8-gtp:x-s2b-gtp\" \"\" topon.pgw1.node.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "apn-pgw",
+            "reason": "PGW selection for APN internet (TS 29.303)"
+          }
+        },
+        {
+          "owner": "tac-lb01.tac-hb00.tac",
+          "type": "NAPTR",
+          "data": [
+            "10 50 \"a\" \"x-3gpp-sgw:x-s5-gtp:x-s11\" \"\" topon.sgw1.node.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "tai-sgw",
+            "reason": "SGW selection for TAC 0x0001 (TS 29.303)"
+          }
+        },
+        {
+          "owner": "topon.pgw1.node",
+          "type": "A",
+          "data": [
+            "198.51.100.21"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "PGW S5/S8 and S2b address"
+          }
+        },
+        {
+          "owner": "topon.sgw1.node",
+          "type": "A",
+          "data": [
+            "198.51.100.22"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "SGW S11 address"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5gc.mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.5gc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "amf",
+          "type": "A",
+          "data": [
+            "198.51.100.10"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "AMF N2 address"
+          }
+        },
+        {
+          "owner": "smf",
+          "type": "A",
+          "data": [
+            "198.51.100.11"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "SMF SBI address"
+          }
+        },
+        {
+          "owner": "nrf",
+          "type": "A",
+          "data": [
+            "198.51.100.12"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "NRF SBI address"
+          }
+        },
+        {
+          "owner": "nrf",
+          "type": "AAAA",
+          "data": [
+            "2001:db8:5::12"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "NRF SBI address (IPv6)"
+          }
+        },
+        {
+          "owner": "upf",
+          "type": "A",
+          "data": [
+            "198.51.100.13"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "core-01",
+            "rule": "nf-address",
+            "reason": "UPF N4 address"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ims.mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.ims.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.ims.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "NAPTR",
+          "data": [
+            "10 50 \"s\" \"SIP+D2U\" \"\" _sip._udp.ims.mnc001.mcc001.3gppnetwork.org.",
+            "20 50 \"s\" \"SIP+D2T\" \"\" _sip._tcp.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "icscf",
+            "reason": "I-CSCF for the home domain (TS 24.229)"
+          }
+        },
+        {
+          "owner": "_sip._udp",
+          "type": "SRV",
+          "data": [
+            "10 50 5060 icscf.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "icscf",
+            "reason": "I-CSCF over UDP"
+          }
+        },
+        {
+          "owner": "_sip._tcp",
+          "type": "SRV",
+          "data": [
+            "10 50 5060 icscf.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "icscf",
+            "reason": "I-CSCF over TCP"
+          }
+        },
+        {
+          "owner": "pcscf",
+          "type": "NAPTR",
+          "data": [
+            "10 50 \"s\" \"SIP+D2U\" \"\" _sip._udp.pcscf.ims.mnc001.mcc001.3gppnetwork.org.",
+            "20 50 \"s\" \"SIP+D2T\" \"\" _sip._tcp.pcscf.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "pcscf",
+            "reason": "P-CSCF discovery"
+          }
+        },
+        {
+          "owner": "_sip._udp.pcscf",
+          "type": "SRV",
+          "data": [
+            "10 50 5060 pcscf1.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "pcscf",
+            "reason": "P-CSCF over UDP"
+          }
+        },
+        {
+          "owner": "_sip._tcp.pcscf",
+          "type": "SRV",
+          "data": [
+            "10 50 5060 pcscf1.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "pcscf",
+            "reason": "P-CSCF over TCP"
+          }
+        },
+        {
+          "owner": "pcscf1",
+          "type": "A",
+          "data": [
+            "198.51.100.30"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "nf-address",
+            "reason": "P-CSCF Gm address"
+          }
+        },
+        {
+          "owner": "icscf",
+          "type": "A",
+          "data": [
+            "198.51.100.32"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "nf-address",
+            "reason": "I-CSCF address"
+          }
+        },
+        {
+          "owner": "scscf",
+          "type": "A",
+          "data": [
+            "198.51.100.31"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "nf-address",
+            "reason": "S-CSCF address"
+          }
+        },
+        {
+          "owner": "_diameter._tcp.pcrf",
+          "type": "SRV",
+          "data": [
+            "10 50 3868 pcrf.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "rx",
+            "reason": "PCRF Rx peer over TCP"
+          }
+        },
+        {
+          "owner": "pcrf",
+          "type": "A",
+          "data": [
+            "198.51.100.24"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "nf-address",
+            "reason": "PCRF Rx address"
+          }
+        }
+      ]
+    },
+    {
+      "name": "epc.mnc001.mcc001.pub.3gppnetwork.org",
+      "type": "primary",
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.epc.mnc001.mcc001.pub.3gppnetwork.org.",
+        "rname": "hostmaster.epc.mnc001.mcc001.pub.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.epc.mnc001.mcc001.pub.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "192.0.2.30"
+          ],
+          "origin": {
+            "kind": "admin"
+          }
+        },
+        {
+          "owner": "epdg",
+          "type": "A",
+          "data": [
+            "203.0.113.40"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "ims-01",
+            "rule": "epdg",
+            "reason": "ePDG for Wi-Fi calling (TS 23.003 §19.4.2.9)"
+          }
+        }
+      ]
+    }
+  ]
+}

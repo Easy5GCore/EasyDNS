@@ -1,0 +1,28 @@
+// BIND options, ACLs, logging and the statistics channel.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+include "/etc/bind/easydns/keys.conf";
+include "/etc/bind/easydns/policies.conf";
+
+acl "secondaries" {
+	key "xfr-example";
+	198.51.100.2;
+};
+
+options {
+	directory "/var/cache/bind";
+	key-directory "/var/lib/bind/easydns/keys";
+	listen-on port 53 { 127.0.0.1; };
+	listen-on-v6 port 53 { ::1; };
+	recursion yes;
+	allow-recursion { localhost; };
+	dnssec-validation auto;
+	allow-transfer { none; };
+};
+
+statistics-channels {
+	inet 127.0.0.1 port 8053 allow { 127.0.0.1; };
+};
+
+server 192.0.2.1 { keys "xfr-example"; };

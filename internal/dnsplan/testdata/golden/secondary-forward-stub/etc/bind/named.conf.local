@@ -1,0 +1,46 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+zone "." {
+	type mirror;
+	file "/var/cache/bind/easydns/db.root";
+};
+
+zone "." {
+	type redirect;
+	file "/var/lib/bind/easydns/zones/db.root-redirect";
+};
+
+zone "corp.example.net" {
+	type forward;
+	forward only;
+	forwarders { 198.51.100.53; 198.51.100.54; };
+};
+
+zone "internal.example.net" {
+	type static-stub;
+	server-addresses { 192.0.2.60; 2001:db8::60; };
+};
+
+zone "lab.example.net" {
+	type static-stub;
+	server-names { "ns1.example.org."; };
+};
+
+zone "nofwd.example.net" {
+	type forward;
+	forwarders { };
+};
+
+zone "partner.example.net" {
+	type stub;
+	file "/var/cache/bind/easydns/db.partner.example.net";
+	primaries { 203.0.113.53; };
+};
+
+zone "example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/db.example.org";
+	primaries { 192.0.2.1; 2001:db8::1 port 5353; };
+};
