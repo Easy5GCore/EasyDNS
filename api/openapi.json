@@ -1,6 +1,25 @@
 {
   "components": {
     "schemas": {
+      "ACL": {
+        "additionalProperties": false,
+        "properties": {
+          "elements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "elements"
+        ],
+        "type": "object"
+      },
       "APIToken": {
         "additionalProperties": false,
         "properties": {
@@ -1279,6 +1298,27 @@
         ],
         "type": "object"
       },
+      "BindCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "command",
+          "ok",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "CatalogDocs": {
         "additionalProperties": false,
         "properties": {
@@ -1900,6 +1940,131 @@
         ],
         "type": "object"
       },
+      "DNSSECPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "cdnskey": {
+            "type": "string"
+          },
+          "cds_digest_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dnskey_ttl": {
+            "type": "string"
+          },
+          "inline_signing": {
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyKey"
+            },
+            "type": "array"
+          },
+          "max_zone_ttl": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nsec3": {
+            "$ref": "#/components/schemas/NSEC3"
+          },
+          "offline_ksk": {
+            "type": "string"
+          },
+          "parent_ds_ttl": {
+            "type": "string"
+          },
+          "parent_propagation_delay": {
+            "type": "string"
+          },
+          "publish_safety": {
+            "type": "string"
+          },
+          "purge_keys": {
+            "type": "string"
+          },
+          "retire_safety": {
+            "type": "string"
+          },
+          "signatures_jitter": {
+            "type": "string"
+          },
+          "signatures_refresh": {
+            "type": "string"
+          },
+          "signatures_validity": {
+            "type": "string"
+          },
+          "signatures_validity_dnskey": {
+            "type": "string"
+          },
+          "zone_propagation_delay": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "DNSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DNSStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "deployed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_deploy": {
+            "$ref": "#/components/schemas/DeployRecord"
+          },
+          "last_known_good": {
+            "$ref": "#/components/schemas/DeployRecord"
+          },
+          "named": {
+            "$ref": "#/components/schemas/NamedStatus"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "running": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "named",
+          "deployed",
+          "pending",
+          "running",
+          "zones"
+        ],
+        "type": "object"
+      },
       "Dashboard": {
         "additionalProperties": false,
         "properties": {
@@ -1955,6 +2120,128 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "DeployInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeployInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expect": {
+            "description": "The preview's expect: the deployment is refused (409 dns.stale) if anything changed since that preview",
+            "minLength": 1,
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "/etc/bind files whose conflicting edits the new rendering replaces (as previewed)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expect"
+        ],
+        "type": "object"
+      },
+      "DeployOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeployOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "DeployRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_name": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileHash"
+            },
+            "type": "array"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "verified",
+              "failed",
+              "restored"
+            ],
+            "type": "string"
+          },
+          "version_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "source",
+          "status",
+          "actor_name",
+          "zones",
+          "files",
+          "started_at"
         ],
         "type": "object"
       },
@@ -2514,6 +2801,22 @@
           "size",
           "drift",
           "in_draft"
+        ],
+        "type": "object"
+      },
+      "FileHash": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha256"
         ],
         "type": "object"
       },
@@ -3618,6 +3921,136 @@
         },
         "type": "object"
       },
+      "Listener": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ListenerChange": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.53"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "examples": [
+              53
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "auth",
+              "recursive",
+              "both"
+            ],
+            "type": "string"
+          },
+          "role_before": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "port",
+          "status",
+          "role"
+        ],
+        "type": "object"
+      },
+      "LogCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "LogChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "facility": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "print_category": {
+            "type": "boolean"
+          },
+          "print_severity": {
+            "type": "boolean"
+          },
+          "print_time": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "versions": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "destination"
+        ],
+        "type": "object"
+      },
       "LogDestination": {
         "additionalProperties": false,
         "properties": {
@@ -4088,6 +4521,24 @@
         ],
         "type": "object"
       },
+      "Logging": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/LogCategory"
+            },
+            "type": "array"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/LogChannel"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "LoginBody": {
         "additionalProperties": false,
         "properties": {
@@ -4326,6 +4777,67 @@
           "name",
           "loaded",
           "params"
+        ],
+        "type": "object"
+      },
+      "NSEC3": {
+        "additionalProperties": false,
+        "properties": {
+          "iterations": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "optout": {
+            "type": "boolean"
+          },
+          "salt_length": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "iterations"
+        ],
+        "type": "object"
+      },
+      "NamedStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "active_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "active_state": {
+            "examples": [
+              "active"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sub_state": {
+            "examples": [
+              "running"
+            ],
+            "type": "string"
+          },
+          "unit_file_state": {
+            "examples": [
+              "enabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "enabled",
+          "active_state",
+          "sub_state",
+          "unit_file_state"
         ],
         "type": "object"
       },
@@ -6931,6 +7443,40 @@
         ],
         "type": "object"
       },
+      "Option": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Passkey": {
         "additionalProperties": false,
         "properties": {
@@ -7106,6 +7652,51 @@
         ],
         "type": "object"
       },
+      "Plan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Plan.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dnssec_policies": {
+            "items": {
+              "$ref": "#/components/schemas/DNSSECPolicy"
+            },
+            "type": "array"
+          },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "$ref": "#/components/schemas/Server"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/View"
+            },
+            "type": "array"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/Zone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "server",
+          "zones"
+        ],
+        "type": "object"
+      },
       "Policy": {
         "additionalProperties": false,
         "properties": {
@@ -7130,6 +7721,242 @@
         "required": [
           "require_2fa",
           "passkey_signin"
+        ],
+        "type": "object"
+      },
+      "PolicyKey": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "bits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lifetime": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "algorithm"
+        ],
+        "type": "object"
+      },
+      "Preview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Preview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/BindCheck"
+            },
+            "type": "array"
+          },
+          "expect": {
+            "description": "Hash of the plan in force, the target and this preview: pass it to POST /dns/plan/deploy to deploy exactly what was previewed (409 dns.stale otherwise)",
+            "examples": [
+              "2f6d0c4e9a1b7c33"
+            ],
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewFile"
+            },
+            "type": "array"
+          },
+          "listeners": {
+            "items": {
+              "$ref": "#/components/schemas/ListenerChange"
+            },
+            "type": "array"
+          },
+          "named_active": {
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "reload": {
+            "description": "How named takes the deployment: start (the first deployment: named is enabled and started), full (rndc reload: server options changed), reconfig (rndc reconfig: zones added or removed, then rndc reload of each changed zone), zones (rndc reload of each changed zone), none",
+            "enum": [
+              "start",
+              "full",
+              "reconfig",
+              "zones",
+              "none"
+            ],
+            "type": "string"
+          },
+          "serials": {
+            "items": {
+              "$ref": "#/components/schemas/SerialBump"
+            },
+            "type": "array"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneDiff"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "files",
+          "zones",
+          "serials",
+          "listeners",
+          "reload",
+          "named_active",
+          "checks",
+          "problems",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "PreviewFile": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Lines added",
+            "format": "int64",
+            "type": "integer"
+          },
+          "conflicts": {
+            "description": "The conflicting places (line ranges) when edits is conflict",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "diff": {
+            "description": "Unified diff of original to modified",
+            "type": "string"
+          },
+          "edits": {
+            "description": "What happens to changes made to the live file since the last deployment: kept, merged (into the new rendering), conflict (fix the file or list it in overwrite), overwrite (replaced, as asked), replaced (a zone file changed outside EasyDNS: the rendering replaces it)",
+            "enum": [
+              "kept",
+              "merged",
+              "conflict",
+              "overwrite",
+              "replaced"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "modified": {
+            "description": "What the deployment writes; empty for a file it removes",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "original": {
+            "description": "The live file (secrets masked); empty when it doesn't exist",
+            "type": "string"
+          },
+          "path": {
+            "examples": [
+              "/etc/bind/named.conf.options"
+            ],
+            "type": "string"
+          },
+          "removed": {
+            "description": "Lines removed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret": {
+            "description": "keys.conf (TSIG secrets): only its status is shown, never its content",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "changed",
+              "unchanged",
+              "delete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "original",
+          "modified",
+          "diff",
+          "added",
+          "removed",
+          "language"
+        ],
+        "type": "object"
+      },
+      "PreviewInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PreviewInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "/etc/bind files whose conflicting edits the new rendering replaces",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan",
+            "description": "Preview this plan instead of the saved draft (needs dns.write)"
+          }
+        },
+        "type": "object"
+      },
+      "Problem": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message",
+          "severity"
         ],
         "type": "object"
       },
@@ -7281,6 +8108,50 @@
         ],
         "type": "object"
       },
+      "RRSet": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "owner",
+          "type",
+          "data",
+          "origin"
+        ],
+        "type": "object"
+      },
       "RebaseResult": {
         "additionalProperties": false,
         "properties": {
@@ -7404,6 +8275,37 @@
         ],
         "type": "object"
       },
+      "Recursion": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_recursion": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dnssec_validation": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "forward": {
+            "type": "string"
+          },
+          "forwarders": {
+            "items": {
+              "$ref": "#/components/schemas/Remote"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "dnssec_validation"
+        ],
+        "type": "object"
+      },
       "RefreshInBody": {
         "additionalProperties": false,
         "properties": {
@@ -7427,6 +8329,25 @@
         },
         "required": [
           "direction"
+        ],
+        "type": "object"
+      },
+      "Remote": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address"
         ],
         "type": "object"
       },
@@ -8297,6 +9218,26 @@
         },
         "type": "object"
       },
+      "RotateKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RotateKeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "secret": {
+            "description": "Import this secret (base64) instead of generating one. Never returned",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "type": "object"
+      },
       "RotatedToken": {
         "additionalProperties": false,
         "properties": {
@@ -8384,6 +9325,46 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "SOA": {
+        "additionalProperties": false,
+        "properties": {
+          "expire": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minimum": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mname": {
+            "type": "string"
+          },
+          "refresh": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retry": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rname": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mname",
+          "rname",
+          "refresh",
+          "retry",
+          "expire",
+          "minimum"
         ],
         "type": "object"
       },
@@ -8702,6 +9683,118 @@
         ],
         "type": "object"
       },
+      "SerialBump": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "examples": [
+              2026122101
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "to": {
+            "examples": [
+              2026122102
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view": {
+            "type": "string"
+          },
+          "zone": {
+            "examples": [
+              "example.net"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "path",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "Server": {
+        "additionalProperties": false,
+        "properties": {
+          "acls": {
+            "items": {
+              "$ref": "#/components/schemas/ACL"
+            },
+            "type": "array"
+          },
+          "allow_query": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allow_transfer": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "also_notify": {
+            "items": {
+              "$ref": "#/components/schemas/Remote"
+            },
+            "type": "array"
+          },
+          "extra": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/TSIGKey"
+            },
+            "type": "array"
+          },
+          "listeners": {
+            "items": {
+              "$ref": "#/components/schemas/Listener"
+            },
+            "type": "array"
+          },
+          "logging": {
+            "$ref": "#/components/schemas/Logging"
+          },
+          "notify": {
+            "type": "string"
+          },
+          "recursion": {
+            "$ref": "#/components/schemas/Recursion"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/Statistics"
+          }
+        },
+        "required": [
+          "listeners",
+          "recursion",
+          "logging",
+          "statistics"
+        ],
+        "type": "object"
+      },
       "ServiceAccount": {
         "additionalProperties": false,
         "properties": {
@@ -8984,6 +10077,68 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "SetChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "owner": {
+            "examples": [
+              "www"
+            ],
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "ttl_after": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ttl_before": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "owner",
+          "type",
+          "before",
+          "after",
+          "origin"
         ],
         "type": "object"
       },
@@ -9323,6 +10478,87 @@
         ],
         "type": "object"
       },
+      "State": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/State.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "deployed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan",
+          "applied",
+          "deployed",
+          "deployed_at",
+          "saved",
+          "pending",
+          "problems",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "Statistics": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "Stats": {
         "additionalProperties": false,
         "properties": {
@@ -9546,6 +10782,141 @@
         "required": [
           "secret",
           "otpauth_url"
+        ],
+        "type": "object"
+      },
+      "TSIGKey": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "secret_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm",
+          "secret_ref"
+        ],
+        "type": "object"
+      },
+      "TSIGKeyInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TSIGKeyInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "algorithm": {
+            "examples": [
+              "hmac-sha256"
+            ],
+            "type": "string"
+          },
+          "in_draft": {
+            "type": "boolean"
+          },
+          "in_force": {
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "xfr-secondary"
+            ],
+            "type": "string"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "secret_bits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret_ref": {
+            "examples": [
+              "dns.tsig.xfr-secondary"
+            ],
+            "type": "string"
+          },
+          "secret_set": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "When the secret was last set (created, imported or rotated)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm",
+          "secret_ref",
+          "secret_set",
+          "in_draft",
+          "in_force",
+          "pending",
+          "used_by"
+        ],
+        "type": "object"
+      },
+      "TSIGKeyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TSIGKeyRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "algorithm": {
+            "enum": [
+              "hmac-sha256",
+              "hmac-sha384",
+              "hmac-sha512",
+              "hmac-sha224",
+              "hmac-sha1",
+              "hmac-md5"
+            ],
+            "examples": [
+              "hmac-sha256"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Key name as BIND knows it: lower-case letters, digits, dots, hyphens and underscores",
+            "examples": [
+              "xfr-secondary"
+            ],
+            "type": "string"
+          },
+          "secret": {
+            "description": "Import: the existing secret, base64 (as in a BIND key statement). Leave it out to generate one (crypto/rand, the algorithm's digest size). Never returned",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name",
+          "algorithm"
         ],
         "type": "object"
       },
@@ -10358,6 +11729,299 @@
           "source"
         ],
         "type": "object"
+      },
+      "View": {
+        "additionalProperties": false,
+        "properties": {
+          "extra": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array"
+          },
+          "match_clients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "match_destinations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recursion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Zone": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_query": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allow_transfer": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allow_update": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "also_notify": {
+            "items": {
+              "$ref": "#/components/schemas/Remote"
+            },
+            "type": "array"
+          },
+          "default_ttl": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dnssec": {
+            "$ref": "#/components/schemas/ZoneDNSSEC"
+          },
+          "extra": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array"
+          },
+          "forward": {
+            "type": "string"
+          },
+          "forwarders": {
+            "items": {
+              "$ref": "#/components/schemas/Remote"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notify": {
+            "type": "string"
+          },
+          "primaries": {
+            "items": {
+              "$ref": "#/components/schemas/Remote"
+            },
+            "type": "array"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/RRSet"
+            },
+            "type": "array"
+          },
+          "server_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "server_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "soa": {
+            "$ref": "#/components/schemas/SOA"
+          },
+          "type": {
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ZoneDNSSEC": {
+        "additionalProperties": false,
+        "properties": {
+          "inline_signing": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "type": "object"
+      },
+      "ZoneDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/SetChange"
+            },
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/SetChange"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/SetChange"
+            },
+            "type": "array"
+          },
+          "settings_changed": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "changed",
+              "unchanged",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "primary"
+            ],
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zone": {
+            "examples": [
+              "example.net"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "type",
+          "status",
+          "settings_changed",
+          "added",
+          "changed",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "ZoneFile": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "serial": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "path",
+          "serial",
+          "hash",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "ZoneStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "last_loaded": {
+            "type": "string"
+          },
+          "live_serial": {
+            "examples": [
+              2026122102
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "loaded": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "serial": {
+            "examples": [
+              2026122102
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view": {
+            "type": "string"
+          },
+          "zone": {
+            "examples": [
+              "example.net"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "path",
+          "serial",
+          "live_serial",
+          "loaded"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -10376,7 +12040,7 @@
   "info": {
     "description": "Management API for EasyDNS, the wizard-driven BIND9 DNS appliance. The web UI uses only this API.",
     "title": "EasyDNS API",
-    "version": "efaf368"
+    "version": "dev"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -13539,6 +15203,398 @@
         "x-permission": "config.write"
       }
     },
+    "/dns/plan": {
+      "get": {
+        "description": "TSIG keys appear by name and secret_ref only: their secrets are never returned. The ETag goes in If-Match on PUT.",
+        "operationId": "getDNSPlan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The DNS plan: the draft, the plan in force, the draft's problems and a fresh default plan",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.read"
+      },
+      "put": {
+        "description": "The draft is saved even with problems; they come back in problems (field: the JSON path in the plan). TSIG keys reference their secret by secret_ref (dns.tsig.\u003ckey\u003e): create the secret with POST /dns/tsig-keys.",
+        "operationId": "putDNSPlan",
+        "parameters": [
+          {
+            "description": "The ETag of GET /dns/plan: the save is refused (412) if the draft changed since",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The ETag of GET /dns/plan: the save is refused (412) if the draft changed since",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Plan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the DNS plan draft (nothing is deployed)",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.write"
+      }
+    },
+    "/dns/plan/deploy": {
+      "post": {
+        "description": "Returns the job (follow it at Location or over the WebSocket). 409 dns.plan_errors: the plan's problems (nothing written; each detail's location is the field path); 409 dns.stale: preview again; 409 dns.busy: a deployment is running.",
+        "operationId": "deployDNSPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployOutputBody"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deploy the saved draft exactly as previewed: check with BIND, install, reload named and verify; the previous set comes back on failure",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.deploy"
+      }
+    },
+    "/dns/plan/preview": {
+      "post": {
+        "description": "Nothing is written: BIND checks (named-checkconf -z, named-checkzone) run on a staged copy that is removed. keys.conf shows only changed/unchanged, never its content. Pass expect to POST /dns/plan/deploy to deploy exactly this.",
+        "operationId": "previewDNSPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What deploying the draft would do: every file with its diff, the record changes per zone, serial bumps, listener changes and BIND's checks",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.read",
+        "x-permission-conditional": "dns.write"
+      }
+    },
+    "/dns/status": {
+      "get": {
+        "operationId": "getDNSStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "named's state, the last deployment, the last known-good one and each zone's deployed and served serial",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.read"
+      }
+    },
+    "/dns/tsig-keys": {
+      "get": {
+        "operationId": "listDNSTSIGKeys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TSIGKeyInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "TSIG keys: the draft's, the plan in force's and stored secrets no plan uses (never the secret)",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.read"
+      },
+      "post": {
+        "description": "The secret is write-only: it is stored encrypted and written only into BIND's keys.conf; no response, log, job or audit entry holds it.",
+        "operationId": "createDNSTSIGKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TSIGKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TSIGKeyInfo"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a TSIG key: generate its secret, or import one; it is added to the draft (deploy to use it)",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.write"
+      }
+    },
+    "/dns/tsig-keys/{name}": {
+      "delete": {
+        "operationId": "deleteDNSTSIGKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a TSIG key and its secret (refused while the plan in force uses it)",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.write"
+      }
+    },
+    "/dns/tsig-keys/{name}/rotate": {
+      "post": {
+        "description": "Peers using the key (secondaries, update clients) need the new secret once it is deployed.",
+        "operationId": "rotateDNSTSIGKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKeyInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TSIGKeyInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give a TSIG key a new secret (generated, or imported); the next deployment writes it",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "dns.write"
+      }
+    },
     "/history/{kind}": {
       "get": {
         "description": "dns: the deployed DNS configuration (every deployment and rollback); network: each confirmed network model; logship, auth: each saved value. Reading needs the permission of the page showing the settings.",
@@ -13586,7 +15642,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.read logs.read network.read users.manage"
+        "x-permission-conditional": "dns.read logs.read network.read users.manage"
       }
     },
     "/history/{kind}/versions/{id}": {
@@ -13645,7 +15701,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.read logs.read network.read users.manage"
+        "x-permission-conditional": "dns.read logs.read network.read users.manage"
       }
     },
     "/history/{kind}/versions/{id}/preview": {
@@ -13704,7 +15760,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.write network.write system.write users.manage"
+        "x-permission-conditional": "dns.deploy network.write system.write users.manage"
       }
     },
     "/history/{kind}/versions/{id}/rollback": {
@@ -13774,7 +15830,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.advanced config.write network.write system.write users.manage"
+        "x-permission-conditional": "config.advanced dns.deploy network.write system.write users.manage"
       }
     },
     "/jobs": {

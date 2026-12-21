@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -26,8 +27,12 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/catalog"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/deploy"
+	"github.com/Easy5GCore/EasyDNS/internal/dnscatalog"
+	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
@@ -113,16 +118,20 @@ func run(cfgPath string) error {
 	// operation they make is recorded in the job's detailed log.
 	traced := jobs.Trace(agent)
 	engine := configengine.New(database, traced, store, runner, auditLog, hub, log, configengine.DefaultComponents())
-	// EasyDNS: the DNS plan provisioner plugs in here. In the 5G core
-	// sibling the core provisioner adds the plan's listeners and peers to the firewall
-	// (services callback), observes component files (engine.SetObserver),
-	// lists the plan's address pools (netSvc.SetCorePools) and holds
-	// network changes while it deploys (netSvc.SetGuard). Until the DNS
-	// plan exists the firewall knows only the web UI's listener.
+	// The firewall knows the web UI's listener and the DNS listeners of the
+	// plan in force (TCP and UDP from anywhere: named's ACLs decide who
+	// gets answers and recursion). Network changes wait while the DNS plan
+	// deploys (netSvc.SetGuard).
+	var dnsProv *deploy.Provisioner
 	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
 		out := network.Services{}
 		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
 			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyDNS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
+		}
+		if dnsProv != nil {
+			if pl, ok := dnsProv.Applied(ctx); ok {
+				out.Bindings = append(out.Bindings, dnsBindings(pl)...)
+			}
 		}
 		return out
 	})
@@ -131,6 +140,22 @@ func run(cfgPath string) error {
 	netSvc.SetSecrets(store)
 	netSvc.SetJobs(runner)
 	netSvc.SetFRRExporterPort(func(context.Context) int { return frrExporterPort })
+
+	// The DNS plan provisioner: the draft, its deployment through BIND's
+	// checks and the agent, the plan's history and its TSIG secrets. A fresh
+	// install has no plan deployed: named stays disabled until the first
+	// deployment.
+	bindCat, err := catalog.Default()
+	if err != nil {
+		return fmt.Errorf("BIND option catalog: %w", err)
+	}
+	dnsCat, err := dnscatalog.New(bindCat)
+	if err != nil {
+		return fmt.Errorf("BIND option catalog: %w", err)
+	}
+	dnsProv = deploy.New(deploy.Options{Store: deploy.NewSQLStore(database), Agent: traced, Engine: engine, Secrets: store, Jobs: runner,
+		Audit: auditLog, Firewall: netSvc, Catalog: dnsCat, Log: log})
+	netSvc.SetGuard(dnsProv.Busy)
 
 	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
 	for _, c := range engine.Components() {
@@ -197,8 +222,7 @@ func run(cfgPath string) error {
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
-		// EasyDNS: the DNS plan provisioner plugs in here (CoreSites: the
-		// plan's history; Rotator: the plan's generated secrets).
+		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv),
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -210,8 +234,8 @@ func run(cfgPath string) error {
 	// The config-file watcher records edits made outside EasyDNS. After
 	// a full restore (ADR-0032) the restored plan is redeployed first;
 	// the watcher starts once that is done.
-	// EasyDNS: the DNS plan provisioner plugs in here as the Restorer.
-	restored := api.FinishRestore(ctx, agent, noPlan{}, runner, auditLog, log)
+	// After a full restore the restored DNS plan is deployed again.
+	restored := api.FinishRestore(ctx, agent, dnsProv, runner, auditLog, log)
 	go func() {
 		defer bg.Done()
 		select {
@@ -366,8 +390,31 @@ func (s *setupToken) done() {
 	}
 }
 
-// noPlan is the Restorer until the DNS plan provisioner exists: a restored
-// backup has no plan to redeploy.
-type noPlan struct{}
-
-func (noPlan) RedeployRestored(context.Context, string, string) (uint64, error) { return 0, nil }
+// dnsBindings are the firewall bindings of a plan's listeners (loopback
+// ones need none).
+func dnsBindings(pl *dnsplan.Plan) []network.Binding {
+	var out []network.Binding
+	for _, l := range pl.Server.Listeners {
+		ip := net.ParseIP(l.Address)
+		if ip == nil || ip.IsLoopback() {
+			continue
+		}
+		port := l.Port
+		if port == 0 {
+			port = 53
+		}
+		used := "DNS (named, authoritative)"
+		switch l.Role {
+		case dnsplan.RoleRecursive:
+			used = "DNS (named, recursive resolver)"
+		case dnsplan.RoleBoth:
+			used = "DNS (named, authoritative and recursive)"
+		}
+		addr := l.Address
+		if ip.IsUnspecified() {
+			addr = ""
+		}
+		out = append(out, network.Binding{Address: addr, UsedBy: used, Proto: "tcp+udp", Ports: strconv.Itoa(port), From: network.FromAny})
+	}
+	return out
+}

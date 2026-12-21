@@ -24,6 +24,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
+	"github.com/Easy5GCore/EasyDNS/internal/deploy"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
@@ -50,9 +51,10 @@ type Deps struct {
 	Network *network.Service
 	TLS     *tlsutil.Store
 	Logs    *logs.Service // central logging and log shipping
-	// CoreSites is the deployed plan's history (site_versions).
-	// EasyDNS: the DNS plan provisioner plugs in here; nil until it exists
-	// (the "dns" history is then empty).
+	// DNS is the DNS plan provisioner (nil: the /dns operations answer 503).
+	DNS *deploy.Provisioner
+	// CoreSites is the deployed DNS plan's history (site_versions; nil:
+	// the "dns" history is empty). DNSCoreSites(DNS) provides it.
 	CoreSites CoreSites
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
@@ -247,6 +249,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHost()
 		s.registerLogs()
 		s.registerHistory()
+		s.registerDNS()
 		s.registerObservability()
 		s.registerBackup()
 		s.registerBackupSchedule()

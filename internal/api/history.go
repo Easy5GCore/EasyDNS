@@ -178,7 +178,7 @@ var errHistoryStale = errors.New("the settings changed since the preview; review
 func historyRead(ctx context.Context, kind string) (*auth.Principal, error) {
 	switch kind {
 	case histCore:
-		return require(ctx, auth.PermConfigRead)
+		return require(ctx, auth.PermDNSRead)
 	case histNetwork:
 		return require(ctx, auth.PermNetworkRead)
 	case histLogShip:
@@ -194,7 +194,7 @@ func historyRead(ctx context.Context, kind string) (*auth.Principal, error) {
 func historyWrite(ctx context.Context, kind string) (*auth.Principal, error) {
 	switch kind {
 	case histCore:
-		return require(ctx, auth.PermConfigWrite)
+		return require(ctx, auth.PermDNSDeploy)
 	case histNetwork:
 		return require(ctx, auth.PermNetworkWrite)
 	case histLogShip:
@@ -208,7 +208,7 @@ func historyWrite(ctx context.Context, kind string) (*auth.Principal, error) {
 func historyCan(p *auth.Principal, kind string) bool {
 	switch kind {
 	case histCore:
-		return p.Can(auth.PermConfigWrite)
+		return p.Can(auth.PermDNSDeploy)
 	case histNetwork:
 		return p.Can(auth.PermNetworkWrite)
 	case histLogShip:

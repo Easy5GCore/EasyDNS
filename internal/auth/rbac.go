@@ -22,6 +22,13 @@ const (
 	PermNetworkRead     Permission = "network.read"
 	PermNetworkWrite    Permission = "network.write"
 	PermJobsRead        Permission = "jobs.read"
+	// PermDNSRead views the DNS plan, its history, the preview of a
+	// deployment and named's state (never a TSIG secret or DNSSEC key).
+	PermDNSRead Permission = "dns.read"
+	// PermDNSWrite saves the DNS plan draft and manages TSIG keys.
+	PermDNSWrite Permission = "dns.write"
+	// PermDNSDeploy deploys the DNS plan and rolls it back.
+	PermDNSDeploy Permission = "dns.deploy"
 	// PermBackupFull makes, downloads, schedules and restores full backups
 	// (ADR-0032): they hold every secret, including the encryption key and
 	// the DNS keys (TSIG, DNSSEC). Admin only.
@@ -47,6 +54,9 @@ var AllPermissions = []struct {
 	{PermNetworkRead, "View host networking"},
 	{PermNetworkWrite, "Change host networking and firewall"},
 	{PermJobsRead, "View jobs and workflow progress"},
+	{PermDNSRead, "View the DNS plan (zones, records, server settings), its history and named's state"},
+	{PermDNSWrite, "Change the DNS plan draft and manage TSIG keys (their secrets are write-only)"},
+	{PermDNSDeploy, "Deploy the DNS plan to named and roll it back"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, TSIG and DNSSEC keys)"},
 }
 
@@ -71,6 +81,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead,
+			PermDNSRead, PermDNSWrite, PermDNSDeploy,
 		},
 	},
 	{
@@ -78,7 +89,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermNetworkRead, PermJobsRead,
+			PermNetworkRead, PermJobsRead, PermDNSRead,
 		},
 	},
 }
