@@ -535,3 +535,47 @@ func TestStatus(t *testing.T) {
 		}
 	}
 }
+
+// The telecom checks (SetChecks) hold a deployment and show in the draft's
+// problems; a rollback is not held by them. A telecom deployment records
+// its reason in the version.
+func TestChecksHoldDeploymentButNotRollback(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	if _, err := e.p.SaveDraft(ctx, testPlan()); err != nil {
+		t.Fatal(err)
+	}
+	e.deploy(t)
+	e.p.SetChecks(func(context.Context, dnsplan.Plan) []dnsplan.Problem {
+		return []dnsplan.Problem{{Field: "zones[0].records[1]", Message: "Conflict on the A set of www.example.net.", Severity: dnsplan.SeverityError}}
+	})
+	st, _ := e.p.Load(ctx)
+	if len(st.Problems) != 1 || !strings.HasPrefix(st.Problems[0].Message, "Conflict") {
+		t.Fatalf("problems %+v", st.Problems)
+	}
+	pl := st.Plan
+	pl.Zones[0].Records[2].Data = []string{"192.0.2.90"}
+	if _, err := e.p.SaveDraft(ctx, pl); err != nil {
+		t.Fatal(err)
+	}
+	var pe *ProblemsError
+	if _, err := e.p.Deploy(ctx, DeployRequest{}); !errors.As(err, &pe) || !strings.Contains(pe.Error(), "Conflict") {
+		t.Fatalf("deploy with a conflict: %v", err)
+	}
+	rp, err := e.p.PreviewRollback(ctx, 1)
+	if err != nil || dnsplan.HasErrors(rp.Preview.Problems) {
+		t.Fatalf("rollback preview: %v %+v", err, rp)
+	}
+	e.p.SetChecks(nil)
+	job, err := e.p.Deploy(ctx, DeployRequest{Plan: &pl, KeepDraft: true, Source: SourceTelecom, Reason: "Telecom sync: core1 revision 4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := e.wait(t, job); j.Status != jobs.StatusSucceeded {
+		t.Fatalf("telecom job %+v", j)
+	}
+	vs, _ := e.p.Versions(ctx, 1)
+	if len(vs) == 0 || vs[0].Source != SourceTelecom || !strings.HasPrefix(vs[0].Summary, "Telecom sync: core1 revision 4; ") {
+		t.Errorf("versions %+v", vs)
+	}
+}

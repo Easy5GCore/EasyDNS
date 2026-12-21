@@ -85,6 +85,12 @@ func change(s dnsplan.RRSet) SetChange {
 	return c
 }
 
+// ZoneDiffs is what deploying target changes in each zone against applied
+// (nil: nothing deployed): the telecom sync's held changes.
+func ZoneDiffs(applied *dnsplan.Plan, target dnsplan.Plan) []ZoneDiff {
+	return zoneDiffs(applied, target)
+}
+
 // zoneDiffs compares the plan in force (nil: none) with the target, zone
 // by zone, in the target's order, removed zones last.
 func zoneDiffs(applied *dnsplan.Plan, target dnsplan.Plan) []ZoneDiff {

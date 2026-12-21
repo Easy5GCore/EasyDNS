@@ -64,7 +64,7 @@ func (p *Provisioner) PreviewRollback(ctx context.Context, id uint64) (*Rollback
 		return nil, err
 	}
 	t := normalize(*target)
-	c, err := p.plan(ctx, t, st, true)
+	c, err := p.plan(withoutChecks(ctx), t, st, true)
 	if err != nil {
 		return nil, err
 	}

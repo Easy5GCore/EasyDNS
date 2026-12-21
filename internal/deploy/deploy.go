@@ -39,6 +39,9 @@ const (
 	JobRollback    = "dns.rollback"
 	SourceDeploy   = "dns_deploy"
 	SourceRollback = "rollback"
+	// SourceTelecom: a change of the paired appliances' records (the
+	// telecom sync, or an administrator's approval of a held change).
+	SourceTelecom = "telecom"
 )
 
 // Deployment statuses (dns_deploys.status).
@@ -109,6 +112,24 @@ type Provisioner struct {
 	mu sync.Mutex
 	// running is the deployment job in progress (0: none).
 	running uint64
+	// checks adds problems of its own (the telecom conflicts).
+	checks func(ctx context.Context, pl dnsplan.Plan) []dnsplan.Problem
+}
+
+// SetChecks adds problems to every validation: the telecom sync's
+// conflicts (an error holds deployment) and read-only generated sets. A
+// rollback is not checked by it.
+func (p *Provisioner) SetChecks(f func(ctx context.Context, pl dnsplan.Plan) []dnsplan.Problem) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.checks = f
+}
+
+type noChecksKey struct{}
+
+// withoutChecks marks a validation that skips the extra checks (rollbacks).
+func withoutChecks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noChecksKey{}, true)
 }
 
 // Options configure a Provisioner.
@@ -262,6 +283,12 @@ func (p *Provisioner) validate(ctx context.Context, pl dnsplan.Plan) []dnsplan.P
 			}
 			ps = append(ps, dnsplan.Problem{Field: fmt.Sprintf("server.keys[%d].secret_ref", i), Message: msg, Severity: dnsplan.SeverityError})
 		}
+	}
+	p.mu.Lock()
+	checks := p.checks
+	p.mu.Unlock()
+	if skip, _ := ctx.Value(noChecksKey{}).(bool); checks != nil && !skip {
+		ps = append(ps, checks(ctx, pl)...)
 	}
 	if ps == nil {
 		ps = []dnsplan.Problem{}
