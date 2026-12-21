@@ -1,0 +1,74 @@
+# Hand-maintained corrections to the generated catalogs (see catalog.go).
+
+corrections:
+  bind:
+    # The grammar's "( primary | ... ) ( fail | warn | ignore )" is two
+    # words, not an enum of single values.
+    bind:options.check-names:
+      type: string
+      values: null
+      example: "check-names primary fail;"
+    # A shared secret: EasyDNS never keeps it in the DNS plan (BIND makes a
+    # random one when it is unset, which a single server wants).
+    bind:options.cookie-secret:
+      secret: true
+    # Statements BIND takes more than once (one per name).
+    bind:tls:
+      multi: true
+    bind:http:
+      multi: true
+    bind:key-store:
+      multi: true
+    bind:dnssec-policy:
+      multi: true
+    bind:key:
+      multi: true
+
+entries:
+  bind:
+    # Top-level statements the generator leaves out of the grammar walk.
+    - key: bind:server
+      kind: bind
+      group: Top-level statements
+      name: server
+      type: string
+      multi: true
+      impact: reload
+      description: |-
+        Defines characteristics to be associated with a remote name server: the TSIG key that signs messages to it, the transfer format, whether it is bogus, EDNS and cookie behaviour, and the like. The address may be a prefix, covering every server in it.
+
+        Note: may occur multiple times.
+
+        Syntax: server <netprefix> { ... };
+      example: 'server 192.0.2.1 { keys "xfr-example"; };'
+      url: https://bind9.readthedocs.io/en/v9.20.18/reference.html#namedconf-statement-server
+    - key: bind:primaries
+      kind: bind
+      group: Top-level statements
+      name: primaries
+      type: string
+      multi: true
+      impact: reload
+      description: |-
+        Defines a named list of primary servers (addresses, ports, TSIG keys and TLS) that zones can refer to by name.
+
+        Note: may occur multiple times.
+
+        Syntax: primaries <string> [ port <integer> ] [ source ( <ipv4_address> | * ) ] [ source-v6 ( <ipv6_address> | * ) ] { ( <server-list> | <ipv4_address> [ port <integer> ] | <ipv6_address> [ port <integer> ] ) [ key <string> ] [ tls <string> ]; ... };
+      example: 'primaries upstream { 192.0.2.1 key "xfr-example"; };'
+      url: https://bind9.readthedocs.io/en/v9.20.18/reference.html#namedconf-statement-primaries
+    - key: bind:parental-agents
+      kind: bind
+      group: Top-level statements
+      name: parental-agents
+      type: string
+      multi: true
+      impact: reload
+      description: |-
+        Defines a named list of servers that are queried for the parent zone's DS records during a KSK rollover (checkds).
+
+        Note: may occur multiple times.
+
+        Syntax: parental-agents <string> [ port <integer> ] [ source ( <ipv4_address> | * ) ] [ source-v6 ( <ipv6_address> | * ) ] { ( <server-list> | <ipv4_address> [ port <integer> ] | <ipv6_address> [ port <integer> ] ) [ key <string> ] [ tls <string> ]; ... };
+      example: 'parental-agents parents { 192.0.2.1; };'
+      url: https://bind9.readthedocs.io/en/v9.20.18/reference.html#namedconf-statement-parental-agents
