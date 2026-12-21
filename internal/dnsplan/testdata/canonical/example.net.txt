@@ -1,0 +1,24 @@
+zone example.net/IN: loaded serial 2026010103
+example.net.				      3600 IN SOA	ns1.example.net. hostmaster.example.net. 2026010103 3600 900 604800 300
+example.net.				      3600 IN NS	ns1.example.net.
+example.net.				      3600 IN NS	ns2.example.org.
+example.net.				      3600 IN TXT	"v=spf1 -all" "second string"
+example.net.				      3600 IN TXT	"semi;colon \"quoted\""
+example.net.				      3600 IN DNSKEY	257 3 13 GojIhhXUN/u4v54ZQqGSnyhWJwaubCvTmeexv7bR6edb krSqQpF64cYbcB7wNcP+e+MAnLr+Wi9xMWyQLc8NAA==
+example.net.				      3600 IN RRSIG	DNSKEY 13 2 3600 20270101000000 20261201000000 31589 example.net. AAAA
+example.net.				      3600 IN CAA	0 issue "ca.example.net"
+example.net.				      3600 IN MX	10 mail.example.net.
+*.example.net.				      300 IN A		192.0.2.9
+_sip._udp.example.net.			      3600 IN SRV	10 60 5060 sip.example.net.
+enum.example.net.			      3600 IN NAPTR	100 10 "u" "E2U+sip" "!^.*$!sip:info@example.net!" .
+host.example.net.			      3600 IN HINFO	"cpu" "os"
+mail.example.net.			      3600 IN A		192.0.2.25
+mail.example.net.			      3600 IN A		192.0.2.26
+ns1.example.net.			      3600 IN A		192.0.2.1
+ns1.example.net.			      3600 IN AAAA	2001:db8::1
+sub.example.net.			      3600 IN NS	ns.sub.example.net.
+sub.example.net.			      3600 IN DS	12345 13 2 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567 89ABCDEF
+ns.sub.example.net.			      3600 IN A		192.0.2.53
+www.example.net.			      3600 IN CNAME	ns1.example.net.
+_443._tcp.www.example.net.		      3600 IN TLSA	3 1 1 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567 89ABCDEF
+OK
