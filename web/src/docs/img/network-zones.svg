@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 490" font-family="inherit" role="img" aria-labelledby="network-zones-title network-zones-desc">
+  <title id="network-zones-title">Network zones and the EasyDNS firewall</title>
+  <desc id="network-zones-desc">The EasyDNS host sits between the management network, the routers it exchanges routes with, and every other network. The management network reaches the web UI, the API and SSH through the @mgmt set (HTTPS on port 8443 and SSH on port 22 by default). When dynamic routing is on, OSPF and BGP neighbours on the transit link reach FRR: OSPF (IP protocol 89) on the transit interfaces, BGP (TCP 179) from the configured neighbours only, and BFD (UDP 3784, 3785 and 4784). Clients and other hosts reach only what a custom rule allows. The privileged agent, MariaDB, Prometheus with its exporters, and Grafana listen on loopback or on Unix sockets, inside the host only. The nftables table inet easydns drops everything else in appliance mode.</desc>
+  <defs>
+    <marker id="network-zones-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Management zone -->
+  <rect x="300" y="12" width="360" height="74" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="480" y="38" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Management network</text>
+  <text x="480" y="57" font-size="12" text-anchor="middle" fill="var(--color-fg-muted)">Administrators' browsers and SSH clients</text>
+  <text x="480" y="74" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">e.g. 192.0.2.0/24</text>
+
+  <!-- Routers zone -->
+  <rect x="12" y="180" width="200" height="200" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="112" y="206" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Routers</text>
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="32" y="220" width="160" height="38" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="112" y="244">OSPF neighbours</text>
+    <rect x="32" y="268" width="160" height="38" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="112" y="292">BGP neighbours</text>
+  </g>
+  <g font-size="11" text-anchor="middle">
+    <text x="112" y="330" fill="var(--color-fg-muted)">on the transit link</text>
+    <text x="112" y="348" fill="var(--color-fg-muted)">only when routing is on</text>
+    <text x="112" y="368" fill="var(--color-fg-subtle)">e.g. 203.0.113.0/31</text>
+  </g>
+
+  <!-- Other networks zone -->
+  <rect x="748" y="180" width="200" height="200" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="848" y="206" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Other networks</text>
+  <rect x="768" y="226" width="160" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+  <text x="848" y="247" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Clients, other hosts</text>
+  <text x="848" y="264" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">any other source</text>
+  <g font-size="11" text-anchor="middle">
+    <text x="848" y="300" fill="var(--color-fg-muted)">reach only what a</text>
+    <text x="848" y="316" fill="var(--color-fg-muted)">custom rule allows</text>
+    <text x="848" y="364" fill="var(--color-fg-subtle)">e.g. 198.51.100.0/24</text>
+  </g>
+
+  <!-- Firewall and host -->
+  <rect x="236" y="102" width="488" height="372" rx="14" fill="none" stroke="var(--color-warn)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="246" y="112" width="468" height="352" rx="12" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="262" y="146" font-size="12" font-weight="600" fill="var(--color-fg-muted)">EasyDNS host</text>
+
+  <!-- Management services -->
+  <rect x="400" y="126" width="298" height="46" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="549" y="146" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Web UI and API (HTTPS) · SSH</text>
+  <text x="549" y="163" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">port 8443 · SSH port 22</text>
+
+  <!-- FRR -->
+  <rect x="262" y="190" width="210" height="136" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+  <text x="278" y="212" font-size="13" font-weight="600" fill="var(--color-fg)">FRR (dynamic routing)</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="278" y="234">OSPF · IP protocol 89, transit</text>
+    <text x="278" y="252">BGP · TCP 179, neighbours only</text>
+    <text x="278" y="270">BFD · UDP 3784, 3785, 4784</text>
+    <text x="278" y="292" fill="var(--color-fg)">rules generated from</text>
+    <text x="278" y="310" fill="var(--color-fg)">the routing settings</text>
+  </g>
+
+  <!-- Custom rules -->
+  <rect x="490" y="190" width="208" height="136" rx="8" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="506" y="212" font-size="13" font-weight="600" fill="var(--color-fg)">Custom rules</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="506" y="234">accept or drop, per protocol,</text>
+    <text x="506" y="252">port and incoming interface,</text>
+    <text x="506" y="270">from addresses, CIDRs or @mgmt</text>
+    <text x="506" y="292" fill="var(--color-fg)">checked after the</text>
+    <text x="506" y="310" fill="var(--color-fg)">service rules, in order</text>
+  </g>
+
+  <!-- Internal -->
+  <rect x="262" y="342" width="436" height="96" rx="8" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="278" y="364" font-size="13" font-weight="600" fill="var(--color-fg)">Inside the host only: loopback and Unix sockets</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="278" y="384">the privileged agent, Prometheus and the exporters,</text>
+    <text x="278" y="400">Grafana (served through the web UI)</text>
+  </g>
+  <rect x="278" y="408" width="190" height="22" rx="11" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="373" y="423" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-fg)">MariaDB: EasyDNS's database</text>
+
+  <text x="262" y="456" font-size="11" fill="var(--color-fg-muted)">Firewall (nftables, inet easydns): appliance mode drops the rest</text>
+
+  <!-- Arrows -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="549" y1="86" x2="549" y2="124" marker-end="url(#network-zones-arrow)"/>
+    <line x1="192" y1="239" x2="260" y2="239" marker-end="url(#network-zones-arrow)"/>
+    <line x1="192" y1="287" x2="260" y2="287" marker-end="url(#network-zones-arrow)"/>
+    <line x1="766" y1="250" x2="700" y2="250" stroke-dasharray="4 3" marker-end="url(#network-zones-arrow)"/>
+  </g>
+  <g font-size="11" font-weight="600" fill="var(--color-fg)">
+    <text x="559" y="104">@mgmt</text>
+  </g>
+</svg>
