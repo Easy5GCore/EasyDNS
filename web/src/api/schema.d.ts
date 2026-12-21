@@ -1195,6 +1195,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dns/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The DNS plan: the draft, the plan in force, the draft's problems and a fresh default plan
+         * @description TSIG keys appear by name and secret_ref only: their secrets are never returned. The ETag goes in If-Match on PUT.
+         */
+        get: operations["getDNSPlan"];
+        /**
+         * Save the DNS plan draft (nothing is deployed)
+         * @description The draft is saved even with problems; they come back in problems (field: the JSON path in the plan). TSIG keys reference their secret by secret_ref (dns.tsig.<key>): create the secret with POST /dns/tsig-keys.
+         */
+        put: operations["putDNSPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/plan/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deploy the saved draft exactly as previewed: check with BIND, install, reload named and verify; the previous set comes back on failure
+         * @description Returns the job (follow it at Location or over the WebSocket). 409 dns.plan_errors: the plan's problems (nothing written; each detail's location is the field path); 409 dns.stale: preview again; 409 dns.busy: a deployment is running.
+         */
+        post: operations["deployDNSPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/plan/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What deploying the draft would do: every file with its diff, the record changes per zone, serial bumps, listener changes and BIND's checks
+         * @description Nothing is written: BIND checks (named-checkconf -z, named-checkzone) run on a staged copy that is removed. keys.conf shows only changed/unchanged, never its content. Pass expect to POST /dns/plan/deploy to deploy exactly this.
+         */
+        post: operations["previewDNSPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** named's state, the last deployment, the last known-good one and each zone's deployed and served serial */
+        get: operations["getDNSStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/tsig-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** TSIG keys: the draft's, the plan in force's and stored secrets no plan uses (never the secret) */
+        get: operations["listDNSTSIGKeys"];
+        put?: never;
+        /**
+         * Create a TSIG key: generate its secret, or import one; it is added to the draft (deploy to use it)
+         * @description The secret is write-only: it is stored encrypted and written only into BIND's keys.conf; no response, log, job or audit entry holds it.
+         */
+        post: operations["createDNSTSIGKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/tsig-keys/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a TSIG key and its secret (refused while the plan in force uses it) */
+        delete: operations["deleteDNSTSIGKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/tsig-keys/{name}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a TSIG key a new secret (generated, or imported); the next deployment writes it
+         * @description Peers using the key (secondaries, update clients) need the new secret once it is deployed.
+         */
+        post: operations["rotateDNSTSIGKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -2513,6 +2652,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ACL: {
+            elements: string[];
+            name: string;
+        };
         APIToken: {
             /** @description CIDRs the token may be used from; empty: anywhere */
             allowed_sources: string[];
@@ -3014,6 +3157,12 @@ export interface components {
             /** @description Your password, to confirm it's you */
             password: string;
         };
+        BindCheck: {
+            command: string;
+            /** Format: int64 */
+            duration_ms: number;
+            ok: boolean;
+        };
         CatalogDocs: {
             /**
              * Format: uri
@@ -3210,6 +3359,45 @@ export interface components {
             prefix: string;
             token: string;
         };
+        DNSSECPolicy: {
+            cdnskey?: string;
+            cds_digest_types?: string[];
+            dnskey_ttl?: string;
+            inline_signing?: string;
+            keys: components["schemas"]["PolicyKey"][];
+            max_zone_ttl?: string;
+            name: string;
+            nsec3?: components["schemas"]["NSEC3"];
+            offline_ksk?: string;
+            parent_ds_ttl?: string;
+            parent_propagation_delay?: string;
+            publish_safety?: string;
+            purge_keys?: string;
+            retire_safety?: string;
+            signatures_jitter?: string;
+            signatures_refresh?: string;
+            signatures_validity?: string;
+            signatures_validity_dnskey?: string;
+            zone_propagation_delay?: string;
+        };
+        DNSStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DNSStatus.json
+             */
+            readonly $schema?: string;
+            deployed: boolean;
+            /** Format: date-time */
+            deployed_at?: string;
+            last_deploy?: components["schemas"]["DeployRecord"];
+            last_known_good?: components["schemas"]["DeployRecord"];
+            named: components["schemas"]["NamedStatus"];
+            pending: boolean;
+            /** Format: int64 */
+            running: number;
+            zones: components["schemas"]["ZoneStatus"][];
+        };
         Dashboard: {
             description: string;
             file: string;
@@ -3226,6 +3414,47 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        DeployInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeployInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The preview's expect: the deployment is refused (409 dns.stale) if anything changed since that preview */
+            expect: string;
+            /** @description /etc/bind files whose conflicting edits the new rendering replaces (as previewed) */
+            overwrite?: string[];
+        };
+        DeployOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeployOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+        };
+        DeployRecord: {
+            actor_name: string;
+            error?: string;
+            files: components["schemas"]["FileHash"][];
+            /** Format: date-time */
+            finished_at?: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            job_id: number;
+            source: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "running" | "verified" | "failed" | "restored";
+            /** Format: int64 */
+            version_id?: number;
+            zones: components["schemas"]["ZoneFile"][];
         };
         Draft: {
             /**
@@ -3419,6 +3648,10 @@ export interface components {
             settings?: components["schemas"]["Setting"][];
             /** Format: int64 */
             size: number;
+        };
+        FileHash: {
+            path: string;
+            sha256: string;
         };
         FileNote: {
             /**
@@ -3814,6 +4047,45 @@ export interface components {
             /** @description Absent when this host was never restored */
             restore?: components["schemas"]["RestoreStatus"];
         };
+        Listener: {
+            address: string;
+            /** Format: int64 */
+            port?: number;
+            role: string;
+            service?: string;
+        };
+        ListenerChange: {
+            /** @example 192.0.2.53 */
+            address: string;
+            /**
+             * Format: int64
+             * @example 53
+             */
+            port: number;
+            /** @enum {string} */
+            role: "auth" | "recursive" | "both";
+            role_before?: string;
+            service?: string;
+            /** @enum {string} */
+            status: "added" | "removed" | "changed";
+        };
+        LogCategory: {
+            channels: string[];
+            name: string;
+        };
+        LogChannel: {
+            destination: string;
+            facility?: string;
+            file?: string;
+            name: string;
+            print_category?: boolean;
+            print_severity?: boolean;
+            print_time?: boolean;
+            severity?: string;
+            size?: string;
+            /** Format: int64 */
+            versions?: number;
+        };
         LogDestination: {
             /**
              * Format: uri
@@ -3992,6 +4264,10 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        Logging: {
+            categories?: components["schemas"]["LogCategory"][];
+            channels?: components["schemas"]["LogChannel"][];
+        };
         LoginBody: {
             /**
              * Format: uri
@@ -4068,6 +4344,25 @@ export interface components {
             name: string;
             /** Format: int64 */
             params: number;
+        };
+        NSEC3: {
+            /** Format: int64 */
+            iterations: number;
+            optout?: boolean;
+            /** Format: int64 */
+            salt_length?: number;
+        };
+        NamedStatus: {
+            active: boolean;
+            /** Format: date-time */
+            active_since?: string;
+            /** @example active */
+            active_state: string;
+            enabled: boolean;
+            /** @example running */
+            sub_state: string;
+            /** @example enabled */
+            unit_file_state: string;
         };
         NetAddr: {
             cidr: string;
@@ -4962,6 +5257,16 @@ export interface components {
             /** @description The live file changed since the draft was made: applying the draft would revert that change; rebase or discard it */
             stale: boolean;
         };
+        Option: {
+            name: string;
+            value: string;
+        };
+        Origin: {
+            kind?: string;
+            reason?: string;
+            rule?: string;
+            source?: string;
+        };
         Passkey: {
             /**
              * Format: uri
@@ -5034,6 +5339,20 @@ export interface components {
             description: string;
             name: string;
         };
+        Plan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Plan.json
+             */
+            readonly $schema?: string;
+            dnssec_policies?: components["schemas"]["DNSSECPolicy"][];
+            /** Format: int64 */
+            schema: number;
+            server: components["schemas"]["Server"];
+            views?: components["schemas"]["View"][];
+            zones: components["schemas"]["Zone"][];
+        };
         Policy: {
             /**
              * Format: uri
@@ -5045,6 +5364,88 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        PolicyKey: {
+            algorithm: string;
+            /** Format: int64 */
+            bits?: number;
+            lifetime?: string;
+            role: string;
+        };
+        Preview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Preview.json
+             */
+            readonly $schema?: string;
+            checks: components["schemas"]["BindCheck"][];
+            /**
+             * @description Hash of the plan in force, the target and this preview: pass it to POST /dns/plan/deploy to deploy exactly what was previewed (409 dns.stale otherwise)
+             * @example 2f6d0c4e9a1b7c33
+             */
+            expect: string;
+            files: components["schemas"]["PreviewFile"][];
+            listeners: components["schemas"]["ListenerChange"][];
+            named_active: boolean;
+            problems: components["schemas"]["Problem"][];
+            /**
+             * @description How named takes the deployment: start (the first deployment: named is enabled and started), full (rndc reload: server options changed), reconfig (rndc reconfig: zones added or removed, then rndc reload of each changed zone), zones (rndc reload of each changed zone), none
+             * @enum {string}
+             */
+            reload: "start" | "full" | "reconfig" | "zones" | "none";
+            serials: components["schemas"]["SerialBump"][];
+            zones: components["schemas"]["ZoneDiff"][];
+        };
+        PreviewFile: {
+            /**
+             * Format: int64
+             * @description Lines added
+             */
+            added: number;
+            /** @description The conflicting places (line ranges) when edits is conflict */
+            conflicts?: string[];
+            /** @description Unified diff of original to modified */
+            diff: string;
+            /**
+             * @description What happens to changes made to the live file since the last deployment: kept, merged (into the new rendering), conflict (fix the file or list it in overwrite), overwrite (replaced, as asked), replaced (a zone file changed outside EasyDNS: the rendering replaces it)
+             * @enum {string}
+             */
+            edits?: "kept" | "merged" | "conflict" | "overwrite" | "replaced";
+            language: string;
+            /** @description What the deployment writes; empty for a file it removes */
+            modified: string;
+            notes?: string[];
+            /** @description The live file (secrets masked); empty when it doesn't exist */
+            original: string;
+            /** @example /etc/bind/named.conf.options */
+            path: string;
+            /**
+             * Format: int64
+             * @description Lines removed
+             */
+            removed: number;
+            /** @description keys.conf (TSIG secrets): only its status is shown, never its content */
+            secret?: boolean;
+            /** @enum {string} */
+            status: "new" | "changed" | "unchanged" | "delete";
+        };
+        PreviewInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PreviewInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description /etc/bind files whose conflicting edits the new rendering replaces */
+            overwrite?: string[];
+            /** @description Preview this plan instead of the saved draft (needs dns.write) */
+            plan?: components["schemas"]["Plan"];
+        };
+        Problem: {
+            field: string;
+            message: string;
+            severity: string;
         };
         ProblemDetails: {
             /**
@@ -5114,6 +5515,17 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        RRSet: {
+            data: string[];
+            origin: components["schemas"]["Origin"];
+            owner: string;
+            pinned?: boolean;
+            scope?: string;
+            /** Format: int32 */
+            ttl?: number;
+            type: string;
+            views?: string[];
+        };
         RebaseResult: {
             /**
              * Format: uri
@@ -5151,6 +5563,13 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        Recursion: {
+            allow_recursion?: string[];
+            dnssec_validation: string;
+            enabled: boolean;
+            forward?: string;
+            forwarders?: components["schemas"]["Remote"][];
+        };
         RefreshInBody: {
             /**
              * Format: uri
@@ -5163,6 +5582,12 @@ export interface components {
              * @enum {string}
              */
             direction: "in" | "out";
+        };
+        Remote: {
+            address: string;
+            key?: string;
+            /** Format: int64 */
+            port?: number;
         };
         RenamePasskeyInputBody: {
             /**
@@ -5463,6 +5888,16 @@ export interface components {
              */
             grace_minutes?: number;
         };
+        RotateKeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RotateKeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Import this secret (base64) instead of generating one. Never returned */
+            secret?: string;
+        };
         RotatedToken: {
             /**
              * Format: uri
@@ -5502,6 +5937,18 @@ export interface components {
              * @enum {string}
              */
             kind: "full";
+        };
+        SOA: {
+            /** Format: int32 */
+            expire: number;
+            /** Format: int32 */
+            minimum: number;
+            mname: string;
+            /** Format: int32 */
+            refresh: number;
+            /** Format: int32 */
+            retry: number;
+            rname: string;
         };
         ScheduleEncryption: {
             /**
@@ -5620,6 +6067,36 @@ export interface components {
             setup_required: boolean;
             totp_enabled: boolean;
         };
+        SerialBump: {
+            /**
+             * Format: int32
+             * @example 2026122101
+             */
+            from: number;
+            path: string;
+            /**
+             * Format: int32
+             * @example 2026122102
+             */
+            to: number;
+            view?: string;
+            /** @example example.net */
+            zone: string;
+        };
+        Server: {
+            acls?: components["schemas"]["ACL"][];
+            allow_query?: string[];
+            allow_transfer?: string[];
+            also_notify?: components["schemas"]["Remote"][];
+            extra?: components["schemas"]["Option"][];
+            keys?: components["schemas"]["TSIGKey"][];
+            listeners: components["schemas"]["Listener"][];
+            logging: components["schemas"]["Logging"];
+            notify?: string;
+            recursion: components["schemas"]["Recursion"];
+            statements?: components["schemas"]["Option"][];
+            statistics: components["schemas"]["Statistics"];
+        };
         ServiceAccount: {
             /**
              * Format: uri
@@ -5732,6 +6209,22 @@ export interface components {
              *     ]
              */
             permissions?: string[];
+        };
+        SetChange: {
+            after: string[];
+            before: string[];
+            origin: components["schemas"]["Origin"];
+            /** @example www */
+            owner: string;
+            pinned?: boolean;
+            scope?: string;
+            /** Format: int32 */
+            ttl_after?: number;
+            /** Format: int32 */
+            ttl_before?: number;
+            /** @example A */
+            type: string;
+            views?: string[];
         };
         SetPwInputBody: {
             /**
@@ -5854,6 +6347,30 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        State: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/State.json
+             */
+            readonly $schema?: string;
+            applied: components["schemas"]["Plan"];
+            defaults: components["schemas"]["Plan"];
+            deployed: boolean;
+            /** Format: date-time */
+            deployed_at: string | null;
+            pending: boolean;
+            plan: components["schemas"]["Plan"];
+            problems: components["schemas"]["Problem"][];
+            saved: boolean;
+        };
+        Statistics: {
+            address?: string;
+            allow?: string[];
+            enabled: boolean;
+            /** Format: int64 */
+            port?: number;
+        };
         Stats: {
             /** Format: int64 */
             commands: number;
@@ -5941,6 +6458,57 @@ export interface components {
             readonly $schema?: string;
             otpauth_url: string;
             secret: string;
+        };
+        TSIGKey: {
+            algorithm: string;
+            name: string;
+            secret_ref: string;
+        };
+        TSIGKeyInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TSIGKeyInfo.json
+             */
+            readonly $schema?: string;
+            /** @example hmac-sha256 */
+            algorithm: string;
+            in_draft: boolean;
+            in_force: boolean;
+            /** @example xfr-secondary */
+            name: string;
+            pending: boolean;
+            /** Format: int64 */
+            secret_bits?: number;
+            /** @example dns.tsig.xfr-secondary */
+            secret_ref: string;
+            secret_set: boolean;
+            /**
+             * Format: date-time
+             * @description When the secret was last set (created, imported or rotated)
+             */
+            updated_at?: string;
+            used_by: string[];
+        };
+        TSIGKeyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TSIGKeyRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @example hmac-sha256
+             * @enum {string}
+             */
+            algorithm: "hmac-sha256" | "hmac-sha384" | "hmac-sha512" | "hmac-sha224" | "hmac-sha1" | "hmac-md5";
+            /**
+             * @description Key name as BIND knows it: lower-case letters, digits, dots, hyphens and underscores
+             * @example xfr-secondary
+             */
+            name: string;
+            /** @description Import: the existing secret, base64 (as in a BIND key statement). Leave it out to generate one (crypto/rand, the algorithm's digest size). Never returned */
+            secret?: string;
         };
         TargetTestRecord: {
             /** Format: date-time */
@@ -6229,6 +6797,79 @@ export interface components {
             /** Format: int64 */
             revision_id: number;
             source: string;
+        };
+        View: {
+            extra?: components["schemas"]["Option"][];
+            match_clients?: string[];
+            match_destinations?: string[];
+            name: string;
+            recursion?: string;
+        };
+        Zone: {
+            allow_query?: string[];
+            allow_transfer?: string[];
+            allow_update?: string[];
+            also_notify?: components["schemas"]["Remote"][];
+            /** Format: int32 */
+            default_ttl?: number;
+            dnssec?: components["schemas"]["ZoneDNSSEC"];
+            extra?: components["schemas"]["Option"][];
+            forward?: string;
+            forwarders?: components["schemas"]["Remote"][];
+            name: string;
+            notify?: string;
+            primaries?: components["schemas"]["Remote"][];
+            records?: components["schemas"]["RRSet"][];
+            server_addresses?: string[];
+            server_names?: string[];
+            soa?: components["schemas"]["SOA"];
+            type: string;
+            views?: string[];
+        };
+        ZoneDNSSEC: {
+            inline_signing?: string;
+            policy: string;
+        };
+        ZoneDiff: {
+            added: components["schemas"]["SetChange"][];
+            changed: components["schemas"]["SetChange"][];
+            removed: components["schemas"]["SetChange"][];
+            settings_changed: boolean;
+            /** @enum {string} */
+            status: "new" | "changed" | "unchanged" | "removed";
+            /** @example primary */
+            type: string;
+            views?: string[];
+            /** @example example.net */
+            zone: string;
+        };
+        ZoneFile: {
+            changed: boolean;
+            hash: string;
+            path: string;
+            /** Format: int32 */
+            serial: number;
+            view?: string;
+            zone: string;
+        };
+        ZoneStatus: {
+            error?: string;
+            last_loaded?: string;
+            /**
+             * Format: int32
+             * @example 2026122102
+             */
+            live_serial: number;
+            loaded: boolean;
+            path: string;
+            /**
+             * Format: int32
+             * @example 2026122102
+             */
+            serial: number;
+            view?: string;
+            /** @example example.net */
+            zone: string;
         };
     };
     responses: never;
@@ -8493,6 +9134,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionMeta"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getDNSPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putDNSPlan: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of GET /dns/plan: the save is refused (412) if the draft changed since */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Plan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deployDNSPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    previewDNSPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getDNSStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listDNSTSIGKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TSIGKeyInfo"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createDNSTSIGKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TSIGKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TSIGKeyInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteDNSTSIGKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rotateDNSTSIGKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateKeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TSIGKeyInfo"];
                 };
             };
             /** @description Error */
