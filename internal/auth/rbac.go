@@ -29,6 +29,12 @@ const (
 	PermDNSWrite Permission = "dns.write"
 	// PermDNSDeploy deploys the DNS plan and rolls it back.
 	PermDNSDeploy Permission = "dns.deploy"
+	// PermSourcesRead views the paired appliances (EasyOpen5GS cores) and
+	// the telecom records they generate (never a link token).
+	PermSourcesRead Permission = "sources.read"
+	// PermSourcesWrite pairs and unpairs appliances, syncs them now,
+	// rotates their link tokens and sets their deploy policy.
+	PermSourcesWrite Permission = "sources.write"
 	// PermBackupFull makes, downloads, schedules and restores full backups
 	// (ADR-0032): they hold every secret, including the encryption key and
 	// the DNS keys (TSIG, DNSSEC). Admin only.
@@ -57,6 +63,8 @@ var AllPermissions = []struct {
 	{PermDNSRead, "View the DNS plan (zones, records, server settings), its history and named's state"},
 	{PermDNSWrite, "Change the DNS plan draft and manage TSIG keys (their secrets are write-only)"},
 	{PermDNSDeploy, "Deploy the DNS plan to named and roll it back"},
+	{PermSourcesRead, "View the paired appliances (EasyOpen5GS) and the telecom records, conflicts and held changes they bring"},
+	{PermSourcesWrite, "Pair and unpair appliances, sync them now, rotate their link tokens and set their deploy policy"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, TSIG and DNSSEC keys)"},
 }
 
@@ -82,6 +90,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead,
 			PermDNSRead, PermDNSWrite, PermDNSDeploy,
+			PermSourcesRead, PermSourcesWrite,
 		},
 	},
 	{
@@ -89,7 +98,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermNetworkRead, PermJobsRead, PermDNSRead,
+			PermNetworkRead, PermJobsRead, PermDNSRead, PermSourcesRead,
 		},
 	},
 }

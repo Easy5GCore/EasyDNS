@@ -39,6 +39,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
+	"github.com/Easy5GCore/EasyDNS/internal/sources"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
 	"github.com/Easy5GCore/EasyDNS/internal/version"
 	"github.com/Easy5GCore/EasyDNS/internal/ws"
@@ -157,6 +158,16 @@ func run(cfgPath string) error {
 		Audit: auditLog, Firewall: netSvc, Catalog: dnsCat, Log: log})
 	netSvc.SetGuard(dnsProv.Busy)
 
+	// The paired appliances (EasyOpen5GS cores): their DNS manifests are
+	// followed and merged into the DNS plan; conflicts and edited generated
+	// sets hold deployment.
+	srcSvc := sources.New(sources.Options{Store: sources.NewSQLStore(database), Secrets: store, DNS: dnsProv, Audit: auditLog, Log: log,
+		Version: version.Version, UIURL: uiURL(cfg.HTTP.Listen, cfg.HTTP.Insecure)})
+	if err := srcSvc.Load(ctx); err != nil {
+		log.Warn("paired appliances: load", "err", err)
+	}
+	dnsProv.SetChecks(srcSvc.Checks)
+
 	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
 	for _, c := range engine.Components() {
 		for _, u := range c.Units {
@@ -222,7 +233,7 @@ func run(cfgPath string) error {
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
-		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv),
+		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv), Sources: srcSvc,
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -236,6 +247,17 @@ func run(cfgPath string) error {
 	// the watcher starts once that is done.
 	// After a full restore the restored DNS plan is deployed again.
 	restored := api.FinishRestore(ctx, agent, dnsProv, runner, auditLog, log)
+	// The paired appliances' sync starts once a restored plan is back.
+	go func() {
+		select {
+		case <-restored:
+		case <-ctx.Done():
+			return
+		}
+		if err := srcSvc.Start(ctx); err != nil {
+			log.Error("paired appliances: start", "err", err)
+		}
+	}()
 	go func() {
 		defer bg.Done()
 		select {
@@ -417,4 +439,22 @@ func dnsBindings(pl *dnsplan.Plan) []network.Binding {
 		out = append(out, network.Binding{Address: addr, UsedBy: used, Proto: "tcp+udp", Ports: strconv.Itoa(port), From: network.FromAny})
 	}
 	return out
+}
+
+// uiURL is the web UI's address as the appliances' link pages show it.
+func uiURL(listen string, insecure bool) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return ""
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		if h, err := os.Hostname(); err == nil {
+			host = h
+		}
+	}
+	scheme := "https"
+	if insecure {
+		scheme = "http"
+	}
+	return scheme + "://" + net.JoinHostPort(host, port) + "/"
 }

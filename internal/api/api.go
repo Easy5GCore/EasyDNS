@@ -29,6 +29,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
+	"github.com/Easy5GCore/EasyDNS/internal/sources"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
 	"github.com/Easy5GCore/EasyDNS/internal/version"
 	"github.com/Easy5GCore/EasyDNS/internal/ws"
@@ -56,6 +57,9 @@ type Deps struct {
 	// CoreSites is the deployed DNS plan's history (site_versions; nil:
 	// the "dns" history is empty). DNSCoreSites(DNS) provides it.
 	CoreSites CoreSites
+	// Sources pairs appliances and syncs their telecom records (nil: the
+	// /sources and /telecom operations answer 503).
+	Sources *sources.Service
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
 	Log     *slog.Logger
@@ -250,6 +254,7 @@ func (s *Server) handler() http.Handler {
 		s.registerLogs()
 		s.registerHistory()
 		s.registerDNS()
+		s.registerSources()
 		s.registerObservability()
 		s.registerBackup()
 		s.registerBackupSchedule()

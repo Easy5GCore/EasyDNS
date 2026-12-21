@@ -2330,6 +2330,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The paired appliances: state, last heartbeat and sync, revisions, errors and policy
+         * @description Never a link token. revision is the last DNS manifest received, accepted_revision the one the DNS plan serves (held: a newer one waits, for the policy or a conflict).
+         */
+        get: operations["listSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair an appliance from its one-time pairing link
+         * @description The link is minted on EasyOpen5GS (IMS & voice → Pair → EasyDNS; it ends in &kind=easydns). EasyDNS reads the appliance's public CA, checks it against the link's pin before sending anything, exchanges the code for a link token (stored in the secret store, never returned), then fetches the DNS manifest and merges it (deployed at once under the auto policy). 422 sources.link_invalid, 409 sources.pin_mismatch or sources.already_paired, 502 when the appliance refuses (e.g. link.code_invalid: make a new link).
+         */
+        post: operations["pairSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One paired appliance, with its overrides and notes */
+        get: operations["getSource"];
+        put?: never;
+        post?: never;
+        /**
+         * Unpair an appliance on both sides and remove its records
+         * @description The appliance is told first (its token is revoked there); when it can't be, note says so. The token is deleted, and the appliance's generated records leave the DNS plan (a deployment; pinned sets stay).
+         */
+        delete: operations["unpairSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an appliance's deploy policy (auto or hold)
+         * @description Switching to auto lets a held change through unless it conflicts.
+         */
+        put: operations["setSourcePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the appliance's link token
+         * @description The appliance issues a new token (its old one works 10 more minutes there); the new one replaces it in the secret store.
+         */
+        post: operations["rotateSourceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The link's status as the appliance reports it now (GET /link/status on the appliance)
+         * @description Asks the appliance: 502 sources.unreachable, sources.appliance_error or sources.trust_failed when it can't answer.
+         */
+        get: operations["getSourceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync an appliance now: fetch its DNS manifest and merge it
+         * @description Also how a source marked unlinked or trust_failed is tried again.
+         */
+        post: operations["syncSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system": {
         parameters: {
             query?: never;
@@ -2556,6 +2697,66 @@ export interface paths {
         get: operations["getSystemVersions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telecom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The telecom records by appliance, zone and rule (each with its reason and status), the conflicts, the held changes and what waits to deploy
+         * @description A set's status: served (the plan in force has it), pending (accepted, not deployed yet), overridden (a pinned set stands instead), conflict (not served until resolved) or covered (an identical administrator set serves it). A conflict with held=false holds deployment now; resolve it with POST /telecom/conflicts/resolve.
+         */
+        get: operations["getTelecom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telecom/conflicts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a conflict: keep the administrator's set, one appliance's version, or every version
+         * @description keep=admin pins the administrator's (or imported) set; keep=<instance ID> serves that appliance's version (pinned while other appliances disagree; replacing an administrator's set); keep=all serves every version in one pinned set (global versions only). The draft changes, and the plan in force through a deployment. Pinned sets show as overrides; unpin one in the zone's Records to hand it back to the sync.
+         */
+        post: operations["resolveTelecomConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telecom/held/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an appliance's held change: accept its newest revision and deploy it
+         * @description id is the paired appliance's. 409 telecom.nothing_held; 409 telecom.conflicts when the change conflicts (resolve them first); a refused deployment answers like POST /dns/plan/deploy.
+         */
+        post: operations["approveTelecomChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3390,6 +3591,22 @@ export interface components {
             /** @enum {string} */
             source: "gui" | "core_deploy" | "rollback" | "external" | "initial" | "upgrade";
         };
+        ConflictView: {
+            held: boolean;
+            /**
+             * @example [
+             *       "admin",
+             *       "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+             *       "all"
+             *     ]
+             */
+            keep: string[];
+            name: string;
+            owner: string;
+            sides: components["schemas"]["SideView"][];
+            type: string;
+            zone: string;
+        };
         CreateTokenInputBody: {
             /**
              * Format: uri
@@ -3783,6 +4000,23 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        HeldChange: {
+            /** Format: int64 */
+            accepted_revision: number;
+            /** @description What approving it changes, zone by zone */
+            changes: components["schemas"]["ZoneDiff"][];
+            /** Format: int64 */
+            conflicts: number;
+            name: string;
+            /**
+             * @description policy: the source's policy is hold; conflict: the change conflicts (resolve it first)
+             * @enum {string}
+             */
+            reason: "policy" | "conflict";
+            /** Format: int64 */
+            revision: number;
+            source_id: string;
+        };
         HistoryCheck: {
             command: string;
             ok: boolean;
@@ -4071,6 +4305,19 @@ export interface components {
             title: string;
             trigger?: string;
         };
+        JobBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/JobBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The deployment job (0: nothing to deploy now)
+             */
+            job_id: number;
+        };
         JobOutBody: {
             /**
              * Format: uri
@@ -4114,6 +4361,15 @@ export interface components {
             readonly $schema?: string;
             /** @description Absent when this host was never restored */
             restore?: components["schemas"]["RestoreStatus"];
+        };
+        ListOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ListOutBody.json
+             */
+            readonly $schema?: string;
+            sources: components["schemas"]["SourceView"][];
         };
         Listener: {
             address: string;
@@ -5273,6 +5529,12 @@ export interface components {
             summary: string;
             takeover: boolean;
         };
+        NoteView: {
+            message: string;
+            source: string;
+            source_name: string;
+            zone?: string;
+        };
         OSUpdateUnit: {
             /** @description True for a unit EasyDNS manages. */
             managed: boolean;
@@ -5361,6 +5623,49 @@ export interface components {
             reason?: string;
             rule?: string;
             source?: string;
+        };
+        Override: {
+            differs: boolean;
+            generated: string[];
+            name: string;
+            /** @description The pinned set's origin */
+            origin: components["schemas"]["Origin"];
+            owner: string;
+            pinned: string[];
+            source: string;
+            type: string;
+            zone: string;
+        };
+        OverrideView: {
+            differs: boolean;
+            generated: string[];
+            name: string;
+            /** @description The pinned set's origin */
+            origin: components["schemas"]["Origin"];
+            owner: string;
+            pinned: string[];
+            source: string;
+            source_name: string;
+            type: string;
+            zone: string;
+        };
+        PairSourceRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PairSourceRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The appliance's one-time pairing link (EasyOpen5GS: IMS & voice → Pair → EasyDNS)
+             * @example eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-12-17T08:15:00Z&kind=easydns
+             */
+            link: string;
+            /**
+             * @description auto (absent): deploy the appliance's validated changes at once; hold: wait for approval
+             * @enum {string}
+             */
+            policy?: "auto" | "hold";
         };
         Passkey: {
             /**
@@ -5459,6 +5764,19 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        PolicyInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PolicyInBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description auto: deploy the appliance's validated changes at once; hold: they wait for approval (Telecom DNS, Deployments)
+             * @enum {string}
+             */
+            policy: "auto" | "hold";
         };
         PolicyKey: {
             algorithm: string;
@@ -5659,6 +5977,43 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        RecordRule: {
+            /** @example nf.address */
+            rule: string;
+            sets: components["schemas"]["RecordSet"][];
+        };
+        RecordSet: {
+            /**
+             * @example [
+             *       "192.0.2.104"
+             *     ]
+             */
+            data: string[];
+            /** @example amf.5gc.mnc001.mcc001.3gppnetwork.org. */
+            name: string;
+            /** @example amf */
+            owner: string;
+            reason: string;
+            /** @enum {string} */
+            scope: "global" | "host-local";
+            /** @enum {string} */
+            status: "served" | "pending" | "overridden" | "conflict" | "covered";
+            /**
+             * Format: int32
+             * @example 300
+             */
+            ttl: number;
+            /** @example A */
+            type: string;
+            views: string[];
+        };
+        RecordZone: {
+            /** @example core-5gc */
+            purpose: string;
+            rules: components["schemas"]["RecordRule"][];
+            /** @example 5gc.mnc001.mcc001.3gppnetwork.org */
+            zone: string;
+        };
         Recursion: {
             allow_recursion?: string[];
             dnssec_validation: string;
@@ -5693,6 +6048,25 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
+        };
+        ResolveConflictRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ResolveConflictRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description admin: keep the administrator's (or imported) set, pinned; a source's instance ID: serve that source's version (pinned when other sources disagree); all: serve every version (a pinned set holding them all)
+             * @example 8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11
+             */
+            keep: string;
+            /** @example amf */
+            owner: string;
+            /** @example A */
+            type: string;
+            /** @example 5gc.mnc001.mcc001.3gppnetwork.org */
+            zone: string;
         };
         RestartInBody: {
             /**
@@ -6392,6 +6766,19 @@ export interface components {
             needs_setup: boolean;
             version: string;
         };
+        SideView: {
+            data: string[];
+            in_plan: boolean;
+            /** @example admin */
+            keep: string;
+            origin: components["schemas"]["Origin"];
+            /** @enum {string} */
+            scope: "global" | "host-local";
+            sources: string[];
+            views: string[];
+            /** @example core1.example.net */
+            who: string;
+        };
         SignInOptionsBody: {
             /**
              * Format: uri
@@ -6416,6 +6803,138 @@ export interface components {
             title: string;
             /** @description Its version, as dpkg has it */
             version?: string;
+        };
+        SourceLinkStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SourceLinkStatus.json
+             */
+            readonly $schema?: string;
+            checks?: unknown;
+            core_status?: unknown;
+            dns_etag: string;
+            /** Format: int64 */
+            dns_revision: number | null;
+            link_id: string;
+            link_state: string;
+            peer_kind: string;
+            /** Format: date-time */
+            server_time: string;
+        };
+        SourceRecords: {
+            /** Format: int64 */
+            accepted_revision: number;
+            client_addresses: string[];
+            id: string;
+            instance_id: string;
+            /** @enum {string} */
+            kind: "core" | "ims";
+            name: string;
+            notes: string[];
+            /** @enum {string} */
+            policy: "auto" | "hold";
+            /** Format: int64 */
+            revision: number;
+            state: string;
+            view: string;
+            zones: components["schemas"]["RecordZone"][];
+        };
+        SourceView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SourceView.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            accepted_at: string | null;
+            /**
+             * Format: int64
+             * @example 7
+             */
+            accepted_revision: number;
+            /** @example https://core1.example.net:8443 */
+            base_url: string;
+            /**
+             * Format: int64
+             * @description Conflicts that involve the appliance
+             */
+            conflicts: number;
+            held: boolean;
+            /** @enum {string} */
+            held_reason: "" | "policy" | "conflict";
+            /** @example src_1a2b3c4d5e6f */
+            id: string;
+            /** @example 8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11 */
+            instance_id: string;
+            /**
+             * @example core
+             * @enum {string}
+             */
+            kind: "core" | "ims";
+            last_error: string;
+            /** Format: date-time */
+            last_error_at: string | null;
+            /** Format: date-time */
+            last_heartbeat_at: string | null;
+            /**
+             * Format: date-time
+             * @description The last DNS manifest fetch
+             */
+            last_sync_at: string | null;
+            /** @example lnk_01JFX3M7Q2 */
+            link_id: string;
+            /**
+             * @description The host the pairing link named
+             * @example core1.example.net
+             */
+            name: string;
+            /** @description What the sync changed or left out, in words */
+            notes: string[];
+            /** @description Pinned sets standing where the appliance generates one */
+            overrides: components["schemas"]["Override"][];
+            /** Format: date-time */
+            paired_at: string;
+            paired_by: string;
+            /** @example linked */
+            peer_link_state: string;
+            /** @description The pinned appliance CA (sha256 of its DER) */
+            pin: string;
+            /**
+             * @description auto: validated changes are deployed at once; hold: they wait for approval
+             * @enum {string}
+             */
+            policy: "auto" | "hold";
+            /** @example EasyOpen5GS */
+            product: string;
+            /**
+             * Format: int64
+             * @description Records of the accepted revision
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @example 7
+             */
+            revision: number;
+            /**
+             * @example [
+             *       "link.peer",
+             *       "dns.read"
+             *     ]
+             */
+            scopes: string[];
+            /** @enum {string} */
+            state: "linked" | "unreachable" | "unlinked" | "trust_failed" | "error";
+            /** @example 1.0.0 */
+            version: string;
+            view: string;
+            /**
+             * Format: int64
+             * @description Zones of the accepted revision
+             */
+            zones: number;
         };
         SshHostKeyInfo: {
             /**
@@ -6612,6 +7131,42 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        TelecomDeploy: {
+            /** Format: date-time */
+            at: string;
+            error?: string;
+            /** Format: int64 */
+            job_id: number;
+            reason: string;
+            /** @enum {string} */
+            status: "running" | "verified" | "failed" | "refused";
+        };
+        TelecomView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TelecomView.json
+             */
+            readonly $schema?: string;
+            /** @example 198.51.100.53 */
+            auth_address: string;
+            conflicts: components["schemas"]["ConflictView"][];
+            /** @description A DNS plan is in force */
+            deployed: boolean;
+            held: components["schemas"]["HeldChange"][];
+            last_deploy: components["schemas"]["TelecomDeploy"];
+            notes: components["schemas"]["NoteView"][];
+            overrides: components["schemas"]["OverrideView"][];
+            sources: components["schemas"]["SourceRecords"][];
+            /** @description Accepted records not deployed yet, and why */
+            waiting: components["schemas"]["TelecomWaiting"];
+        };
+        TelecomWaiting: {
+            changes: components["schemas"]["ZoneDiff"][];
+            detail: string;
+            /** @enum {string} */
+            reason: "not_deployed" | "conflicts" | "deploy_failed" | "busy" | "pending";
+        };
         TicketInputBody: {
             /**
              * Format: uri
@@ -6787,6 +7342,20 @@ export interface components {
             sub_state: string;
             unit_file_state: string;
         };
+        UnpairSourceResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UnpairSourceResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The deployment that removes the appliance's records (0: none needed or nothing deployed yet)
+             */
+            job_id?: number;
+            note?: string;
+        };
         UnsetItem: {
             addable: boolean;
             doc?: string;
@@ -6914,6 +7483,8 @@ export interface components {
             forwarders?: components["schemas"]["Remote"][];
             name: string;
             notify?: string;
+            /** @description Who created the zone; absent = the administrator */
+            origin?: components["schemas"]["Origin"];
             primaries?: components["schemas"]["Remote"][];
             records?: components["schemas"]["RRSet"][];
             server_addresses?: string[];
@@ -11586,6 +12157,265 @@ export interface operations {
             };
         };
     };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pairSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    unpairSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpairSourceResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setSourcePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rotateSourceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSourceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceLinkStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    syncSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getSystem: {
         parameters: {
             query?: never;
@@ -12034,6 +12864,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemVersions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getTelecom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelecomView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    resolveTelecomConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveConflictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    approveTelecomChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired appliance's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobBody"];
                 };
             };
             /** @description Error */

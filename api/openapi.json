@@ -1996,6 +1996,55 @@
         ],
         "type": "object"
       },
+      "ConflictView": {
+        "additionalProperties": false,
+        "properties": {
+          "held": {
+            "type": "boolean"
+          },
+          "keep": {
+            "examples": [
+              [
+                "admin",
+                "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+                "all"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/SideView"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "owner",
+          "name",
+          "type",
+          "sides",
+          "held",
+          "keep"
+        ],
+        "type": "object"
+      },
       "CreateTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3143,6 +3192,54 @@
         ],
         "type": "object"
       },
+      "HeldChange": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changes": {
+            "description": "What approving it changes, zone by zone",
+            "items": {
+              "$ref": "#/components/schemas/ZoneDiff"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "policy: the source's policy is hold; conflict: the change conflicts (resolve it first)",
+            "enum": [
+              "policy",
+              "conflict"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "name",
+          "revision",
+          "accepted_revision",
+          "reason",
+          "conflicts",
+          "changes"
+        ],
+        "type": "object"
+      },
       "HistoryCheck": {
         "additionalProperties": false,
         "properties": {
@@ -3965,6 +4062,30 @@
         ],
         "type": "object"
       },
+      "JobBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/JobBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The deployment job (0: nothing to deploy now)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "JobOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -4080,6 +4201,30 @@
             "description": "Absent when this host was never restored"
           }
         },
+        "type": "object"
+      },
+      "ListOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ListOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
         "type": "object"
       },
       "Listener": {
@@ -7396,6 +7541,29 @@
         ],
         "type": "object"
       },
+      "NoteView": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_name",
+          "source",
+          "message"
+        ],
+        "type": "object"
+      },
       "OSUpdateUnit": {
         "additionalProperties": false,
         "properties": {
@@ -7694,6 +7862,146 @@
         },
         "type": "object"
       },
+      "Override": {
+        "additionalProperties": false,
+        "properties": {
+          "differs": {
+            "type": "boolean"
+          },
+          "generated": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "The pinned set's origin"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "pinned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "owner",
+          "name",
+          "type",
+          "source",
+          "pinned",
+          "generated",
+          "origin",
+          "differs"
+        ],
+        "type": "object"
+      },
+      "OverrideView": {
+        "additionalProperties": false,
+        "properties": {
+          "differs": {
+            "type": "boolean"
+          },
+          "generated": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "The pinned set's origin"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "pinned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_name",
+          "zone",
+          "owner",
+          "name",
+          "type",
+          "source",
+          "pinned",
+          "generated",
+          "origin",
+          "differs"
+        ],
+        "type": "object"
+      },
+      "PairSourceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PairSourceRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "link": {
+            "description": "The appliance's one-time pairing link (EasyOpen5GS: IMS \u0026 voice → Pair → EasyDNS)",
+            "examples": [
+              "eo5glink://core.example.net:8443?v=1\u0026code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA\u0026pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c\u0026exp=2026-12-17T08:15:00Z\u0026kind=easydns"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "policy": {
+            "description": "auto (absent): deploy the appliance's validated changes at once; hold: wait for approval",
+            "enum": [
+              "auto",
+              "hold"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "link"
+        ],
+        "type": "object"
+      },
       "Passkey": {
         "additionalProperties": false,
         "properties": {
@@ -7938,6 +8246,32 @@
         "required": [
           "require_2fa",
           "passkey_signin"
+        ],
+        "type": "object"
+      },
+      "PolicyInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PolicyInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "policy": {
+            "description": "auto: deploy the appliance's validated changes at once; hold: they wait for approval (Telecom DNS, Deployments)",
+            "enum": [
+              "auto",
+              "hold"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy"
         ],
         "type": "object"
       },
@@ -8492,6 +8826,137 @@
         ],
         "type": "object"
       },
+      "RecordRule": {
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "examples": [
+              "nf.address"
+            ],
+            "type": "string"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/RecordSet"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rule",
+          "sets"
+        ],
+        "type": "object"
+      },
+      "RecordSet": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "examples": [
+              [
+                "192.0.2.104"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "examples": [
+              "amf.5gc.mnc001.mcc001.3gppnetwork.org."
+            ],
+            "type": "string"
+          },
+          "owner": {
+            "examples": [
+              "amf"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "host-local"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "served",
+              "pending",
+              "overridden",
+              "conflict",
+              "covered"
+            ],
+            "type": "string"
+          },
+          "ttl": {
+            "examples": [
+              300
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "examples": [
+              "A"
+            ],
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "owner",
+          "name",
+          "type",
+          "ttl",
+          "data",
+          "reason",
+          "scope",
+          "views",
+          "status"
+        ],
+        "type": "object"
+      },
+      "RecordZone": {
+        "additionalProperties": false,
+        "properties": {
+          "purpose": {
+            "examples": [
+              "core-5gc"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RecordRule"
+            },
+            "type": "array"
+          },
+          "zone": {
+            "examples": [
+              "5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "purpose",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Recursion": {
         "additionalProperties": false,
         "properties": {
@@ -8588,6 +9053,56 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "ResolveConflictRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ResolveConflictRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "keep": {
+            "description": "admin: keep the administrator's (or imported) set, pinned; a source's instance ID: serve that source's version (pinned when other sources disagree); all: serve every version (a pinned set holding them all)",
+            "examples": [
+              "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "examples": [
+              "amf"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "A"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "zone": {
+            "examples": [
+              "5gc.mnc001.mcc001.3gppnetwork.org"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "owner",
+          "type",
+          "keep"
         ],
         "type": "object"
       },
@@ -10565,6 +11080,65 @@
         ],
         "type": "object"
       },
+      "SideView": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "in_plan": {
+            "type": "boolean"
+          },
+          "keep": {
+            "examples": [
+              "admin"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "host-local"
+            ],
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "views": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "who": {
+            "examples": [
+              "core1.example.net"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "who",
+          "keep",
+          "origin",
+          "sources",
+          "data",
+          "scope",
+          "views",
+          "in_plan"
+        ],
+        "type": "object"
+      },
       "SignInOptionsBody": {
         "additionalProperties": false,
         "properties": {
@@ -10625,6 +11199,365 @@
           "role",
           "package",
           "installed"
+        ],
+        "type": "object"
+      },
+      "SourceLinkStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SourceLinkStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checks": {},
+          "core_status": {},
+          "dns_etag": {
+            "type": "string"
+          },
+          "dns_revision": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "link_id": {
+            "type": "string"
+          },
+          "link_state": {
+            "type": "string"
+          },
+          "peer_kind": {
+            "type": "string"
+          },
+          "server_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_state",
+          "link_id",
+          "peer_kind",
+          "dns_revision",
+          "dns_etag",
+          "server_time"
+        ],
+        "type": "object"
+      },
+      "SourceRecords": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "client_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "core",
+              "ims"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "enum": [
+              "auto",
+              "hold"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/RecordZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "instance_id",
+          "policy",
+          "state",
+          "revision",
+          "accepted_revision",
+          "view",
+          "client_addresses",
+          "zones",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "SourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SourceView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accepted_revision": {
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "base_url": {
+            "examples": [
+              "https://core1.example.net:8443"
+            ],
+            "type": "string"
+          },
+          "conflicts": {
+            "description": "Conflicts that involve the appliance",
+            "format": "int64",
+            "type": "integer"
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "held_reason": {
+            "enum": [
+              "",
+              "policy",
+              "conflict"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "src_1a2b3c4d5e6f"
+            ],
+            "type": "string"
+          },
+          "instance_id": {
+            "examples": [
+              "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "core",
+              "ims"
+            ],
+            "examples": [
+              "core"
+            ],
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_heartbeat_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_sync_at": {
+            "description": "The last DNS manifest fetch",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link_id": {
+            "examples": [
+              "lnk_01JFX3M7Q2"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The host the pairing link named",
+            "examples": [
+              "core1.example.net"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "description": "What the sync changed or left out, in words",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "overrides": {
+            "description": "Pinned sets standing where the appliance generates one",
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            },
+            "type": "array"
+          },
+          "paired_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paired_by": {
+            "type": "string"
+          },
+          "peer_link_state": {
+            "examples": [
+              "linked"
+            ],
+            "type": "string"
+          },
+          "pin": {
+            "description": "The pinned appliance CA (sha256 of its DER)",
+            "type": "string"
+          },
+          "policy": {
+            "description": "auto: validated changes are deployed at once; hold: they wait for approval",
+            "enum": [
+              "auto",
+              "hold"
+            ],
+            "type": "string"
+          },
+          "product": {
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "description": "Records of the accepted revision",
+            "format": "int64",
+            "type": "integer"
+          },
+          "revision": {
+            "examples": [
+              7
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "scopes": {
+            "examples": [
+              [
+                "link.peer",
+                "dns.read"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "linked",
+              "unreachable",
+              "unlinked",
+              "trust_failed",
+              "error"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "examples": [
+              "1.0.0"
+            ],
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          },
+          "zones": {
+            "description": "Zones of the accepted revision",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "instance_id",
+          "name",
+          "product",
+          "version",
+          "base_url",
+          "pin",
+          "link_id",
+          "scopes",
+          "policy",
+          "state",
+          "paired_at",
+          "paired_by",
+          "last_heartbeat_at",
+          "last_sync_at",
+          "last_error",
+          "last_error_at",
+          "revision",
+          "accepted_revision",
+          "accepted_at",
+          "held",
+          "held_reason",
+          "zones",
+          "records",
+          "view",
+          "conflicts",
+          "overrides",
+          "notes",
+          "peer_link_state"
         ],
         "type": "object"
       },
@@ -11158,6 +12091,145 @@
         ],
         "type": "object"
       },
+      "TelecomDeploy": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "verified",
+              "failed",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "reason",
+          "at"
+        ],
+        "type": "object"
+      },
+      "TelecomView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TelecomView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auth_address": {
+            "examples": [
+              "198.51.100.53"
+            ],
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictView"
+            },
+            "type": "array"
+          },
+          "deployed": {
+            "description": "A DNS plan is in force",
+            "type": "boolean"
+          },
+          "held": {
+            "items": {
+              "$ref": "#/components/schemas/HeldChange"
+            },
+            "type": "array"
+          },
+          "last_deploy": {
+            "$ref": "#/components/schemas/TelecomDeploy"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteView"
+            },
+            "type": "array"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/OverrideView"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRecords"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/TelecomWaiting",
+            "description": "Accepted records not deployed yet, and why"
+          }
+        },
+        "required": [
+          "auth_address",
+          "deployed",
+          "sources",
+          "conflicts",
+          "held",
+          "waiting",
+          "overrides",
+          "notes",
+          "last_deploy"
+        ],
+        "type": "object"
+      },
+      "TelecomWaiting": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneDiff"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "not_deployed",
+              "conflicts",
+              "deploy_failed",
+              "busy",
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "detail",
+          "changes"
+        ],
+        "type": "object"
+      },
       "TicketInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -11643,6 +12715,30 @@
         ],
         "type": "object"
       },
+      "UnpairSourceResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UnpairSourceResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The deployment that removes the appliance's records (0: none needed or nothing deployed yet)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UnsetItem": {
         "additionalProperties": false,
         "properties": {
@@ -12035,6 +13131,10 @@
           },
           "notify": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "Who created the zone; absent = the administrator"
           },
           "primaries": {
             "items": {
@@ -18902,6 +20002,384 @@
         "x-public": true
       }
     },
+    "/sources": {
+      "get": {
+        "description": "Never a link token. revision is the last DNS manifest received, accepted_revision the one the DNS plan serves (held: a newer one waits, for the policy or a conflict).",
+        "operationId": "listSources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The paired appliances: state, last heartbeat and sync, revisions, errors and policy",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.read"
+      }
+    },
+    "/sources/pair": {
+      "post": {
+        "description": "The link is minted on EasyOpen5GS (IMS \u0026 voice → Pair → EasyDNS; it ends in \u0026kind=easydns). EasyDNS reads the appliance's public CA, checks it against the link's pin before sending anything, exchanges the code for a link token (stored in the secret store, never returned), then fetches the DNS manifest and merges it (deployed at once under the auto policy). 422 sources.link_invalid, 409 sources.pin_mismatch or sources.already_paired, 502 when the appliance refuses (e.g. link.code_invalid: make a new link).",
+        "operationId": "pairSource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pair an appliance from its one-time pairing link",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.write"
+      }
+    },
+    "/sources/{id}": {
+      "delete": {
+        "description": "The appliance is told first (its token is revoked there); when it can't be, note says so. The token is deleted, and the appliance's generated records leave the DNS plan (a deployment; pinned sets stay).",
+        "operationId": "unpairSource",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnpairSourceResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Unpair an appliance on both sides and remove its records",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.write"
+      },
+      "get": {
+        "operationId": "getSource",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One paired appliance, with its overrides and notes",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.read"
+      }
+    },
+    "/sources/{id}/policy": {
+      "put": {
+        "description": "Switching to auto lets a held change through unless it conflicts.",
+        "operationId": "setSourcePolicy",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set an appliance's deploy policy (auto or hold)",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.write"
+      }
+    },
+    "/sources/{id}/rotate": {
+      "post": {
+        "description": "The appliance issues a new token (its old one works 10 more minutes there); the new one replaces it in the secret store.",
+        "operationId": "rotateSourceToken",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rotate the appliance's link token",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.write"
+      }
+    },
+    "/sources/{id}/status": {
+      "get": {
+        "description": "Asks the appliance: 502 sources.unreachable, sources.appliance_error or sources.trust_failed when it can't answer.",
+        "operationId": "getSourceStatus",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceLinkStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The link's status as the appliance reports it now (GET /link/status on the appliance)",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.read"
+      }
+    },
+    "/sources/{id}/sync": {
+      "post": {
+        "description": "Also how a source marked unlinked or trust_failed is tried again.",
+        "operationId": "syncSource",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sync an appliance now: fetch its DNS manifest and merge it",
+        "tags": [
+          "sources"
+        ],
+        "x-permission": "sources.write"
+      }
+    },
     "/system": {
       "get": {
         "operationId": "getSystem",
@@ -19445,6 +20923,130 @@
           "system"
         ],
         "x-permission": "system.read"
+      }
+    },
+    "/telecom": {
+      "get": {
+        "description": "A set's status: served (the plan in force has it), pending (accepted, not deployed yet), overridden (a pinned set stands instead), conflict (not served until resolved) or covered (an identical administrator set serves it). A conflict with held=false holds deployment now; resolve it with POST /telecom/conflicts/resolve.",
+        "operationId": "getTelecom",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelecomView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The telecom records by appliance, zone and rule (each with its reason and status), the conflicts, the held changes and what waits to deploy",
+        "tags": [
+          "telecom"
+        ],
+        "x-permission": "sources.read"
+      }
+    },
+    "/telecom/conflicts/resolve": {
+      "post": {
+        "description": "keep=admin pins the administrator's (or imported) set; keep=\u003cinstance ID\u003e serves that appliance's version (pinned while other appliances disagree; replacing an administrator's set); keep=all serves every version in one pinned set (global versions only). The draft changes, and the plan in force through a deployment. Pinned sets show as overrides; unpin one in the zone's Records to hand it back to the sync.",
+        "operationId": "resolveTelecomConflict",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveConflictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Resolve a conflict: keep the administrator's set, one appliance's version, or every version",
+        "tags": [
+          "telecom"
+        ],
+        "x-permission": "dns.deploy dns.write"
+      }
+    },
+    "/telecom/held/{id}/approve": {
+      "post": {
+        "description": "id is the paired appliance's. 409 telecom.nothing_held; 409 telecom.conflicts when the change conflicts (resolve them first); a refused deployment answers like POST /dns/plan/deploy.",
+        "operationId": "approveTelecomChange",
+        "parameters": [
+          {
+            "description": "The paired appliance's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The paired appliance's id",
+              "examples": [
+                "src_1a2b3c4d5e6f"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Approve an appliance's held change: accept its newest revision and deploy it",
+        "tags": [
+          "telecom"
+        ],
+        "x-permission": "dns.deploy"
       }
     },
     "/tokens": {
