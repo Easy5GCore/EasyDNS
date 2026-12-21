@@ -220,6 +220,10 @@ type Zone struct {
 	Extra []Option `json:"extra,omitempty"`
 	// Records: primary and redirect zones.
 	Records []RRSet `json:"records,omitempty"`
+	// Origin: a zone an appliance's sync created (generated) is removed
+	// when no appliance serves it any more and nothing else is left in
+	// it; nil = the administrator's.
+	Origin *Origin `json:"origin,omitempty" required:"false" doc:"Who created the zone; absent = the administrator"`
 }
 
 // SOA holds the zone's SOA fields; the serial is the renderer's

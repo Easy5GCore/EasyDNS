@@ -1,0 +1,900 @@
+{
+  "views": [
+    {
+      "name": "core-8d0c5a8e",
+      "match_clients": [
+        "198.51.100.20",
+        "203.0.113.20",
+        "192.0.2.97",
+        "192.0.2.98",
+        "192.0.2.99",
+        "192.0.2.100",
+        "192.0.2.101",
+        "192.0.2.102",
+        "192.0.2.103",
+        "192.0.2.104",
+        "192.0.2.105",
+        "192.0.2.106",
+        "192.0.2.107",
+        "192.0.2.108",
+        "192.0.2.109",
+        "192.0.2.110",
+        "192.0.2.111",
+        "192.0.2.112",
+        "192.0.2.113"
+      ]
+    },
+    {
+      "name": "default",
+      "match_clients": [
+        "any"
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "name": "5gc.mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "views": [
+        "core-8d0c5a8e",
+        "default"
+      ],
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.5gc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "The zone's name server: this core's BIND"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "198.51.100.53"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "Glue of the zone's name server: this core's BIND on its loopback (the appliance's own name server, 127.0.0.1 there: EasyDNS's authoritative address here)"
+          }
+        },
+        {
+          "owner": "smf",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "SMF address (network.l3.nf_addresses.smf)"
+          }
+        },
+        {
+          "owner": "metrics.smf",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "SMF metrics address (network.l3.nf_addresses.smf; shared with EasyIMS: ims.share_metrics)"
+          }
+        },
+        {
+          "owner": "upf",
+          "type": "A",
+          "data": [
+            "192.0.2.101"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "UPF address (network.l3.nf_addresses.upf)"
+          }
+        },
+        {
+          "owner": "n3.upf",
+          "type": "A",
+          "data": [
+            "192.0.2.101"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.ran-binding",
+            "reason": "UPF N3 address (network.l3.nf_addresses.upf)"
+          }
+        },
+        {
+          "owner": "metrics.upf",
+          "type": "A",
+          "data": [
+            "192.0.2.101"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "UPF metrics address (network.l3.nf_addresses.upf; shared with EasyIMS: ims.share_metrics)"
+          }
+        },
+        {
+          "owner": "amf",
+          "type": "A",
+          "data": [
+            "192.0.2.104"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "AMF address (network.l3.nf_addresses.amf)"
+          }
+        },
+        {
+          "owner": "n2.amf",
+          "type": "A",
+          "data": [
+            "192.0.2.104"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.ran-binding",
+            "reason": "AMF N2 address (network.l3.nf_addresses.amf)"
+          }
+        },
+        {
+          "owner": "metrics.amf",
+          "type": "A",
+          "data": [
+            "192.0.2.104"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "AMF metrics address (network.l3.nf_addresses.amf; shared with EasyIMS: ims.share_metrics)"
+          }
+        },
+        {
+          "owner": "nrf",
+          "type": "A",
+          "data": [
+            "192.0.2.105"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "NRF address (network.l3.nf_addresses.nrf)"
+          }
+        },
+        {
+          "owner": "scp",
+          "type": "A",
+          "data": [
+            "192.0.2.106"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "SCP address (network.l3.nf_addresses.scp)"
+          }
+        },
+        {
+          "owner": "ausf",
+          "type": "A",
+          "data": [
+            "192.0.2.107"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "AUSF address (network.l3.nf_addresses.ausf)"
+          }
+        },
+        {
+          "owner": "udm",
+          "type": "A",
+          "data": [
+            "192.0.2.108"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "UDM address (network.l3.nf_addresses.udm)"
+          }
+        },
+        {
+          "owner": "udr",
+          "type": "A",
+          "data": [
+            "192.0.2.109"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "UDR address (network.l3.nf_addresses.udr)"
+          }
+        },
+        {
+          "owner": "pcf",
+          "type": "A",
+          "data": [
+            "192.0.2.110"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "PCF address (network.l3.nf_addresses.pcf)"
+          }
+        },
+        {
+          "owner": "metrics.pcf",
+          "type": "A",
+          "data": [
+            "192.0.2.110"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "PCF metrics address (network.l3.nf_addresses.pcf; shared with EasyIMS: ims.share_metrics)"
+          }
+        },
+        {
+          "owner": "nssf",
+          "type": "A",
+          "data": [
+            "192.0.2.111"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "NSSF address (network.l3.nf_addresses.nssf)"
+          }
+        },
+        {
+          "owner": "bsf",
+          "type": "A",
+          "data": [
+            "192.0.2.112"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "BSF address (network.l3.nf_addresses.bsf)"
+          }
+        },
+        {
+          "owner": "pt00.set001.region02.amfi",
+          "type": "A",
+          "data": [
+            "192.0.2.104"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "amf.guami",
+            "reason": "AMF name, TS 23.003 §28.3.2.5 (identity.amf_region, identity.amf_set, identity.amf_pointer; network.l3.nf_addresses.amf)"
+          }
+        },
+        {
+          "owner": "set001.region02.amfset",
+          "type": "A",
+          "data": [
+            "192.0.2.104"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "amf.guami",
+            "reason": "AMF set name, TS 23.003 §28.3.2.7 (identity.amf_region, identity.amf_set; network.l3.nf_addresses.amf)"
+          }
+        }
+      ],
+      "origin": {
+        "kind": "generated",
+        "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+        "rule": "zone",
+        "reason": "The core's 5GC zone"
+      }
+    },
+    {
+      "name": "epc.mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "views": [
+        "core-8d0c5a8e",
+        "default"
+      ],
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.epc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.epc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.epc.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "The zone's name server: this core's BIND"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "198.51.100.53"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "Glue of the zone's name server: this core's BIND on its loopback (the appliance's own name server, 127.0.0.1 there: EasyDNS's authoritative address here)"
+          }
+        },
+        {
+          "owner": "mme",
+          "type": "A",
+          "data": [
+            "192.0.2.97"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "MME address (network.l3.nf_addresses.mme)"
+          }
+        },
+        {
+          "owner": "s1mme.mme",
+          "type": "A",
+          "data": [
+            "192.0.2.97"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.ran-binding",
+            "reason": "MME S1-MME address (network.l3.nf_addresses.mme)"
+          }
+        },
+        {
+          "owner": "metrics.mme",
+          "type": "A",
+          "data": [
+            "192.0.2.97"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "MME metrics address (network.l3.nf_addresses.mme; shared with EasyIMS: ims.share_metrics)"
+          }
+        },
+        {
+          "owner": "sgwc",
+          "type": "A",
+          "data": [
+            "192.0.2.98"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "SGW-C address (network.l3.nf_addresses.sgwc)"
+          }
+        },
+        {
+          "owner": "sgwu",
+          "type": "A",
+          "data": [
+            "192.0.2.99"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "SGW-U address (network.l3.nf_addresses.sgwu)"
+          }
+        },
+        {
+          "owner": "s1u.sgwu",
+          "type": "A",
+          "data": [
+            "192.0.2.99"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.ran-binding",
+            "reason": "SGW-U S1-U address (network.l3.nf_addresses.sgwu)"
+          }
+        },
+        {
+          "owner": "hss",
+          "type": "A",
+          "data": [
+            "192.0.2.102"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "HSS address (network.l3.nf_addresses.hss)"
+          }
+        },
+        {
+          "owner": "metrics.hss",
+          "type": "A",
+          "data": [
+            "127.0.9.6"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "HSS metrics address (host-local)"
+          },
+          "scope": "host-local",
+          "views": [
+            "core-8d0c5a8e"
+          ]
+        },
+        {
+          "owner": "pcrf",
+          "type": "A",
+          "data": [
+            "192.0.2.103"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.address",
+            "reason": "PCRF address (network.l3.nf_addresses.pcrf)"
+          }
+        },
+        {
+          "owner": "metrics.pcrf",
+          "type": "A",
+          "data": [
+            "127.0.9.7"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "nf.metrics",
+            "reason": "PCRF metrics address (host-local)"
+          },
+          "scope": "host-local",
+          "views": [
+            "core-8d0c5a8e"
+          ]
+        },
+        {
+          "owner": "mmec01.mmegi0002.mme",
+          "type": "A",
+          "data": [
+            "192.0.2.97"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "mme.gummei",
+            "reason": "MME node name, TS 23.003 §19.4.2.4 (identity.mme_code, identity.mme_gid; network.l3.nf_addresses.mme)"
+          }
+        },
+        {
+          "owner": "mmegi0002.mme",
+          "type": "A",
+          "data": [
+            "192.0.2.97"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "mme.gummei",
+            "reason": "MME pool name, TS 23.003 §19.4.2.5 (identity.mme_gid; network.l3.nf_addresses.mme)"
+          }
+        },
+        {
+          "owner": "smf",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.gw-alias",
+            "reason": "SMF's EPC name, its Diameter identity on Gx (network.l3.nf_addresses.smf)"
+          }
+        },
+        {
+          "owner": "pgw",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.gw-alias",
+            "reason": "PGW-C name: the SMF (network.l3.nf_addresses.smf)"
+          }
+        },
+        {
+          "owner": "upf",
+          "type": "A",
+          "data": [
+            "192.0.2.101"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.gw-alias",
+            "reason": "UPF's EPC name, the PGW-U (network.l3.nf_addresses.upf)"
+          }
+        },
+        {
+          "owner": "internet.apn",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.apn",
+            "reason": "APN internet (dnns[].name), TS 23.003 §19.4.2.2: the PGW-C, the SMF (network.l3.nf_addresses.smf)"
+          }
+        },
+        {
+          "owner": "ims.apn",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.apn",
+            "reason": "APN ims (dnns[].name), TS 23.003 §19.4.2.2: the PGW-C, the SMF (network.l3.nf_addresses.smf)"
+          }
+        },
+        {
+          "owner": "xcap.apn",
+          "type": "A",
+          "data": [
+            "192.0.2.100"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epc.apn",
+            "reason": "APN xcap (dnns[].name), TS 23.003 §19.4.2.2: the PGW-C, the SMF (network.l3.nf_addresses.smf)"
+          }
+        }
+      ],
+      "origin": {
+        "kind": "generated",
+        "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+        "rule": "zone",
+        "reason": "The core's EPC zone"
+      }
+    },
+    {
+      "name": "mnc001.mcc001.3gppnetwork.org",
+      "type": "primary",
+      "views": [
+        "core-8d0c5a8e",
+        "default"
+      ],
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "The zone's name server: this core's BIND"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "198.51.100.53"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "Glue of the zone's name server: this core's BIND on its loopback (the appliance's own name server, 127.0.0.1 there: EasyDNS's authoritative address here)"
+          }
+        },
+        {
+          "owner": "ims",
+          "type": "NS",
+          "data": [
+            "ns.ims.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "ims.delegation",
+            "reason": "The ims subdomain is EasyIMS's, delegated to its DNS (ims.dns)"
+          }
+        },
+        {
+          "owner": "ns.ims",
+          "type": "A",
+          "data": [
+            "192.0.2.72"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "ims.delegation",
+            "reason": "Glue of EasyIMS's DNS server (ims.dns)"
+          }
+        },
+        {
+          "owner": "5gc",
+          "type": "NS",
+          "data": [
+            "ns.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.child",
+            "reason": "The core zone 5gc.mnc001.mcc001.3gppnetwork.org, served by the same BIND"
+          }
+        },
+        {
+          "owner": "epc",
+          "type": "NS",
+          "data": [
+            "ns.mnc001.mcc001.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.child",
+            "reason": "The core zone epc.mnc001.mcc001.3gppnetwork.org, served by the same BIND"
+          }
+        }
+      ],
+      "origin": {
+        "kind": "generated",
+        "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+        "rule": "zone",
+        "reason": "The PLMN's domain: delegates the core and IMS zones"
+      }
+    },
+    {
+      "name": "mnc001.mcc001.pub.3gppnetwork.org",
+      "type": "primary",
+      "views": [
+        "core-8d0c5a8e",
+        "default"
+      ],
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.mnc001.mcc001.pub.3gppnetwork.org.",
+        "rname": "hostmaster.mnc001.mcc001.pub.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.mnc001.mcc001.pub.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "The zone's name server: this core's BIND"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "198.51.100.53"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "Glue of the zone's name server: this core's BIND on its loopback (the appliance's own name server, 127.0.0.1 there: EasyDNS's authoritative address here)"
+          }
+        },
+        {
+          "owner": "ims",
+          "type": "NS",
+          "data": [
+            "ns.ims.mnc001.mcc001.pub.3gppnetwork.org."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "ims.delegation",
+            "reason": "The ims subdomain is EasyIMS's, delegated to its DNS (ims.dns)"
+          }
+        },
+        {
+          "owner": "ns.ims",
+          "type": "A",
+          "data": [
+            "192.0.2.72"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "ims.delegation",
+            "reason": "Glue of EasyIMS's DNS server (ims.dns)"
+          }
+        },
+        {
+          "owner": "epdg.epc",
+          "type": "A",
+          "data": [
+            "192.0.2.50"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "epdg.name",
+            "reason": "ePDG name, TS 23.003 §19.4.2.9 (ims.epdg)"
+          }
+        },
+        {
+          "owner": "portal.epc",
+          "type": "A",
+          "data": [
+            "192.0.2.61"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "local.record",
+            "reason": "Local record (dns.records)"
+          }
+        }
+      ],
+      "origin": {
+        "kind": "generated",
+        "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+        "rule": "zone",
+        "reason": "The PLMN's public domain (ePDG, IMS delegation)"
+      }
+    },
+    {
+      "name": "wo.example.net",
+      "type": "primary",
+      "views": [
+        "core-8d0c5a8e",
+        "default"
+      ],
+      "default_ttl": 300,
+      "soa": {
+        "mname": "ns.wo.example.net.",
+        "rname": "hostmaster.wo.example.net.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300
+      },
+      "records": [
+        {
+          "owner": "@",
+          "type": "NS",
+          "data": [
+            "ns.wo.example.net."
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "The zone's name server: this core's BIND"
+          }
+        },
+        {
+          "owner": "ns",
+          "type": "A",
+          "data": [
+            "198.51.100.53"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "zone.ns",
+            "reason": "Glue of the zone's name server: this core's BIND on its loopback (the appliance's own name server, 127.0.0.1 there: EasyDNS's authoritative address here)"
+          }
+        },
+        {
+          "owner": "@",
+          "type": "A",
+          "data": [
+            "192.0.2.60"
+          ],
+          "origin": {
+            "kind": "generated",
+            "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+            "rule": "local.record",
+            "reason": "Local record (dns.records)"
+          }
+        }
+      ],
+      "origin": {
+        "kind": "generated",
+        "source": "8d0c5a8e-3c1e-4a8e-9a43-1f0d6f5b2c11",
+        "rule": "zone",
+        "reason": "A zone of the core's local records"
+      }
+    }
+  ],
+  "notes": [
+    "5 name-server glue records pointed to the appliance's loopback: they point to 198.51.100.53 (this EasyDNS) here."
+  ]
+}

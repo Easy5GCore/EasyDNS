@@ -1,0 +1,327 @@
+{
+  "schema": "easyopen5gs.dns/v1",
+  "instance_id": "3f6b1c2d-9e8a-4b7c-8d6e-5a4b3c2d1e0f",
+  "revision": 3,
+  "generated_at": "2026-12-17T08:00:00Z",
+  "product": {
+    "name": "EasyOpen5GS",
+    "version": "1.0.0",
+    "core_build": {
+      "name": "",
+      "upstream": "",
+      "upstream_version": "",
+      "version": "",
+      "commit": "",
+      "source": ""
+    }
+  },
+  "deployed": true,
+  "mode": "l3",
+  "plmn": {
+    "mcc": "001",
+    "mnc": "01"
+  },
+  "domains": {
+    "epc": "epc.mnc001.mcc001.3gppnetwork.org",
+    "5gc": "5gc.mnc001.mcc001.3gppnetwork.org",
+    "ims": "ims.mnc001.mcc001.3gppnetwork.org"
+  },
+  "dns": {
+    "mode": "local",
+    "listen": [],
+    "recursion": {
+      "enabled": false,
+      "clients": [],
+      "ue_dns": [
+        {
+          "dnn": "internet",
+          "servers": [
+            "8.8.8.8",
+            "1.1.1.1"
+          ]
+        }
+      ]
+    },
+    "delegations": []
+  },
+  "zones": [
+    {
+      "name": "5gc.mnc001.mcc001.3gppnetwork.org",
+      "purpose": "core-5gc",
+      "ttl": 300,
+      "soa": {
+        "mname": "ns.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.5gc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300,
+        "serial": 3
+      },
+      "records": [
+        {
+          "name": "5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "NS",
+          "ttl": 300,
+          "rdata": "ns.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "rule": "zone.ns",
+          "reason": "The zone's name server: this core's BIND",
+          "scope": "global"
+        },
+        {
+          "name": "ns.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.0.1",
+          "rule": "zone.ns",
+          "reason": "Glue of the zone's name server: this core's BIND on its loopback",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.smf.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.4",
+          "rule": "nf.metrics",
+          "reason": "SMF metrics address (host-local)",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.upf.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.5",
+          "rule": "nf.metrics",
+          "reason": "UPF metrics address (host-local)",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.amf.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.8",
+          "rule": "nf.metrics",
+          "reason": "AMF metrics address (host-local)",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.pcf.5gc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.14",
+          "rule": "nf.metrics",
+          "reason": "PCF metrics address (host-local)",
+          "scope": "host-local"
+        }
+      ]
+    },
+    {
+      "name": "epc.mnc001.mcc001.3gppnetwork.org",
+      "purpose": "core-epc",
+      "ttl": 300,
+      "soa": {
+        "mname": "ns.epc.mnc001.mcc001.3gppnetwork.org.",
+        "rname": "hostmaster.epc.mnc001.mcc001.3gppnetwork.org.",
+        "refresh": 3600,
+        "retry": 900,
+        "expire": 604800,
+        "minimum": 300,
+        "serial": 3
+      },
+      "records": [
+        {
+          "name": "epc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "NS",
+          "ttl": 300,
+          "rdata": "ns.epc.mnc001.mcc001.3gppnetwork.org.",
+          "rule": "zone.ns",
+          "reason": "The zone's name server: this core's BIND",
+          "scope": "global"
+        },
+        {
+          "name": "ns.epc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.0.1",
+          "rule": "zone.ns",
+          "reason": "Glue of the zone's name server: this core's BIND on its loopback",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.mme.epc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.1",
+          "rule": "nf.metrics",
+          "reason": "MME metrics address (host-local)",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.hss.epc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.6",
+          "rule": "nf.metrics",
+          "reason": "HSS metrics address (host-local)",
+          "scope": "host-local"
+        },
+        {
+          "name": "metrics.pcrf.epc.mnc001.mcc001.3gppnetwork.org.",
+          "type": "A",
+          "ttl": 300,
+          "rdata": "127.0.9.7",
+          "rule": "nf.metrics",
+          "reason": "PCRF metrics address (host-local)",
+          "scope": "host-local"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "nfs": [
+      {
+        "nf": "mme",
+        "fqdn": "mme.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "sgwc",
+        "fqdn": "sgwc.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "sgwu",
+        "fqdn": "sgwu.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "smf",
+        "fqdn": "smf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "upf",
+        "fqdn": "upf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "hss",
+        "fqdn": "hss.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "pcrf",
+        "fqdn": "pcrf.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "amf",
+        "fqdn": "amf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "nrf",
+        "fqdn": "nrf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "scp",
+        "fqdn": "scp.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "ausf",
+        "fqdn": "ausf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "udm",
+        "fqdn": "udm.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "udr",
+        "fqdn": "udr.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "pcf",
+        "fqdn": "pcf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "nssf",
+        "fqdn": "nssf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      },
+      {
+        "nf": "bsf",
+        "fqdn": "bsf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": "",
+        "enabled": true
+      }
+    ],
+    "ran_bindings": [
+      {
+        "nf": "mme",
+        "interface": "S1-MME",
+        "fqdn": "s1mme.mme.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": ""
+      },
+      {
+        "nf": "sgwu",
+        "interface": "S1-U",
+        "fqdn": "s1u.sgwu.epc.mnc001.mcc001.3gppnetwork.org",
+        "address": ""
+      },
+      {
+        "nf": "upf",
+        "interface": "N3",
+        "fqdn": "n3.upf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": ""
+      },
+      {
+        "nf": "amf",
+        "interface": "N2",
+        "fqdn": "n2.amf.5gc.mnc001.mcc001.3gppnetwork.org",
+        "address": ""
+      }
+    ],
+    "dnns": [
+      {
+        "name": "internet",
+        "ipv4_pool": "10.45.0.0/16",
+        "ipv6_pool": "",
+        "dns": [
+          "8.8.8.8",
+          "1.1.1.1"
+        ],
+        "purpose": ""
+      }
+    ],
+    "ims": {
+      "enabled": false,
+      "dns": "",
+      "epdg": ""
+    },
+    "local_records": []
+  },
+  "client_addresses": [
+    "198.51.100.20"
+  ]
+}
