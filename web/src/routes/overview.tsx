@@ -13,17 +13,24 @@ import { OSUpdatesBanner } from "@/components/system/OSUpdates";
 import { HostCard } from "@/components/overview/HostCard";
 import { Cell, N, Split, SplitCard, drill } from "@/components/overview/parts";
 import { useServices } from "@/routes/services";
+import { useDnsStatus } from "@/components/dns/useDnsDraft";
+import { DnsServerCard } from "@/components/dns/review/DnsServerCard";
+import { SetupHero } from "@/components/dns/wizard/SetupHero";
 
 export function OverviewPage() {
   const can = useCan();
+  const dnsRead = can("dns.read");
+  const dns = useDnsStatus(10_000, dnsRead);
   return (
     <Page>
       <PageHeader
         icon={<Gauge className="size-4.5" />}
         title="Overview"
-        description="This appliance at a glance: the host, the services EasyDNS manages, and the latest jobs and configuration changes."
+        description="This appliance at a glance: the DNS server, the host, the services EasyDNS manages, and the latest jobs and configuration changes."
       />
       <OSUpdatesBanner />
+      {dnsRead && dns.data && !dns.data.deployed && <SetupHero canOpen={dnsRead} />}
+      {dnsRead && <DnsServerCard status={dns.data} error={dns.error} />}
       <HostCard />
       {can("services.read") && <ServicesCard />}
       <Recent />

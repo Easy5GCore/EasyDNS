@@ -16,6 +16,8 @@ import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader } fro
 import { HostCard, useHostTime, useSystem } from "@/components/overview/HostCard";
 import { KpiCard, N, drill } from "@/components/overview/parts";
 import { serviceLabel, serviceTone, useServices } from "@/routes/services";
+import { useDnsStatus } from "@/components/dns/useDnsDraft";
+import { DnsServerCard } from "@/components/dns/review/DnsServerCard";
 
 /** TileGrid lays cards out in equal-width columns and equal-height rows with
  * one gap, choosing the column count so rows are full and letting a short last
@@ -101,6 +103,8 @@ export function HealthPage() {
   const mostRestarts = [...units].sort((a, b) => b.n_restarts - a.n_restarts)[0];
   const groups = groupServices(units);
   const known = !!svc.data;
+  const dnsRead = can("dns.read");
+  const dns = useDnsStatus(10_000, dnsRead);
 
   return (
     <Page>
@@ -114,6 +118,7 @@ export function HealthPage() {
               void svc.refetch();
               void sys.refetch();
               void time.refetch();
+              if (dnsRead) void dns.refetch();
             }}
             loading={svc.isFetching || sys.isFetching}
           >
@@ -185,6 +190,7 @@ export function HealthPage() {
         />
       </div>
       <HostCard />
+      {dnsRead && <DnsServerCard status={dns.data} error={dns.error} />}
       {list.length > 0 && (
         <Card className="mb-4">
           <CardHeader title="Problems" />

@@ -26,7 +26,12 @@ import {
   X,
   UserRound,
   Bot,
+  Search,
+  ServerCog,
+  Rocket,
+  LockKeyhole,
 } from "lucide-react";
+import { DNS_READ } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -130,14 +135,19 @@ const isActive = (item: NavItem, path: string) =>
 /** The sidebar's sections, in order; items are listed by path. An item no
  * section lists still shows, in a section of its own at the end. */
 // The groups of the architecture's UI plan: Monitoring, DNS, Integrations,
-// System, Administration. DNS (zones, telecom DNS, the DNS server, DNSSEC,
-// deployments) and Integrations (appliances, handover) get their sections
-// when their pages exist; Components follow System (ComponentNav).
+// System, Administration. Telecom DNS and Integrations (appliances,
+// handover) join when their pages exist; Components follow System
+// (ComponentNav).
 const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "monitoring",
     title: "Monitoring",
-    items: ["/", "/health", "/dashboards", "/logs", "/jobs"],
+    items: ["/", "/health", "/lookup", "/dashboards", "/logs", "/jobs"],
+  },
+  {
+    key: "dns",
+    title: "DNS",
+    items: ["/zones", "/server", "/dnssec", "/deployments"],
   },
   {
     key: "system",
@@ -384,6 +394,36 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Services",
       icon: <Server className="size-4" />,
       perm: "services.read",
+    },
+    {
+      to: "/lookup",
+      label: "Lookup",
+      icon: <Search className="size-4" />,
+      perm: DNS_READ,
+    },
+    {
+      to: "/zones",
+      label: "Zones",
+      icon: <Globe className="size-4" />,
+      perm: DNS_READ,
+    },
+    {
+      to: "/server",
+      label: "DNS server",
+      icon: <ServerCog className="size-4" />,
+      perm: DNS_READ,
+    },
+    {
+      to: "/dnssec",
+      label: "DNSSEC",
+      icon: <LockKeyhole className="size-4" />,
+      perm: DNS_READ,
+    },
+    {
+      to: "/deployments",
+      label: "Deployments",
+      icon: <Rocket className="size-4" />,
+      perm: DNS_READ,
     },
     {
       to: "/dashboards",

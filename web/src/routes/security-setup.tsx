@@ -1,9 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
+import { api } from "@/lib/api";
 import { fetchMe, meKey, useLogout, useMe } from "@/lib/auth";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { AuthenticatorAppCard, PasskeysCard } from "@/components/security";
 import { Button } from "@/components/ui";
+
+/** firstPage is where a user goes once signed in: the DNS setup while no
+ * DNS configuration is deployed (GET /dns/status), else the Overview. */
+async function firstPage(perms: readonly string[] | null | undefined): Promise<string> {
+  if (!perms?.includes("dns.read")) return "/";
+  try {
+    const { data, response } = await api.GET("/dns/status");
+    return response.ok && data && !data.deployed ? "/dns-setup" : "/";
+  } catch {
+    return "/";
+  }
+}
 
 /**
  * Shown when the sign-in policy requires two-factor sign-in and the user
@@ -21,7 +34,7 @@ export function SecuritySetupPage() {
       queryFn: fetchMe,
       staleTime: 0,
     });
-    if (fresh && !fresh.mfa_setup_required) window.location.assign("/");
+    if (fresh && !fresh.mfa_setup_required) window.location.assign(await firstPage(fresh.permissions));
   };
 
   return (

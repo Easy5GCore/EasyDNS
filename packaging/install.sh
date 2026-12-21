@@ -10,7 +10,7 @@
 #   - EasyDNS itself: the API and web UI, the privileged agent, the network
 #     guard and the firewall unit.
 # Then it prints the web UI's address and the one-time setup token. Everything
-# else (networking, the DNS service, its zones) is done in the web UI's wizard.
+# else (the DNS service, its listeners and zones) is done in the web UI's DNS setup wizard.
 #
 # Run it from the extracted release directory:
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
@@ -254,4 +254,4 @@ fi
 echo "  The browser warns about the certificate until you trust the appliance CA:"
 echo "  download it from System > Certificate after signing in."
 echo "  Install log: $LOG"
-echo "  Next: sign in and follow the setup wizard (L2 or L3 networking, then the DNS service)."
+echo "  Next: sign in; the DNS setup wizard (/dns-setup) sets the listeners, the resolver and a first zone."

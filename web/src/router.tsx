@@ -15,7 +15,16 @@ import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { validateNetworkSearch } from "@/lib/networktabs";
-import { validateDashboardsSearch, validateLogsSearch, validateSystemSearch } from "@/lib/routesearch";
+import {
+  validateDashboardsSearch,
+  validateDeploymentsSearch,
+  validateDnssecSearch,
+  validateLogsSearch,
+  validateLookupSearch,
+  validateServerSearch,
+  validateSystemSearch,
+  validateZoneSearch,
+} from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 
 // Every signed-in page loads on demand (the app shell's Suspense shows a
@@ -40,6 +49,13 @@ const SecretsPage = page(() => import("@/routes/secrets"), (m) => m.SecretsPage)
 const NetworkPage = page(() => import("@/routes/network"), (m) => m.NetworkPage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
 const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.DashboardsPage);
+const ZonesPage = page(() => import("@/routes/zones"), (m) => m.ZonesPage);
+const ZonePage = page(() => import("@/routes/zones"), (m) => m.ZonePage);
+const ServerPage = page(() => import("@/routes/server"), (m) => m.ServerPage);
+const DnssecPage = page(() => import("@/routes/dnssec"), (m) => m.DnssecPage);
+const DeploymentsPage = page(() => import("@/routes/deployments"), (m) => m.DeploymentsPage);
+const LookupPage = page(() => import("@/routes/lookup"), (m) => m.LookupPage);
+const DnsSetupPage = page(() => import("@/routes/dns-setup"), (m) => m.DnsSetupPage);
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -142,6 +158,38 @@ export function makeRouter(qc: QueryClient) {
       route("/", () => <OverviewPage />),
       route("/health", () => <HealthPage />),
       route("/services", () => <ServicesPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/lookup",
+        component: () => <LookupPage />,
+        validateSearch: validateLookupSearch,
+      }),
+      route("/zones", () => <ZonesPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/zones/$zone",
+        component: () => <ZonePage />,
+        validateSearch: validateZoneSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/server",
+        component: () => <ServerPage />,
+        validateSearch: validateServerSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/dnssec",
+        component: () => <DnssecPage />,
+        validateSearch: validateDnssecSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/deployments",
+        component: () => <DeploymentsPage />,
+        validateSearch: validateDeploymentsSearch,
+      }),
+      route("/dns-setup", () => <DnsSetupPage />),
       createRoute({
         getParentRoute: () => app,
         path: "/logs",
