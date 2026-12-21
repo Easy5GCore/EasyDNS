@@ -17,6 +17,10 @@ type Component struct {
 	// Include narrows Root to the files matching one of these patterns
 	// (path.Match, relative to Root); empty manages every file under Root.
 	Include []string `json:"-"`
+	// Exclude removes files from Root (path.Match patterns relative to
+	// Root): files the component never shows, such as files of secrets
+	// only.
+	Exclude []string `json:"-"`
 	// Files are additional managed files (absolute paths).
 	Files []string `json:"files,omitempty"`
 	// Units are restarted or reloaded after a change, in this order.
@@ -42,8 +46,14 @@ type Component struct {
 }
 
 // includes reports whether rel, a path relative to Root, is one of c's
-// files: any file under Root, unless Include narrows them.
+// files: any file under Root, unless Include narrows them or Exclude
+// removes them.
 func (c Component) includes(rel string) bool {
+	for _, p := range c.Exclude {
+		if ok, _ := path.Match(p, rel); ok {
+			return false
+		}
+	}
 	if len(c.Include) == 0 {
 		return true
 	}
@@ -105,11 +115,15 @@ func DefaultComponents() []Component {
 		// (named.conf, named.conf.options, named.conf.local,
 		// named.conf.default-zones, the root hints and the default zones,
 		// keys and zones EasyDNS writes). TSIG secrets are masked wherever
-		// they appear ("secret").
+		// they appear ("secret"). The DNS plan's TSIG keys file
+		// (easydns/keys.conf) is not one of its files: it holds secrets
+		// only, the DNS deployment writes it from the secret store, and its
+		// content is never shown (the agent refuses to read it).
 		{
 			Name: "dns", Title: "DNS (BIND)", Group: "dns",
-			Root:  "/etc/bind",
-			Units: []string{"named.service"}, Apply: "reload",
+			Root:    "/etc/bind",
+			Exclude: []string{"easydns/keys.conf"},
+			Units:   []string{"named.service"}, Apply: "reload",
 			Disruptive: "BIND reloads its configuration and zones; queries continue to be answered.",
 			Validator:  "named-checkconf", Entry: "named.conf",
 			SecretKeys: []string{"secret"},

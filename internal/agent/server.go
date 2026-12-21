@@ -31,11 +31,15 @@ type Server struct {
 	allowedUIDs []uint32
 	units       *unitManager
 	backup      *backup.Engine
+	// bind deploys the DNS plan's BIND files (bind.go).
+	bind *bindOps
 }
 
 // New returns an agent server.
 func New(log *slog.Logger, allowedUIDs []uint32) *Server {
-	return &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log)}
+	s := &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log)}
+	s.bind = newBindOps(s)
+	return s
 }
 
 type ctxKey struct{}
@@ -101,6 +105,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/host/reboot", s.handleReboot)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	s.backupRoutes(mux)
+	s.bindRoutes(mux)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

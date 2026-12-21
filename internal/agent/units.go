@@ -261,50 +261,10 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	// The state before the action tells a real change from a no-op (a
 	// start of a unit that is already running). Unknown when it can't be read.
 	before, beforeErr := s.units.status(ctx, req.Unit)
-	result := "done"
-	var ch chan string
-	err := s.units.with(ctx, func(c *sd.Conn) (err error) {
-		ch = make(chan string, 1)
-		switch req.Action {
-		case "start":
-			_, err = c.StartUnitContext(ctx, req.Unit, "replace", ch)
-		case "stop":
-			_, err = c.StopUnitContext(ctx, req.Unit, "replace", ch)
-		case "restart":
-			_, err = c.RestartUnitContext(ctx, req.Unit, "replace", ch)
-		case "reload":
-			_, err = c.ReloadUnitContext(ctx, req.Unit, "replace", ch)
-		case "enable":
-			// The manager reloads only when a symlink changed: every
-			// deployment enables each unit, and a reload per unit made a
-			// deployment that changes nothing reload systemd ~20 times.
-			var changes []sd.EnableUnitFileChange
-			_, changes, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
-			if err == nil && len(changes) > 0 {
-				err = c.ReloadContext(ctx)
-			}
-			ch <- "done"
-		case "disable":
-			var changes []sd.DisableUnitFileChange
-			changes, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
-			if err == nil && len(changes) > 0 {
-				err = c.ReloadContext(ctx)
-			}
-			ch <- "done"
-		case "daemon-reload":
-			err = c.ReloadContext(ctx)
-			ch <- "done"
-		}
-		return err
-	})
+	result, err := s.runUnitAction(ctx, req.Unit, req.Action)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed", err)
 		return
-	}
-	select {
-	case result = <-ch:
-	case <-ctx.Done():
-		result = "timeout"
 	}
 	st, err := s.units.status(r.Context(), req.Unit)
 	if err != nil && !errors.Is(err, context.Canceled) {
@@ -313,6 +273,58 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	noop := beforeErr == nil && err == nil && result == "done" && unitActionNoOp(req.Action, before, st)
 	s.log.Info("agent: unit action", "unit", req.Unit, "action", req.Action, "result", result, "noop", noop)
 	writeJSON(w, agentapi.UnitActionResponse{Unit: req.Unit, Action: req.Action, Result: result, Status: st, NoOp: noop})
+}
+
+// runUnitAction performs action on unit through systemd and waits for the
+// job: "done", "failed", "timeout" (ctx ended), ... as systemd reports it.
+func (s *Server) runUnitAction(ctx context.Context, unit, action string) (string, error) {
+	result := "done"
+	var ch chan string
+	err := s.units.with(ctx, func(c *sd.Conn) (err error) {
+		ch = make(chan string, 1)
+		switch action {
+		case "start":
+			_, err = c.StartUnitContext(ctx, unit, "replace", ch)
+		case "stop":
+			_, err = c.StopUnitContext(ctx, unit, "replace", ch)
+		case "restart":
+			_, err = c.RestartUnitContext(ctx, unit, "replace", ch)
+		case "reload":
+			_, err = c.ReloadUnitContext(ctx, unit, "replace", ch)
+		case "enable":
+			// The manager reloads only when a symlink changed: every
+			// deployment enables each unit, and a reload per unit made a
+			// deployment that changes nothing reload systemd ~20 times.
+			var changes []sd.EnableUnitFileChange
+			_, changes, err = c.EnableUnitFilesContext(ctx, []string{unit}, false, true)
+			if err == nil && len(changes) > 0 {
+				err = c.ReloadContext(ctx)
+			}
+			ch <- "done"
+		case "disable":
+			var changes []sd.DisableUnitFileChange
+			changes, err = c.DisableUnitFilesContext(ctx, []string{unit}, false)
+			if err == nil && len(changes) > 0 {
+				err = c.ReloadContext(ctx)
+			}
+			ch <- "done"
+		case "daemon-reload":
+			err = c.ReloadContext(ctx)
+			ch <- "done"
+		default:
+			err = fmt.Errorf("unknown action %q: %w", action, errInvalid)
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	select {
+	case result = <-ch:
+	case <-ctx.Done():
+		result = "timeout"
+	}
+	return result, nil
 }
 
 // unitActionNoOp reports whether action left the unit as it was: a start

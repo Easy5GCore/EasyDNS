@@ -13,10 +13,12 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"unicode/utf8"
 
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
+	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
 )
 
 const maxFileSize = 8 << 20
@@ -55,12 +57,22 @@ func fileInfo(p string, withContent bool) (agentapi.FileInfo, error) {
 		fi.Group = lookupGroup(sys.Gid)
 	}
 	if withContent {
+		if secretContent(p) {
+			return fi, fmt.Errorf("%s holds secret material: its content is never returned: %w", p, errForbidden)
+		}
 		if !utf8.Valid(b) {
 			return fi, fmt.Errorf("%s: not a UTF-8 text file: %w", p, errInvalid)
 		}
 		fi.Content = string(b)
 	}
 	return fi, nil
+}
+
+// secretContent reports whether a file's content is never returned: the
+// DNS plan's TSIG keys (keys.conf) and BIND's DNSSEC key directory. Its
+// hash and attributes still are.
+func secretContent(p string) bool {
+	return dnsplan.IsSecretFile(p) || strings.HasPrefix(p, dnsplan.KeyDir+"/")
 }
 
 func lookupUser(uid uint32) string {

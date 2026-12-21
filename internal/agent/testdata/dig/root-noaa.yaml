@@ -1,0 +1,30 @@
+- type: MESSAGE
+  message:
+    type: AUTH_RESPONSE
+    query_time: !!timestamp 2026-12-21T22:11:00.000Z
+    response_time: !!timestamp 2026-12-21T22:11:00.001Z
+    message_size: 103b
+    socket_family: INET6
+    socket_protocol: UDP
+    response_address: "::1"
+    response_port: 5353
+    query_address: "::"
+    query_port: 0
+    response_message_data:
+      opcode: QUERY
+      status: NOERROR
+      id: 1
+      flags: qr
+      QUESTION: 1
+      ANSWER: 1
+      AUTHORITY: 0
+      ADDITIONAL: 1
+      OPT_PSEUDOSECTION:
+        EDNS:
+          version: 0
+          flags: do
+          udp: 1232
+      QUESTION_SECTION:
+        - '. IN SOA'
+      ANSWER_SECTION:
+        - '. 86400 IN SOA a.root-servers.net. nstld.verisign-grs.com. 2026122100 1800 900 604800 86400'

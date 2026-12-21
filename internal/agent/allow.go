@@ -21,6 +21,9 @@ var allowedPathPrefixes = []string{
 	"/etc/chrony/",
 	// BIND: named.conf and the zones.
 	"/etc/bind/",
+	// The DNS plan's primary zone sources (the DNSSEC key directory beside
+	// them is never on the list).
+	"/var/lib/bind/easydns/zones/",
 	// systemd-networkd: the managed host network (05-easydns-*).
 	"/etc/systemd/network/",
 	// Units: easydns-* and named's drop-ins only (allowedUnitPrefixes).
