@@ -15,8 +15,7 @@ go:
 	@mkdir -p bin
 	@for b in $(BINS); do CGO_ENABLED=0 go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o bin/$$b ./cmd/$$b || exit 1; done
 
-# web builds the GUI into web/dist (embedded in easydns-api); skipped until
-# the web app exists.
+# web builds the GUI into web/dist (embedded in easydns-api by web/embed.go).
 web:
 	@if [ -f web/package.json ]; then cd web && npm ci && npm run build; \
 	else echo "web/package.json is missing: web build skipped (easydns-api embeds web/dist as it is)"; fi
