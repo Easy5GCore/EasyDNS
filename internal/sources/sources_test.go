@@ -342,3 +342,48 @@ func TestConflictBetweenTwoCores(t *testing.T) {
 		t.Errorf("reason %q", r.dns.lastDeploy().Reason)
 	}
 }
+
+// A saved draft gets the accepted records for its own listeners (the
+// glue follows a new authoritative address) and an edited generated set
+// comes back; a plan the sync never touched stays as it is.
+func TestDraftHook(t *testing.T) {
+	r := newRig(t)
+	// Nothing paired: an administrator's lone catch-all view stays.
+	st, _ := r.dns.Load(r.ctx)
+	own := cloneP(st.Plan)
+	own.Views = []dnsplan.View{{Name: "default", MatchClients: []string{"any"}}}
+	if got := r.svc.DraftHook(r.ctx, own); len(got.Views) != 1 {
+		t.Fatalf("an untouched plan changed: %+v", got.Views)
+	}
+	core := newFakeCore(t, "easyopen5gs-l3-dns-clients.json", nil)
+	if _, err := r.svc.Pair(r.ctx, PairSourceRequest{Link: core.link()}, admin); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = r.dns.Load(r.ctx)
+	draft := cloneP(st.Plan)
+	draft.Server.Listeners = append([]dnsplan.Listener{{Address: "203.0.113.30", Port: 53, Role: dnsplan.RoleAuth}}, draft.Server.Listeners...)
+	for i := range draft.Zones {
+		for j := range draft.Zones[i].Records {
+			if draft.Zones[i].Records[j].Owner == "nrf" {
+				draft.Zones[i].Records[j].Data = []string{"192.0.2.9"}
+			}
+		}
+	}
+	saved, err := r.dns.SaveDraft(r.ctx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range saved.Plan.Zones {
+		for _, s := range z.Records {
+			if s.Owner == "ns" && s.Type == "A" && s.Origin.Rule == "zone.ns" && s.Data[0] != "203.0.113.30" {
+				t.Errorf("%s glue %v", z.Name, s.Data)
+			}
+			if s.Owner == "nrf" && s.Data[0] != "192.0.2.105" {
+				t.Errorf("edited generated set kept: %v", s.Data)
+			}
+		}
+	}
+	if ps := r.svc.Checks(r.ctx, saved.Plan); len(ps) != 0 {
+		t.Errorf("checks %+v", ps)
+	}
+}

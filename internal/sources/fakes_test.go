@@ -367,6 +367,7 @@ type fakeDNS struct {
 	applied *dnsplan.Plan
 	deploys []deploy.DeployRequest
 	checks  func(context.Context, dnsplan.Plan) []dnsplan.Problem
+	hook    func(context.Context, dnsplan.Plan) dnsplan.Plan
 }
 
 func cloneP(p dnsplan.Plan) dnsplan.Plan {
@@ -387,7 +388,13 @@ func (f *fakeDNS) Load(context.Context) (*deploy.State, error) {
 	return st, nil
 }
 
-func (f *fakeDNS) SaveDraft(_ context.Context, pl dnsplan.Plan) (*deploy.State, error) {
+func (f *fakeDNS) SaveDraft(ctx context.Context, pl dnsplan.Plan) (*deploy.State, error) {
+	f.mu.Lock()
+	hook := f.hook
+	f.mu.Unlock()
+	if hook != nil {
+		pl = hook(ctx, pl)
+	}
 	f.mu.Lock()
 	f.draft, f.saved = cloneP(pl), true
 	f.mu.Unlock()
@@ -465,7 +472,7 @@ func newRig(t *testing.T) *rig {
 	r.svc = New(Options{Store: r.store, Secrets: r.secrets, DNS: dns, PeerName: "dns1.example.net", Version: "test",
 		Heartbeat: 100 * time.Millisecond, Reconcile: time.Hour, Wait: 1, Backoff: 20 * time.Millisecond, BusyRetry: 20 * time.Millisecond,
 		JobPoll: 10 * time.Millisecond})
-	dns.checks = r.svc.Checks
+	dns.checks, dns.hook = r.svc.Checks, r.svc.DraftHook
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	r.ctx = ctx

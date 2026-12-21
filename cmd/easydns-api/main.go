@@ -167,6 +167,7 @@ func run(cfgPath string) error {
 		log.Warn("paired appliances: load", "err", err)
 	}
 	dnsProv.SetChecks(srcSvc.Checks)
+	dnsProv.SetDraftHook(srcSvc.DraftHook)
 
 	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
 	for _, c := range engine.Components() {

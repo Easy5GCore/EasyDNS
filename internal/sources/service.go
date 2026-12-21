@@ -924,6 +924,10 @@ func (s *Service) reconcile(ctx context.Context, why string, actor audit.Actor, 
 	s.mu.Lock()
 	s.accepted, s.names = acc, names
 	s.mu.Unlock()
+	if len(acc) == 0 && !touches(&st.Plan) && !touches(applied) {
+		// Nothing paired, nothing of the sync's in the plans.
+		return 0, nil
+	}
 
 	// The draft.
 	if st.Saved || st.Applied != nil || len(acc) > 0 {
@@ -1046,6 +1050,44 @@ func (s *Service) watch(ctx context.Context, jobID uint64, hash string, target d
 	s.mu.Unlock()
 }
 
+// touches reports whether a plan holds anything the sync made: generated
+// sets or zones, or a source's view.
+func touches(pl *dnsplan.Plan) bool {
+	if pl == nil {
+		return false
+	}
+	for _, v := range pl.Views {
+		if telecom.IsSourceView(v.Name) {
+			return true
+		}
+	}
+	for _, z := range pl.Zones {
+		if z.Origin != nil && z.Origin.Kind == dnsplan.OriginGenerated {
+			return true
+		}
+		for _, r := range z.Records {
+			if r.Origin.Kind == dnsplan.OriginGenerated {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DraftHook puts the accepted records in a draft being saved (for its own
+// authoritative address): generated sets are read-only, so an edited one
+// comes back as the appliance sends it. A plan the sync never touched is
+// left as it is while nothing is paired.
+func (s *Service) DraftHook(_ context.Context, pl dnsplan.Plan) dnsplan.Plan {
+	s.mu.Lock()
+	acc := s.accepted
+	s.mu.Unlock()
+	if len(acc) == 0 && !touches(&pl) {
+		return pl
+	}
+	return mergeInto(pl, acc).Plan
+}
+
 // ---------------------------------------------------------------- checks
 
 // Checks are the telecom problems of a plan being deployed: every conflict
@@ -1055,6 +1097,9 @@ func (s *Service) Checks(_ context.Context, pl dnsplan.Plan) []dnsplan.Problem {
 	s.mu.Lock()
 	acc, names := s.accepted, s.names
 	s.mu.Unlock()
+	if len(acc) == 0 && !touches(&pl) {
+		return nil
+	}
 	r := mergeInto(pl, acc)
 	var ps []dnsplan.Problem
 	zoneIdx := map[string]int{}

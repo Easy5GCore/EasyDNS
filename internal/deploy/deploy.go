@@ -114,6 +114,17 @@ type Provisioner struct {
 	running uint64
 	// checks adds problems of its own (the telecom conflicts).
 	checks func(ctx context.Context, pl dnsplan.Plan) []dnsplan.Problem
+	// draftHook adjusts every draft saved (the telecom records).
+	draftHook func(ctx context.Context, pl dnsplan.Plan) dnsplan.Plan
+}
+
+// SetDraftHook adjusts every draft before it is saved: the telecom sync
+// puts the paired appliances' records in it (for the draft's own
+// listeners), so generated sets stay what the appliances send.
+func (p *Provisioner) SetDraftHook(f func(ctx context.Context, pl dnsplan.Plan) dnsplan.Plan) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.draftHook = f
 }
 
 // SetChecks adds problems to every validation: the telecom sync's
@@ -255,6 +266,12 @@ func (p *Provisioner) SaveDraft(ctx context.Context, pl dnsplan.Plan) (*State, e
 	st, _, err := p.store.LoadState(ctx)
 	if err != nil {
 		return nil, err
+	}
+	p.mu.Lock()
+	hook := p.draftHook
+	p.mu.Unlock()
+	if hook != nil {
+		pl = hook(ctx, normalize(pl))
 	}
 	st.Plan, st.Saved = normalize(pl), true
 	if err := p.store.SaveState(ctx, st); err != nil {
