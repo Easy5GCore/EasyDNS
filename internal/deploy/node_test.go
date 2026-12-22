@@ -413,6 +413,36 @@ func TestDynamicZoneServedSerial(t *testing.T) {
 	}
 }
 
+// TestDemotionSeedsTheStandbyCopies: node a, active so far, renders the
+// standby view (a switchover): the signed and the dynamic zone it served
+// as their primary get their standby copies from its own data (signed:
+// the signed copy); a later standby render, already serving them as
+// secondaries, seeds nothing.
+func TestDemotionSeedsTheStandbyCopies(t *testing.T) {
+	ctx := context.Background()
+	a, _, _, _ := deployedPair(t)
+	nodeA := pairNode(dnsplan.NodeA, dnsplan.NodeStandby)
+	if _, err := a.p.RenderNode(ctx, NodeRequest{Node: nodeA, Retransfer: true}); err != nil {
+		t.Fatal(err)
+	}
+	staged := a.agent.staged[len(a.agent.staged)-1]
+	want := map[string]bool{"example.org": true, "dyn.example.net": false}
+	if len(staged.Seed) != len(want) {
+		t.Fatalf("seed %+v", staged.Seed)
+	}
+	for _, sd := range staged.Seed {
+		if signed, ok := want[sd.Zone]; !ok || sd.Signed != signed || sd.From != dnsplan.ZoneDir+"/db."+sd.Zone {
+			t.Errorf("seed %+v", sd)
+		}
+	}
+	if _, err := a.p.RenderNode(ctx, NodeRequest{Node: nodeA}); err != nil {
+		t.Fatal(err)
+	}
+	if staged := a.agent.staged[len(a.agent.staged)-1]; len(staged.Seed) != 0 {
+		t.Errorf("a standby render seeded %+v", staged.Seed)
+	}
+}
+
 // TestPromotionWithoutPlan: nothing deployed yet, the role is recorded at
 // once and no job runs.
 func TestPromotionWithoutPlan(t *testing.T) {

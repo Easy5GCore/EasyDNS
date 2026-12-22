@@ -143,6 +143,68 @@ func TestBindFreshZoneCompanions(t *testing.T) {
 	}
 }
 
+// TestBindSeedStandbyCopy: a demotion's standby copies are made from this
+// node's own data (the signed copy for a signed zone, the zone file for a
+// dynamic one, each with its journal) in raw format, the old copy's
+// journal goes; a missing source leaves the old copy, and a seed outside
+// ZoneDir is refused.
+func TestBindSeedStandbyCopy(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeBind(t)
+	f.active, f.enabled = true, true
+	zf := dnsplan.ZoneDir + "/db.example.net"
+	for p, c := range map[string]string{zf + ".signed": "signed", dnsplan.StandbyDir + "/db.example.net": "old copy",
+		dnsplan.StandbyDir + "/db.example.net.jnl": "old journal"} {
+		if err := writeNew(f.ops.root+p, []byte(c)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := f.ops.run
+	f.ops.run = func(ctx context.Context, argv ...string) (string, error) {
+		if argv[0] == "named-compilezone" {
+			f.cmds = append(f.cmds, strings.Join(argv, " "))
+			for i, a := range argv {
+				if a == "-o" {
+					return "OK\n", os.WriteFile(argv[i+1], []byte("seeded"), 0o600)
+				}
+			}
+		}
+		return run(ctx, argv...)
+	}
+	req := testSet("options {\n};\n", "$TTL 1\n", 2026122201, true)
+	bad := req
+	bad.Seed = []agentapi.BindSeed{{Zone: "example.net", From: "/etc/passwd"}}
+	if _, err := f.ops.Stage(bad); err == nil {
+		t.Error("staged a seed outside the zone directory")
+	}
+	req.Seed = []agentapi.BindSeed{{Zone: "example.net", From: zf, Signed: true}, {Zone: "dyn.example.net", From: dnsplan.ZoneDir + "/db.dyn.example.net"}}
+	st, err := f.ops.Stage(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ops.Validate(ctx, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.ops.Apply(ctx, st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := f.read(t, dnsplan.StandbyDir+"/db.example.net"); c != "seeded" {
+		t.Errorf("the standby copy is %q", c)
+	}
+	if _, err := os.Stat(f.ops.root + dnsplan.StandbyDir + "/db.example.net.jnl"); err == nil {
+		t.Error("the old copy's journal stayed")
+	}
+	cmds := strings.Join(f.cmds, "\n")
+	if !strings.Contains(cmds, "named-compilezone -j -f raw -F raw") || !strings.Contains(cmds, zf+".signed") {
+		t.Errorf("commands:\n%s", cmds)
+	}
+	all := strings.Join(res.Actions, "\n")
+	if !strings.Contains(all, "seed "+dnsplan.StandbyDir+"/db.dyn.example.net from "+dnsplan.ZoneDir+"/db.dyn.example.net: skipped") {
+		t.Errorf("actions:\n%s", all)
+	}
+}
+
 func TestBindRetransfer(t *testing.T) {
 	f := newFakeBind(t)
 	f.fail["rndc retransfer b.example"] = "rndc: 'retransfer' failed: not a secondary zone"

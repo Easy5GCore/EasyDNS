@@ -382,7 +382,10 @@ secondary and does not forward them). The zone's SOA names node a's name server 
 primary, so an updater that finds its server from the SOA reaches the standby whenever node b is
 active: give it the floating address. The updates made on the active node stay across a switchover
 or a failover: the promoted node serves the zone from its own copy, and it signs a signed zone with
-the same keys and a serial above its copy's.
+the same keys and a serial above its copy's. The node that steps down makes its standby copies from
+its own current data (the zone with its journal, the signed copy for a signed zone) before named
+loads them, so its own address keeps answering with the current data, never an older copy, until the
+new active node's next transfer.
 
 The DNSSEC key directory (`/var/lib/bind/easydns/keys`) is copied from the active node to the
 standby over the pair link every 30 seconds (file sync, TCP 7845, a token derived from the pair key).

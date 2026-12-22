@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -146,6 +147,9 @@ type plan struct {
 	node dnsplan.Node
 	// fresh are zone files taken over from elsewhere (a promotion).
 	fresh []string
+	// seed are the zones a demotion's standby copies are made of from this
+	// node's own primary data (seedsFor).
+	seed []agentapi.BindSeed
 	// replace: the /etc/bind files are the rendering whole (their base is
 	// recorded even when unchanged).
 	replace bool
@@ -180,6 +184,38 @@ type takeover struct {
 	// paths are every taken-over zone file (fresh: their stale journal and
 	// signed copies are removed).
 	paths []string
+}
+
+// seedsFor are the zones of a standby render this node serves as their
+// primary now (its named.conf.local names their zone file, not their
+// standby copy): a demotion. Their standby copies are made from this
+// node's own data on apply, so named serves the current data until the
+// active node's next transfer, not a copy left from an earlier standby
+// spell (the active node's standby refuses transfers).
+func (p *Provisioner) seedsFor(ctx context.Context, target dnsplan.Plan, out *dnsplan.Output) ([]agentapi.BindSeed, error) {
+	live, err := p.agent.ReadFile(ctx, dnsplan.LocalPath)
+	if err != nil {
+		return nil, fmt.Errorf("this node's %s: %w", dnsplan.LocalPath, err)
+	}
+	if !live.Exists {
+		return nil, nil
+	}
+	var seed []agentapi.BindSeed
+	for _, s := range out.Secondaries {
+		z := findZone(target, s.Zone)
+		if z == nil || z.Type != dnsplan.ZonePrimary {
+			continue
+		}
+		from := dnsplan.ZoneDir + "/" + path.Base(s.Path)
+		if strings.Contains(live.Content, `"`+s.Path+`"`) || !strings.Contains(live.Content, `"`+from+`"`) {
+			continue
+		}
+		seed = append(seed, agentapi.BindSeed{Zone: s.Zone, View: s.View, From: from,
+			// A single-writer zone that takes no updates is there because
+			// it is signed.
+			Signed: signedZone(z) || !dynamicIn(target, z, s.View)})
+	}
+	return seed, nil
 }
 
 // servedFloors raises floor to the serial named serves now for each
@@ -353,6 +389,13 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 		c.fresh = slices.Clone(tk.paths)
 	}
 	c.out = out
+	if o.node.Paired() && o.node.Role == dnsplan.NodeStandby && len(out.Secondaries) > 0 {
+		seed, err := p.seedsFor(ctx, target, out)
+		if err != nil {
+			return nil, err
+		}
+		c.seed = seed
+	}
 
 	// The live files.
 	paths := make([]string, 0, len(out.Files))
@@ -488,7 +531,7 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 	}
 	// BIND's word: the whole set staged, named-checkconf -z and
 	// named-checkzone on each changed zone.
-	sg, err := p.agent.BindStage(ctx, agentapi.BindStageRequest{Files: c.files, Remove: c.remove, Fresh: c.fresh, Zones: c.zones, Secrets: c.secrets})
+	sg, err := p.agent.BindStage(ctx, agentapi.BindStageRequest{Files: c.files, Remove: c.remove, Fresh: c.fresh, Seed: c.seed, Zones: c.zones, Secrets: c.secrets})
 	if err != nil {
 		return nil, fmt.Errorf("staging the configuration: %w", err)
 	}

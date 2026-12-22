@@ -57,10 +57,27 @@ type BindStageRequest struct {
 	// the standby's copy): their journal and signed copies (.jnl, .signed,
 	// .signed.jnl) are removed on apply, so named does not replay a stale
 	// one onto them.
-	Fresh []string   `json:"fresh,omitempty"`
+	Fresh []string `json:"fresh,omitempty"`
+	// Seed are zones this node serves as primaries now that the new set
+	// holds as standby secondaries (a demotion): their standby copies are
+	// made from this node's own data on apply, before named loads them.
+	Seed  []BindSeed `json:"seed,omitempty"`
 	Zones []BindZone `json:"zones"`
 	// Secrets fill the «secret:NAME» placeholders (TSIG secrets).
 	Secrets map[string]string `json:"secrets,omitempty"`
+}
+
+// BindSeed is a zone whose standby copy is made from this node's own
+// primary data on apply (a demotion): From is its zone file in ZoneDir,
+// read with its journal (named-compilezone -j); Signed reads the signed
+// copy (From.signed, with its journal) instead. named then serves this
+// node's current data, not an older copy from an earlier standby spell,
+// until the active node's next transfer.
+type BindSeed struct {
+	Zone   string `json:"zone"`
+	View   string `json:"view,omitempty"`
+	From   string `json:"from"`
+	Signed bool   `json:"signed,omitempty"`
 }
 
 // BindStage is a staged set.

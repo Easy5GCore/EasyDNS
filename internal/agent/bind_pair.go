@@ -55,6 +55,46 @@ func zoneRefArgs(ref agentapi.BindZoneRef) []string {
 	return a
 }
 
+// seedStandbyCopy makes a zone's standby copy from this node's own primary
+// data (a demotion: named still serves the zone as a primary): its zone
+// file, or its signed copy, with the journal, converted to the raw format
+// named keeps secondaries in. The copy's old journal goes (it belongs to
+// the old copy). It says what it did; a seed that can't be made leaves the
+// old copy (named transfers the zone from the active node either way).
+func (b *bindOps) seedStandbyCopy(ctx context.Context, sd agentapi.BindSeed, gid int) string {
+	src, format := sd.From, "text"
+	if sd.Signed {
+		src, format = sd.From+".signed", "raw"
+	}
+	dst := standbyCopyPath(sd.Zone, sd.View)
+	what := "seed " + dst + " from " + src
+	if _, err := os.Stat(b.host(src)); err != nil {
+		return what + ": skipped (" + src + " does not exist)"
+	}
+	tmp := b.host(dst + ".seed")
+	_ = os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }()
+	if o, err := b.run(ctx, "named-compilezone", "-j", "-f", format, "-F", "raw", "-i", "none", "-k", "ignore", "-n", "ignore",
+		"-o", tmp, sd.Zone, b.host(src)); err != nil {
+		msg := strings.TrimSpace(RedactLogLine(o))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return what + ": failed: " + firstLines(msg, 2)
+	}
+	c, err := os.ReadFile(tmp)
+	if err == nil {
+		err = b.atomicWrite(dst, c, 0o644, 0, gid)
+	}
+	if err != nil {
+		return what + ": failed: " + err.Error()
+	}
+	if err := os.Remove(b.host(dst + ".jnl")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return what + ": done, but its old journal stays: " + err.Error()
+	}
+	return what
+}
+
 // ZoneCopy returns this standby node's copy of a zone as text: named
 // writes the zone's journal into its file first (rndc sync -clean), then
 // named-compilezone converts the file (raw, as named writes secondaries,

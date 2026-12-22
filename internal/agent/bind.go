@@ -151,6 +151,7 @@ type bindManifest struct {
 	Files     []bindEntry         `json:"files"`
 	Remove    []string            `json:"remove"`
 	Fresh     []string            `json:"fresh,omitempty"`
+	Seed      []agentapi.BindSeed `json:"seed,omitempty"`
 	Zones     []agentapi.BindZone `json:"zones"`
 	Changed   []string            `json:"changed"`
 	Removed   []string            `json:"removed"`
@@ -254,6 +255,14 @@ func (b *bindOps) Stage(req agentapi.BindStageRequest) (*agentapi.BindStage, err
 			return nil, fmt.Errorf("%s: only zone files of the set can be fresh: %w", p, errInvalid)
 		}
 	}
+	for _, sd := range req.Seed {
+		if err := checkZoneRef(agentapi.BindZoneRef{Zone: sd.Zone, View: sd.View}); err != nil {
+			return nil, err
+		}
+		if !isZonePath(sd.From) {
+			return nil, fmt.Errorf("%s: a standby copy is seeded from a zone file: %w", sd.From, errInvalid)
+		}
+	}
 	if err := checkZones(req.Zones); err != nil {
 		return nil, err
 	}
@@ -292,7 +301,7 @@ func (b *bindOps) Stage(req agentapi.BindStageRequest) (*agentapi.BindStage, err
 			return nil, err
 		}
 	}
-	m := bindManifest{Remove: slices.Clone(req.Remove), Fresh: slices.Clone(req.Fresh), Zones: req.Zones, Changed: []string{}, Removed: []string{}}
+	m := bindManifest{Remove: slices.Clone(req.Remove), Fresh: slices.Clone(req.Fresh), Seed: slices.Clone(req.Seed), Zones: req.Zones, Changed: []string{}, Removed: []string{}}
 	for _, f := range req.Files {
 		content, err := substituteSecrets(f.Content, req.Secrets)
 		if err != nil {
@@ -679,6 +688,9 @@ func (b *bindOps) Apply(ctx context.Context, id string) (*agentapi.BindApplyResu
 	_, bindGID, err := b.ids("root", "bind")
 	if err != nil {
 		return fail(fmt.Errorf("group bind: %w", err))
+	}
+	for _, sd := range m.Seed {
+		res.Actions = append(res.Actions, b.seedStandbyCopy(ctx, sd, bindGID))
 	}
 	changedZones := map[string]agentapi.BindZone{}
 	for _, z := range m.Zones {
