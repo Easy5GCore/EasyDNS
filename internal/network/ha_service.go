@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
+	"github.com/Easy5GCore/EasyDNS/internal/audit"
 )
 
 // ErrNoModel means no network configuration was ever confirmed, so there is
@@ -96,6 +97,51 @@ func (s *Service) ApplyStandby(ctx context.Context) (StandbyResult, error) {
 
 // applyStandby is ApplyStandby of the model m (this node's identity applied).
 func (s *Service) applyStandby(ctx context.Context, model Model, h *HA) (StandbyResult, error) {
+	return s.applyRendered(ctx, model, h, "HA standby: render the pair's network configuration", "high availability (standby rendering)", false)
+}
+
+// ApplyInForce puts the confirmed network model on this node as it renders
+// now and keeps it at once: the pair's HA redeploy after a node joined or
+// left a pair (easydns-agent ha adopt, join, dissolve). On a node of a pair
+// the floating addresses leave the persistent files (the HA controller
+// holds them under /run while the node is active) and the pair link is
+// rendered; frr.conf is the controller's. On a single node (a dissolved
+// pair) the floating addresses are back in the persistent files and FRR is
+// rendered from the routing settings again. The model is unchanged, so no
+// history entry is made; the change is audited as network.ha_redeploy.
+// Nothing confirmed yet: nothing to apply (Changed false, no error).
+func (s *Service) ApplyInForce(ctx context.Context, actor audit.Actor) (StandbyResult, error) {
+	var res StandbyResult
+	h, err := s.ha()
+	if err != nil {
+		return res, err
+	}
+	m, err := s.saved(ctx)
+	if err != nil || m == nil {
+		return res, err
+	}
+	summary := "HA redeploy: the network configuration in force as a single node"
+	if h != nil {
+		summary = "HA redeploy: the network configuration in force for the pair"
+	}
+	res, err = s.applyRendered(ctx, *m, h, summary, actor.Name, h == nil)
+	if s.audit != nil && (res.Changed || err != nil) {
+		result, errText := audit.ResultSuccess, ""
+		if err != nil {
+			result, errText = audit.ResultFailure, err.Error()
+		}
+		_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.ha_redeploy", TargetType: "network", TargetID: res.TxID,
+			Result: result, Error: errText, Details: map[string]any{"summary": summary, "files": res.Files, "firewall": res.Firewall, "paired": h != nil}})
+	}
+	return res, err
+}
+
+// applyRendered applies model as this node renders it (h nil: a single
+// node) and keeps it at once when the node's management address is still
+// there (a single node: when the change applied). routing also renders FRR
+// from the model (a single node only: a pair's frr.conf is the
+// controller's).
+func (s *Service) applyRendered(ctx context.Context, model Model, h *HA, summary, actor string, routing bool) (StandbyResult, error) {
 	var res StandbyResult
 	m := &model
 	st, err := s.agent.NetState(ctx)
@@ -138,7 +184,21 @@ func (s *Service) applyStandby(ctx context.Context, model Model, h *HA) (Standby
 	}
 	fw := s.firewallRuleset(ctx, *m)
 	res.Firewall = fw != nil && (*fw != st.Firewall || (*fw != "" && !st.FirewallActive))
-	if len(changed) == 0 && !res.Firewall && st.Owned {
+	var nr *agentapi.NetRouting
+	if routing {
+		p := &Preview{Problems: []string{}, Warnings: []string{}, Files: []FileChange{}}
+		ra, err := s.previewRouting(ctx, st, *m, *m, Admin{}, nil, p)
+		if err != nil {
+			return res, err
+		}
+		if len(p.Problems) > 0 {
+			return res, fmt.Errorf("routing: %v", p.Problems)
+		}
+		if ra != nil && p.Changed {
+			nr = ra.req
+		}
+	}
+	if len(changed) == 0 && !res.Firewall && nr == nil && st.Owned {
 		return res, nil
 	}
 	var names []FileChange
@@ -155,17 +215,19 @@ func (s *Service) applyStandby(ctx context.Context, model Model, h *HA) (Standby
 	if !st.Owned {
 		reconfigure = links
 	}
-	meta, _ := json.Marshal(txMeta{Model: *m, Actor: "high availability (standby rendering)"})
+	meta, _ := json.Marshal(txMeta{Model: *m, Actor: actor, RoutingTouched: nr != nil})
 	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: []string{}, Reconfigure: reconfigure, Takeover: !st.Owned,
-		TimeoutSec: 120, Meta: string(meta), Summary: "HA standby: render the pair's network configuration", Firewall: fw})
+		TimeoutSec: 120, Meta: string(meta), Summary: summary, Firewall: fw, Routing: nr})
 	if err != nil {
 		return res, err
 	}
 	res.TxID = t.ID
-	ok, why := s.managementKept(ctx, h.Node.Management)
-	if !ok {
-		_, rerr := s.agent.NetRollback(context.WithoutCancel(ctx), t.ID)
-		return res, errors.Join(fmt.Errorf("rolled back network change %s: %s", t.ID, why), rerr)
+	if h != nil {
+		ok, why := s.managementKept(ctx, h.Node.Management)
+		if !ok {
+			_, rerr := s.agent.NetRollback(context.WithoutCancel(ctx), t.ID)
+			return res, errors.Join(fmt.Errorf("rolled back network change %s: %s", t.ID, why), rerr)
+		}
 	}
 	if _, err := s.agent.NetCommit(ctx, t.ID); err != nil {
 		_, _ = s.agent.NetRollback(context.WithoutCancel(ctx), t.ID)

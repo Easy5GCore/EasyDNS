@@ -390,6 +390,13 @@ type Admin struct {
 
 // Preview validates m and shows the resulting changes.
 func (s *Service) Preview(ctx context.Context, m Model, admin Admin) (*Preview, error) {
+	return s.PreviewFor(ctx, m, admin, false)
+}
+
+// PreviewFor is Preview; forPair also validates m for a node of a high
+// availability pair (PairNetworkOf): what it lacks is a problem. On a node
+// of a pair those checks always run, as warnings when forPair is off.
+func (s *Service) PreviewFor(ctx context.Context, m Model, admin Admin, forPair bool) (*Preview, error) {
 	st, err := s.agent.NetState(ctx)
 	if err != nil {
 		return nil, err
@@ -398,7 +405,7 @@ func (s *Service) Preview(ctx context.Context, m Model, admin Admin) (*Preview, 
 	if err := s.pinRouterID(ctx, st, &m); err != nil {
 		return nil, err
 	}
-	p, _, err := s.preview(ctx, st, m, admin, entered)
+	p, _, err := s.preview(ctx, st, m, admin, entered, forPair)
 	return p, err
 }
 
@@ -416,7 +423,7 @@ func (s *Service) pinRouterID(ctx context.Context, st *agentapi.NetState, m *Mod
 	return nil
 }
 
-func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin, entered map[string]string) (*Preview, *routingApply, error) {
+func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin, entered map[string]string, forPair bool) (*Preview, *routingApply, error) {
 	m.Normalize()
 	old, _, _, err := s.current(ctx, st)
 	if err != nil {
@@ -425,6 +432,25 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 	p := &Preview{Problems: m.Validate(), Warnings: []string{}, Takeover: !st.Owned, Files: []FileChange{}}
 	if p.Problems == nil {
 		p.Problems = []string{}
+	}
+	// A node of an HA pair: the model as this node runs it must keep what
+	// the pair needs (asked for: problems; otherwise warnings to accept).
+	h, err := s.ha()
+	if err != nil {
+		return nil, nil, err
+	}
+	if forPair || h != nil {
+		pm := m
+		if h != nil {
+			pm = h.Identity(m)
+		}
+		for _, pr := range PairNetworkOf(pm).Problems {
+			if forPair {
+				p.Problems = append(p.Problems, "high availability: "+pr)
+			} else {
+				p.Warnings = append(p.Warnings, "high availability: "+pr)
+			}
+		}
 	}
 	p.Warnings = append(p.Warnings, s.risks(ctx, st, old, m, admin)...)
 	if len(p.Problems) > 0 {
@@ -653,6 +679,8 @@ type ApplyRequest struct {
 	// RollbackOf is the history version Model comes from, when the change
 	// is a rollback.
 	RollbackOf uint64
+	// ForPair validates the model for a node of an HA pair (PreviewFor).
+	ForPair bool
 }
 
 // ErrProblems means the model is invalid; ErrWarnings means risks weren't acknowledged.
@@ -679,7 +707,7 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	if err := s.pinRouterID(ctx, st, &req.Model); err != nil {
 		return nil, nil, err
 	}
-	p, ra, err := s.preview(ctx, st, req.Model, req.Admin, entered)
+	p, ra, err := s.preview(ctx, st, req.Model, req.Admin, entered, req.ForPair)
 	if err != nil {
 		return nil, nil, err
 	}
