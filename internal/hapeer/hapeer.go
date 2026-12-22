@@ -124,9 +124,9 @@ const (
 // PairState is the pair deploy's state as the active node sees it (GET
 // /ha/status, pair).
 type PairState struct {
-	Degraded   bool   `json:"degraded" doc:"True when the standby does not serve the DNS version in force (a render failed or is behind); the active node serves on"`
-	Reason     string `json:"reason,omitempty" required:"false" doc:"Why the pair is degraded, in words"`
-	ReasonCode string `json:"reason_code" enum:"peer_lost,unreachable,render_failed,replication_behind,serial_mismatch,timeout," doc:"Why the pair is degraded: peer_lost (the HA controller hears the standby on neither path), unreachable (the standby's API can't be reached over the pair link), render_failed (the standby's rendering failed), replication_behind (the standby's database had not reached the version), serial_mismatch (the standby serves other serials than the active node), timeout (the standby did not finish rendering in time); empty when not degraded"`
+	Degraded   bool       `json:"degraded" doc:"True when the standby does not serve the DNS version in force (a render failed or is behind); the active node serves on"`
+	Reason     string     `json:"reason,omitempty" required:"false" doc:"Why the pair is degraded, in words"`
+	ReasonCode string     `json:"reason_code" enum:"peer_lost,unreachable,render_failed,replication_behind,serial_mismatch,timeout," doc:"Why the pair is degraded: peer_lost (the HA controller hears the standby on neither path), unreachable (the standby's API can't be reached over the pair link), render_failed (the standby's rendering failed), replication_behind (the standby's database had not reached the version), serial_mismatch (the standby serves other serials than the active node), timeout (the standby did not finish rendering in time); empty when not degraded"`
 	Since      *time.Time `json:"since,omitempty" required:"false" doc:"Since when the pair is degraded"`
 	Version    uint64     `json:"version" doc:"The DNS version deployed on the active node"`
 	// Zones are the active node's verified zones and serials.

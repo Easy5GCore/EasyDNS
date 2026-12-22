@@ -39,7 +39,7 @@ type host struct {
 	// named: not enabled (never deployed); not answering dig
 	namedDisabled, namedDown bool
 	// BindRole's failure
-	failBind error
+	failBind   error
 	notStandby string
 	// the conf the source renders per role
 	floating map[string][]string

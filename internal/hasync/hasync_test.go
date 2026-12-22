@@ -246,7 +246,9 @@ func TestCatchUp(t *testing.T) {
 	}
 	// Degraded: asked again after the retry time only.
 	e.dns.last.VersionID = 14
-	e.peer.answer = func(hapeer.RenderRequest) (*hapeer.RenderStatus, bool, error) { return nil, false, errors.New("refused") }
+	e.peer.answer = func(hapeer.RenderRequest) (*hapeer.RenderStatus, bool, error) {
+		return nil, false, errors.New("refused")
+	}
 	e.pair.tick(ctx)
 	if !e.store.st.Degraded || len(e.peer.reqs) != 3 {
 		t.Fatalf("degraded: %+v", e.store.st)
