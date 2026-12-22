@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -19,9 +18,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/api"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
@@ -33,6 +34,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/deploy"
 	"github.com/Easy5GCore/EasyDNS/internal/dnscatalog"
 	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
+	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names, before anything reads them
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
@@ -48,10 +50,18 @@ import (
 // frrExporterPort is prometheus-frr-exporter's port (L3 mode).
 const frrExporterPort = 9342
 
+// exitModeChange is the exit status of an API that stops because its HA mode
+// changed (standby to active or back): the unit restarts it on that status
+// (RestartForceExitStatus) without counting a failure (SuccessExitStatus).
+const exitModeChange = 75
+
+var errModeChange = errors.New("high-availability role changed; restarting in the other mode")
+
 func main() {
 	cfgPath := flag.String("config", "", "configuration file (default /etc/easydns/easydns.yaml or $EASYDNS_CONFIG)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	dumpSpec := flag.Bool("openapi", false, "print the OpenAPI document and exit")
+	renderStandby := flag.Bool("ha-render-standby", false, "render this standby HA node's network and DNS from the replicated data once and exit (easydns-ha-render.service)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
@@ -66,8 +76,18 @@ func main() {
 		os.Stdout.Write(append(b, '\n'))
 		return
 	}
+	if *renderStandby {
+		if err := runRenderStandby(*cfgPath); err != nil {
+			fmt.Fprintln(os.Stderr, "easydns-api:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(*cfgPath); err != nil {
 		fmt.Fprintln(os.Stderr, "easydns-api:", err)
+		if errors.Is(err, errModeChange) {
+			os.Exit(exitModeChange)
+		}
 		os.Exit(1)
 	}
 }
@@ -83,6 +103,29 @@ func run(cfgPath string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// High availability: a paired node whose controller does not publish the
+	// role "active" runs as the standby (no database access at all: its
+	// MariaDB is a read-only replica). A single node (no node.yaml) is
+	// unchanged.
+	ctl := hactl.Control{}
+	mode, err := ctl.Mode()
+	if err != nil {
+		return fmt.Errorf("high availability: %w", err)
+	}
+	if mode.Standby() {
+		return runStandby(ctx, cfg, log, ctl)
+	}
+	var modeChanged atomic.Bool
+	if mode.Paired {
+		go func() {
+			if ctl.Watch(ctx, true) {
+				log.Warn("this node is no longer active: restarting as the standby")
+				modeChanged.Store(true)
+				stop()
+			}
+		}()
+	}
 
 	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
 	if err != nil {
@@ -108,6 +151,20 @@ func run(cfgPath string) error {
 		return fmt.Errorf("seed roles: %w", err)
 	}
 	auditLog := audit.New(database)
+	// Entries written where the audit log could not be (this node's
+	// standby API, the root CLI): imported now that it can be, and every
+	// 30 s while the API runs (the CLI spools on a running single node).
+	importSpool := func(n int, err error) {
+		if err != nil {
+			log.Warn("audit spool", "imported", n, "err", err)
+		} else {
+			log.Info("audit spool imported", "entries", n)
+		}
+	}
+	if n, err := auditLog.ImportSpool(ctx, audit.SpoolPath(cfg.StateDir)); n > 0 || err != nil {
+		importSpool(n, err)
+	}
+	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
 	hub := ws.NewHub(log)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {
@@ -124,18 +181,7 @@ func run(cfgPath string) error {
 	// gets answers and recursion). Network changes wait while the DNS plan
 	// deploys (netSvc.SetGuard).
 	var dnsProv *deploy.Provisioner
-	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
-		out := network.Services{}
-		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
-			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyDNS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
-		}
-		if dnsProv != nil {
-			if pl, ok := dnsProv.Applied(ctx); ok {
-				out.Bindings = append(out.Bindings, dnsBindings(pl)...)
-			}
-		}
-		return out
-	})
+	netSvc := network.NewService(database, agent, auditLog, netServices(cfg, &dnsProv))
 	// An HA node opens the API's port on the pair link to its peer.
 	if _, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
 		if p, err := strconv.Atoi(port); err == nil {
@@ -189,59 +235,21 @@ func run(cfgPath string) error {
 		return err
 	}
 
-	// The UI certificate: created self-signed on first start, then replaced
-	// from the GUI (appliance CA or upload) without a restart.
-	var tlsStore *tlsutil.Store
-	if !cfg.HTTP.Insecure {
-		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
-		var ips []net.IP
-		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
-			ips = append(ips, ip)
-		}
-		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
-		if err != nil {
-			return fmt.Errorf("tls: %w", err)
-		}
-		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
-			return fmt.Errorf("tls: %w", err)
-		}
-		if created {
-			// A fresh install: serve a certificate from the appliance CA right
-			// away, so trusting the downloadable CA once is enough.
-			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
-				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
-			} else {
-				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
-			}
-		}
-		if renewed, err := tlsStore.RenewIfDue(); err != nil {
-			log.Warn("renewing the UI certificate failed", "err", err)
-		} else if renewed {
-			log.Info("renewed the UI certificate from the appliance CA")
-		}
-		go func() {
-			t := time.NewTicker(24 * time.Hour)
-			defer t.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-					if renewed, err := tlsStore.RenewIfDue(); err != nil {
-						log.Warn("renewing the UI certificate failed", "err", err)
-					} else if renewed {
-						log.Info("renewed the UI certificate from the appliance CA")
-					}
-				}
-			}
-		}()
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
 	}
 
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
 		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv), Sources: srcSvc,
+		HA: ctl,
 	}
+	// An HA pair's API endpoints: this node's record, and the peer's read
+	// and verified every minute.
+	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
+	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
 
@@ -273,6 +281,20 @@ func run(cfgPath string) error {
 			return
 		}
 		engine.Watch(ctx, 20*time.Second)
+	}()
+	// High availability: the pairing commands (adopt, join, dissolve) ask
+	// for the normal deployment of what is in force (a node that joined or
+	// left a pair renders differently): the network, then the DNS plan;
+	// after a restore's redeployment, if any.
+	bg.Add(1)
+	go func() {
+		defer bg.Done()
+		select {
+		case <-restored:
+		case <-ctx.Done():
+			return
+		}
+		api.FinishHARedeploy(ctx, api.NewHARedeployer(netSvc, dnsProv), runner, log)
 	}()
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
 	bg.Add(1)
@@ -320,24 +342,14 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	lns, err := listeners(cfg, mode, log)
 	if err != nil {
 		return err
 	}
-	errCh := make(chan error, 1)
-	go func() {
-		if cfg.HTTP.Insecure {
-			log.Warn("serving plain HTTP (http.insecure is set); use only for development")
-			errCh <- srv.Serve(ln)
-			return
-		}
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
-	}()
+	if cfg.HTTP.Insecure {
+		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
+	}
+	errCh := serve(srv, lns, cfg, tlsStore)
 
 	select {
 	case <-ctx.Done():
@@ -354,6 +366,9 @@ func run(cfgPath string) error {
 	_ = srv.Shutdown(shCtx)
 	bg.Wait()
 	runner.Wait()
+	if modeChanged.Load() {
+		return errModeChange
+	}
 	return nil
 }
 
@@ -419,6 +434,23 @@ func (s *setupToken) done() {
 	}
 }
 
+// netServices is what EasyDNS listens on, for the network service's checks
+// and firewall: the web UI, and the DNS listeners of the plan in force.
+func netServices(cfg appconfig.Config, prov **deploy.Provisioner) func(ctx context.Context) network.Services {
+	return func(ctx context.Context) network.Services {
+		out := network.Services{}
+		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyDNS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
+		}
+		if p := *prov; p != nil {
+			if pl, ok := p.Applied(ctx); ok {
+				out.Bindings = append(out.Bindings, dnsBindings(pl)...)
+			}
+		}
+		return out
+	}
+}
+
 // dnsBindings are the firewall bindings of a plan's listeners (loopback
 // ones need none).
 func dnsBindings(pl *dnsplan.Plan) []network.Binding {
@@ -464,4 +496,57 @@ func uiURL(listen string, insecure bool) string {
 		scheme = "http"
 	}
 	return scheme + "://" + net.JoinHostPort(host, port) + "/"
+}
+
+// setupTLS creates (first start), renews and serves the UI certificate: it
+// is created self-signed on first start, then replaced from the GUI
+// (appliance CA or upload) without a restart. nil when the API serves plain
+// HTTP (development).
+func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tlsutil.Store, error) {
+	var tlsStore *tlsutil.Store
+	if !cfg.HTTP.Insecure {
+		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
+		var ips []net.IP
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+			ips = append(ips, ip)
+		}
+		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
+		if err != nil {
+			return nil, fmt.Errorf("tls: %w", err)
+		}
+		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
+			return nil, fmt.Errorf("tls: %w", err)
+		}
+		if created {
+			// A fresh install: serve a certificate from the appliance CA right
+			// away, so trusting the downloadable CA once is enough.
+			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
+			} else {
+				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
+			}
+		}
+		if renewed, err := tlsStore.RenewIfDue(); err != nil {
+			log.Warn("renewing the UI certificate failed", "err", err)
+		} else if renewed {
+			log.Info("renewed the UI certificate from the appliance CA")
+		}
+		go func() {
+			t := time.NewTicker(24 * time.Hour)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if renewed, err := tlsStore.RenewIfDue(); err != nil {
+						log.Warn("renewing the UI certificate failed", "err", err)
+					} else if renewed {
+						log.Info("renewed the UI certificate from the appliance CA")
+					}
+				}
+			}
+		}()
+	}
+	return tlsStore, nil
 }
