@@ -136,6 +136,12 @@ func run(cfgPath string) error {
 		}
 		return out
 	})
+	// An HA node opens the API's port on the pair link to its peer.
+	if _, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		if p, err := strconv.Atoi(port); err == nil {
+			netSvc.SetAPIPort(p)
+		}
+	}
 	// Dynamic routing: keys and passwords in the secret store, each change
 	// as a job, and the FRR exporter's port.
 	netSvc.SetSecrets(store)
