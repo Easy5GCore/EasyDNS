@@ -190,6 +190,9 @@ type fakeAgent struct {
 	// copies are the standby copies of zones (by zone name) a node of a
 	// pair holds as secondaries.
 	copies map[string]agentapi.BindZoneCopy
+	// served are the serials named serves (by zone name) when they differ
+	// from the files' (a dynamic zone's journal).
+	served map[string]uint32
 }
 
 func newFakeAgent() *fakeAgent {
@@ -354,7 +357,11 @@ func (a *fakeAgent) BindDiscard(_ context.Context, id string) error {
 func (a *fakeAgent) BindZoneStatus(_ context.Context, req agentapi.BindZoneStatusRequest) (*agentapi.BindZoneStatusResponse, error) {
 	out := &agentapi.BindZoneStatusResponse{NamedActive: a.active}
 	for _, z := range req.Zones {
-		out.Zones = append(out.Zones, agentapi.BindZoneStatus{Zone: z.Zone, View: z.View, Serial: z.Serial, Loaded: true})
+		serial := z.Serial
+		if v, ok := a.served[z.Zone]; ok {
+			serial = v
+		}
+		out.Zones = append(out.Zones, agentapi.BindZoneStatus{Zone: z.Zone, View: z.View, Serial: serial, Loaded: true})
 	}
 	return out, nil
 }

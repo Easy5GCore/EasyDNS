@@ -389,6 +389,30 @@ func TestPromotionOfALivePrimary(t *testing.T) {
 	}
 }
 
+// TestDynamicZoneServedSerial: a deployment that rewrites a dynamic zone
+// whose journal took updates (named serves a serial above the file's)
+// numbers the new file above the served serial, never below it: the
+// standby, its secondary, would not transfer a lower one.
+func TestDynamicZoneServedSerial(t *testing.T) {
+	ctx := context.Background()
+	a, _, _, store := deployedPair(t)
+	before := lastDeploy(t, store)
+	served := zoneSerial(before, pairDynamic) + 40
+	a.agent.served = map[string]uint32{"dyn.example.net": served}
+	st, _ := a.p.Load(ctx)
+	pl := st.Plan
+	pl.Zones[2].Records = append(pl.Zones[2].Records, dnsplan.RRSet{Owner: "scanner", Type: "A", Data: []string{"192.0.2.152"}})
+	if _, err := a.p.SaveDraft(ctx, pl); err != nil {
+		t.Fatal(err)
+	}
+	if _, j := a.deploy(t); j.Status != jobs.StatusSucceeded {
+		t.Fatalf("deploy: %s %s", j.Status, j.Error)
+	}
+	if s := zoneSerial(lastDeploy(t, store), pairDynamic); int32(s-served) <= 0 {
+		t.Errorf("dynamic serial %d, named served %d", s, served)
+	}
+}
+
 // TestPromotionWithoutPlan: nothing deployed yet, the role is recorded at
 // once and no job runs.
 func TestPromotionWithoutPlan(t *testing.T) {

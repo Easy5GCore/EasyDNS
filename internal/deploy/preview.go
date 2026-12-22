@@ -182,6 +182,46 @@ type takeover struct {
 	paths []string
 }
 
+// servedFloors raises floor to the serial named serves now for each
+// dynamic zone out rewrites: its journal holds the updates since its file,
+// so it serves above the file's serial, and the new file must not go below
+// it (a secondary, the standby of a pair among them, never transfers a
+// lower serial). A taken-over zone is left to the takeover. It reports
+// whether a floor changed (the plan is rendered again). named not running,
+// or not holding the zone yet: nothing changes.
+func (p *Provisioner) servedFloors(ctx context.Context, target dnsplan.Plan, out *dnsplan.Output, floor map[string]uint32, tk *takeover) bool {
+	var zones []agentapi.BindZone
+	for _, z := range out.Zones {
+		zone := findZone(target, z.Zone)
+		if !z.Changed || zone == nil || (tk != nil && slices.Contains(tk.paths, z.Path)) || !dynamicIn(target, zone, z.View) {
+			continue
+		}
+		zones = append(zones, agentapi.BindZone{Zone: z.Zone, View: z.View, Path: z.Path, Serial: z.Serial, Dynamic: true})
+	}
+	if len(zones) == 0 {
+		return false
+	}
+	st, err := p.agent.BindZoneStatus(ctx, agentapi.BindZoneStatusRequest{Zones: zones})
+	if err != nil || st == nil {
+		return false
+	}
+	raised := false
+	for _, s := range st.Zones {
+		if !s.Loaded || s.Serial == 0 || s.Error != "" {
+			continue
+		}
+		for _, z := range zones {
+			if z.Zone != s.Zone || z.View != s.View || int32(s.Serial-z.Serial) < 0 {
+				continue
+			}
+			if cur, ok := floor[z.Path]; !ok || int32(s.Serial-cur) > 0 {
+				floor[z.Path], raised = s.Serial, true
+			}
+		}
+	}
+	return raised
+}
+
 // optionsFor are the options of a deployment or a preview on this node:
 // its identity, and the files replaced whole when they are this node's
 // standby rendering (bind-role.json says so: the previous base revisions
@@ -296,6 +336,9 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 		}
 	}
 	out, err := dnsplan.Render(target, in)
+	if err == nil && p.servedFloors(ctx, target, out, in.Floor, o.takeover) {
+		out, err = dnsplan.Render(target, in)
+	}
 	if err != nil {
 		pv.Problems = append(pv.Problems, dnsplan.Problem{Message: err.Error(), Severity: dnsplan.SeverityError})
 		return c, nil
