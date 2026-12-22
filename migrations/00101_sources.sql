@@ -12,6 +12,14 @@
 -- (deploy validated generated changes) or hold. state: linked,
 -- unreachable, unlinked (the appliance revoked the link), trust_failed
 -- (its certificate no longer matches the pinned CA) or error.
+--
+-- A high-availability core is one row: ha holds its nodes (JSON: each
+-- node's API URL and its own pinned CA, learned from the core's api_nodes
+-- over a trusted connection; its role, last answer, pin state and client
+-- addresses as EasyDNS saw them), the node that answered last, and the
+-- last full resync. Changes are told by manifest_hash (the content EasyDNS
+-- serves), never by the core's revision, which can repeat or go back
+-- after a failover; accepted_hash is the served manifest's.
 CREATE TABLE dns_sources (
   id                VARCHAR(40)   NOT NULL PRIMARY KEY,
   kind              VARCHAR(16)   NOT NULL,
@@ -40,6 +48,9 @@ CREATE TABLE dns_sources (
   accepted_revision BIGINT        NOT NULL DEFAULT 0,
   accepted_manifest LONGTEXT      NULL,
   accepted_at       DATETIME(6)   NULL,
+  ha                LONGTEXT      NULL,
+  manifest_hash     VARCHAR(80)   NOT NULL DEFAULT '',
+  accepted_hash     VARCHAR(80)   NOT NULL DEFAULT '',
   UNIQUE KEY dns_sources_instance (kind, instance_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

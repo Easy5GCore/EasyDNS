@@ -52,6 +52,29 @@ type SourceView struct {
 	// PeerLinkState is the link's state on the appliance (its last
 	// heartbeat answer).
 	PeerLinkState string `json:"peer_link_state" example:"linked"`
+	// HA: the appliance is a high-availability pair (more than one node).
+	HA    bool         `json:"ha" doc:"A high-availability pair: the link follows its active node"`
+	Nodes []SourceNode `json:"nodes" doc:"The appliance's API endpoints: a pair's nodes (each with its own pinned CA) and the address paired with"`
+	// Resync is the last full resync.
+	Resync *Resync `json:"resync,omitempty" required:"false" doc:"The last full resync: the core's revision went back, or came back with other records (after a failover)"`
+}
+
+// SourceNode is one of an appliance's API endpoints as the API shows it.
+type SourceNode struct {
+	Node         string     `json:"node" enum:",a,b" doc:"a or b on a high-availability pair; empty: a single core, or the address paired with when it is neither node's"`
+	Hostname     string     `json:"hostname,omitempty" required:"false"`
+	URL          string     `json:"url" example:"https://core1.example.net:8443"`
+	Role         string     `json:"role" enum:",active,standby,promoting,demoting,fault,unknown" doc:"What EasyDNS last saw: active (it served the link API), standby (503 ha.standby), or the pair's own word; empty on a single core"`
+	RoleSeenAt   *time.Time `json:"role_seen_at,omitempty" required:"false"`
+	Paired       bool       `json:"paired" doc:"The address the pairing link named"`
+	Answering    bool       `json:"answering" doc:"The node the link follows now (it answered last)"`
+	LastAnswerAt *time.Time `json:"last_answer_at,omitempty" required:"false"`
+	LastError    string     `json:"last_error,omitempty" required:"false"`
+	LastErrorAt  *time.Time `json:"last_error_at,omitempty" required:"false"`
+	Pin          string     `json:"pin" doc:"The node's own CA, pinned (sha256 of its DER)"`
+	PinState     string     `json:"pin_state" enum:"verified,mismatch,unknown" doc:"verified: its certificate chained to the pinned CA; mismatch: it did not, so the node is refused; unknown: not reached yet"`
+	// ClientAddresses are the addresses this node reports.
+	ClientAddresses []string `json:"client_addresses" doc:"Where this node asks from; the appliance's view matches every node's"`
 }
 
 // TelecomView is GET /telecom: the generated records by source, zone and
@@ -63,10 +86,10 @@ type TelecomView struct {
 	Sources     []SourceRecords `json:"sources"`
 	Conflicts   []ConflictView  `json:"conflicts"`
 	Held        []HeldChange    `json:"held"`
-	Waiting     *TelecomWaiting `json:"waiting" doc:"Accepted records not deployed yet, and why"`
+	Waiting     *TelecomWaiting `json:"waiting,omitempty" required:"false" doc:"Accepted records not deployed yet, and why"`
 	Overrides   []OverrideView  `json:"overrides"`
 	Notes       []NoteView      `json:"notes"`
-	LastDeploy  *TelecomDeploy  `json:"last_deploy"`
+	LastDeploy  *TelecomDeploy  `json:"last_deploy,omitempty" required:"false"`
 }
 
 // SourceRecords are one source's accepted records.
@@ -450,6 +473,20 @@ func (s *Service) ViewOf(ctx context.Context, src *Source) SourceView {
 	if len(src.BaseURLs) > 0 {
 		v.BaseURL = src.BaseURLs[0]
 	}
+	v.Resync = src.Resync
+	v.Nodes = []SourceNode{}
+	for _, n := range nodes(src) {
+		ps := n.PinState
+		if ps == "" {
+			ps = PinUnknown
+		}
+		v.Nodes = append(v.Nodes, SourceNode{Node: n.Node, Hostname: n.Hostname, URL: n.BaseURL, Role: n.Role, RoleSeenAt: n.RoleSeenAt,
+			Paired: n.Paired, Answering: n.key() == src.ActiveNode, LastAnswerAt: n.LastAnswerAt, LastError: n.LastError,
+			LastErrorAt: n.LastErrorAt, Pin: n.Pin, PinState: ps, ClientAddresses: nonNilS(n.ClientAddresses)})
+		if n.Node != "" {
+			v.HA = true
+		}
+	}
 	if len(src.PeerStatus) > 0 {
 		var ps SourceLinkStatus
 		if json.Unmarshal(src.PeerStatus, &ps) == nil {
@@ -494,6 +531,8 @@ func (s *Service) ViewOf(ctx context.Context, src *Source) SourceView {
 // Approve accepts a source's held revision and deploys it (unless it
 // conflicts). It returns the deployment's job (0: none).
 func (s *Service) Approve(ctx context.Context, id string, actor audit.Actor) (uint64, error) {
+	s.rmu.Lock()
+	defer s.rmu.Unlock()
 	x, err := s.state(ctx)
 	if err != nil {
 		return 0, err
@@ -513,7 +552,7 @@ func (s *Service) Approve(ctx context.Context, id string, actor audit.Actor) (ui
 	now := s.now()
 	var rev int64
 	if _, err := s.update(ctx, id, func(x *Source) error {
-		x.AcceptedManifest, x.AcceptedRevision, x.AcceptedAt, rev = x.Manifest, x.Revision, &now, x.Revision
+		x.AcceptedManifest, x.AcceptedRevision, x.AcceptedHash, x.AcceptedAt, rev = x.Manifest, x.Revision, x.ManifestHash, &now, x.Revision
 		return nil
 	}); err != nil {
 		return 0, err
@@ -523,7 +562,7 @@ func (s *Service) Approve(ctx context.Context, id string, actor audit.Actor) (ui
 	s.mu.Lock()
 	s.failedHash = ""
 	s.mu.Unlock()
-	return s.reconcile(ctx, fmt.Sprintf("%s revision %d approved by %s", src.Name, rev, actor.Name), actor, nil)
+	return s.reconcileLocked(ctx, fmt.Sprintf("%s revision %d approved by %s", src.Name, rev, actor.Name), actor, nil)
 }
 
 // ResolveConflictRequest resolves a conflict.
@@ -538,6 +577,8 @@ type ResolveConflictRequest struct {
 // deployed, in the plan in force too (a deployment, through the sync).
 // It returns the deployment's job (0: none).
 func (s *Service) Resolve(ctx context.Context, in ResolveConflictRequest, actor audit.Actor) (uint64, error) {
+	s.rmu.Lock()
+	defer s.rmu.Unlock()
 	x, err := s.state(ctx)
 	if err != nil {
 		return 0, err
@@ -590,7 +631,7 @@ func (s *Service) Resolve(ctx context.Context, in ResolveConflictRequest, actor 
 	if n, ok := x.names[in.Keep]; ok {
 		who = n
 	}
-	return s.reconcile(ctx, fmt.Sprintf("Conflict on %s %s resolved by %s: %s", c.Name, c.Type, actor.Name, who), actor, base)
+	return s.reconcileLocked(ctx, fmt.Sprintf("Conflict on %s %s resolved by %s: %s", c.Name, c.Type, actor.Name, who), actor, base)
 }
 
 // resolveIn applies a resolution to a plan (unchanged when the zone isn't

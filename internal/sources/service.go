@@ -264,12 +264,25 @@ func tokenSecret(id string) string { return tokenPrefix + id + ".token" }
 
 // ---------------------------------------------------------------- clients
 
+// client is a client of a source's nodes, each trusting only its own CA,
+// the node that answered last first.
 func (s *Service) client(ctx context.Context, src *Source, withToken bool) (*Client, error) {
-	hc, err := s.o.HTTP([]byte(src.CAPEM))
-	if err != nil {
-		return nil, err
+	c := &Client{}
+	var bad error
+	for _, n := range order(src) {
+		hc, err := s.o.HTTP([]byte(n.CAPEM))
+		if err != nil {
+			bad = fmt.Errorf("node %s: %w", n.key(), err)
+			continue
+		}
+		c.Endpoints = append(c.Endpoints, Endpoint{Key: n.key(), Base: n.BaseURL, HTTP: hc})
 	}
-	c := &Client{Base: src.BaseURLs[0], HTTP: hc}
+	if len(c.Endpoints) == 0 {
+		if bad == nil {
+			bad = errors.New("no address to reach the appliance at")
+		}
+		return nil, bad
+	}
 	if withToken {
 		tok, err := s.o.Secrets.Get(ctx, src.TokenSecret)
 		if err != nil {
@@ -278,6 +291,23 @@ func (s *Service) client(ctx context.Context, src *Source, withToken bool) (*Cli
 		c.Token = tok
 	}
 	return c, nil
+}
+
+// note records what each node did in c's last call (not for a call the
+// caller cancelled).
+func (s *Service) note(ctx context.Context, id string, c *Client) {
+	if c == nil || len(c.Tried) == 0 || ctx.Err() != nil {
+		return
+	}
+	now := s.now()
+	_, _ = s.update(ctx, id, func(x *Source) error { noteAttempts(x, c.Tried, now); return nil })
+}
+
+// logNotes logs what a node list update changed.
+func (s *Service) logNotes(name string, notes []string) {
+	for _, n := range notes {
+		s.o.Log.Info("sources: nodes", "source", name, "change", n)
+	}
 }
 
 // update reads, changes and writes a source under the row lock.
@@ -362,9 +392,22 @@ func (s *Service) Pair(ctx context.Context, in PairSourceRequest, actor audit.Ac
 	if err != nil {
 		return nil, err
 	}
-	src.LinkID, src.Scopes, src.Version = res.LinkID, res.Scopes, res.CoreManifest.Product.Version
+	var ci CoreInfo
+	_ = json.Unmarshal(res.CoreManifest, &ci)
+	src.LinkID, src.Scopes, src.Version = res.LinkID, res.Scopes, ci.Product.Version
 	if src.Scopes == nil {
 		src.Scopes = []string{}
+	}
+	// The nodes: the address paired with, and a pair's nodes as its
+	// manifest states them (read over the connection the pin verified).
+	now := s.now()
+	src.Nodes = []Node{pairedNode(src)}
+	noteAttempts(src, c.Tried, now)
+	if ns, present, bad := apiNodes(res.CoreManifest); present {
+		s.logNotes(name, mergeNodes(src, ns, now))
+		for _, b := range bad {
+			s.o.Log.Warn("sources: a node in the core's api_nodes is left out", "source", name, "err", b)
+		}
 	}
 	if _, err := s.o.Secrets.Put(ctx, src.TokenSecret, res.Token, "EasyOpen5GS link token ("+name+")"); err != nil {
 		s.undoPair(ctx, c, res.Token)
@@ -451,6 +494,7 @@ func (s *Service) Rotate(ctx context.Context, id string, actor audit.Actor) (*So
 		return nil, err
 	}
 	r, err := c.Rotate(ctx)
+	s.note(ctx, id, c)
 	if err != nil {
 		s.failed(ctx, id, err)
 		return nil, err
@@ -500,6 +544,7 @@ func (s *Service) LinkStatus(ctx context.Context, id string) (*SourceLinkStatus,
 		return nil, err
 	}
 	st, err := c.Status(ctx)
+	s.note(ctx, id, c)
 	if err != nil {
 		s.failed(ctx, id, err)
 		return nil, err
@@ -517,18 +562,7 @@ func (s *Service) List(ctx context.Context) ([]*Source, error) { return s.o.Stor
 
 // failed records a failed contact: the state says what kind.
 func (s *Service) failed(ctx context.Context, id string, err error) {
-	state := StateUnreachable
-	var e *Error
-	switch {
-	case Code(err) == "link.token_revoked" || (errors.As(err, &e) && e.LinkState == "unlinked"):
-		state = StateUnlinked
-	case TrustError(err):
-		state = StateTrustFailed
-	case errors.As(err, &e) && e.Status < 500:
-		state = StateError
-	case errors.Is(err, telecom.ErrSchema), errors.Is(err, errOtherInstance):
-		state = StateError
-	}
+	state := classify(err)
 	now := s.now()
 	_, _ = s.update(ctx, id, func(src *Source) error {
 		src.State, src.LastError, src.LastErrorAt = state, err.Error(), &now
@@ -537,6 +571,37 @@ func (s *Service) failed(ctx context.Context, id string, err error) {
 }
 
 var errOtherInstance = errors.New("another appliance answers at this address")
+
+// classify is the state a failed contact leaves a source in. With several
+// nodes tried: unlinked when one says the link is gone (the pair shares
+// it), trust_failed only when no node's certificate verified, error when
+// a node refused the call, else unreachable (every node down or standby:
+// tried again).
+func classify(err error) string {
+	leaves := []error{err}
+	var ne NodeErrors
+	if errors.As(err, &ne) {
+		leaves = ne.Unwrap()
+	}
+	var e *Error
+	for _, l := range leaves {
+		if Code(l) == "link.token_revoked" || (errors.As(l, &e) && e.LinkState == "unlinked") {
+			return StateUnlinked
+		}
+	}
+	if !slices.ContainsFunc(leaves, func(l error) bool { return !TrustError(l) }) {
+		return StateTrustFailed
+	}
+	for _, l := range leaves {
+		if errors.As(l, &e) && e.Status < 500 {
+			return StateError
+		}
+	}
+	if errors.Is(err, telecom.ErrSchema) || errors.Is(err, errOtherInstance) {
+		return StateError
+	}
+	return StateUnreachable
+}
 
 // fetch reads a source's manifest (full: without If-None-Match and at
 // once; else the long poll) and merges it when it changed or on a full
@@ -558,6 +623,7 @@ func (s *Service) fetch(ctx context.Context, id string, full bool, actor audit.A
 	rctx, cancel := context.WithTimeout(ctx, time.Duration(wait+30)*time.Second)
 	defer cancel()
 	ans, err := c.DNS(rctx, etag, wait)
+	s.note(ctx, id, c)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.failed(ctx, id, err)
@@ -567,12 +633,17 @@ func (s *Service) fetch(ctx context.Context, id string, full bool, actor audit.A
 	return s.received(ctx, id, ans, full, actor)
 }
 
-// received stores a manifest answer and merges it.
+// received stores a manifest answer and merges it. Changes are told by
+// the content's hash, never by the core's revision: after a failover the
+// revision can repeat with other content or go back (the nodes' replicas
+// are asynchronous); either makes a full resync.
 func (s *Service) received(ctx context.Context, id string, ans *DNSAnswer, full bool, actor audit.Actor) (bool, error) {
-	changed := false
+	changed, resync := false, ""
 	var rev int64
 	var name string
-	src, err := s.update(ctx, id, func(src *Source) error {
+	var notes []string
+	now := s.now()
+	_, err := s.update(ctx, id, func(src *Source) error {
 		name = src.Name
 		if !ans.NotModified {
 			m, err := telecom.Decode(src.Kind, ans.Manifest)
@@ -582,12 +653,49 @@ func (s *Service) received(ctx context.Context, id string, ans *DNSAnswer, full 
 			if m.InstanceID != src.InstanceID {
 				return fmt.Errorf("%w: %s answers as instance %s, paired as %s: pair it again", errOtherInstance, src.Name, m.InstanceID, src.InstanceID)
 			}
-			var buf bytes.Buffer
-			if err := json.Compact(&buf, ans.Manifest); err != nil {
+			if ns, present, bad := apiNodes(ans.Manifest); present {
+				notes = append(notes, mergeNodes(src, ns, now)...)
+				for _, b := range bad {
+					notes = append(notes, "left out of api_nodes: "+b.Error())
+				}
+			}
+			// The answering node's client addresses; the view matches
+			// every node's.
+			if len(src.Nodes) == 0 {
+				src.Nodes = []Node{pairedNode(src)}
+			}
+			key := ans.Node
+			if key == "" {
+				key = pairedKey
+			}
+			if i := slices.IndexFunc(src.Nodes, func(n Node) bool { return n.key() == key }); i >= 0 {
+				ca := slices.Clone(m.ClientAddresses)
+				slices.Sort(ca)
+				src.Nodes[i].ClientAddresses = slices.Compact(ca)
+			}
+			m.ClientAddresses = unionClients(src)
+			hash := contentHash(m)
+			if src.ManifestHash != "" {
+				switch {
+				case m.Revision < src.Revision:
+					resync = fmt.Sprintf("the core's revision went back from %d to %d (node %s answered)", src.Revision, m.Revision, key)
+				case m.Revision == src.Revision && recordsHash(m) != recordsHashOf(src.Kind, src.Manifest):
+					resync = fmt.Sprintf("the core's revision %d came back with other records (node %s answered)", m.Revision, key)
+				}
+			}
+			raw, err := json.Marshal(m)
+			if err != nil {
 				return err
 			}
-			if ans.ETag != src.ETag || !bytes.Equal(buf.Bytes(), src.Manifest) {
-				src.Manifest, src.Revision, src.ETag, changed = buf.Bytes(), m.Revision, ans.ETag, true
+			changed = hash != src.ManifestHash
+			src.Manifest, src.ManifestHash, src.Revision, src.ETag = raw, hash, m.Revision, ans.ETag
+			if hash == src.AcceptedHash {
+				// The content served: nothing waits.
+				src.AcceptedManifest, src.AcceptedRevision = raw, m.Revision
+			}
+			if resync != "" {
+				// The next fetch reads the manifest whole again.
+				src.Resync, src.ETag = &Resync{At: now, Reason: resync}, ""
 			}
 			if src.Product == "" {
 				src.Product = m.Product.Name
@@ -598,7 +706,6 @@ func (s *Service) received(ctx context.Context, id string, ans *DNSAnswer, full 
 		}
 		rev = src.Revision
 		src.State, src.LastError, src.LastErrorAt = StateLinked, "", nil
-		now := s.now()
 		src.LastSyncAt = &now
 		return nil
 	})
@@ -606,10 +713,16 @@ func (s *Service) received(ctx context.Context, id string, ans *DNSAnswer, full 
 		s.failed(ctx, id, err)
 		return false, err
 	}
-	_ = src
-	if changed || full {
+	s.logNotes(name, notes)
+	if resync != "" {
+		s.o.Log.Warn("sources: full resync", "source", name, "reason", resync)
+	}
+	if changed || full || resync != "" {
 		why := fmt.Sprintf("Telecom sync: %s revision %d", name, rev)
-		if !changed {
+		switch {
+		case resync != "":
+			why = fmt.Sprintf("Telecom sync: %s revision %d (full resync: %s)", name, rev, resync)
+		case !changed:
 			why = fmt.Sprintf("Telecom sync: %s revision %d (reconcile)", name, rev)
 		}
 		if _, err := s.reconcile(ctx, why, actor, nil); err != nil {
@@ -617,6 +730,21 @@ func (s *Service) received(ctx context.Context, id string, ans *DNSAnswer, full 
 		}
 	}
 	return changed, nil
+}
+
+// recordsHash identifies a manifest's records alone.
+func recordsHash(m *telecom.Manifest) string {
+	x := *m
+	x.ClientAddresses = nil
+	return contentHash(&x)
+}
+
+func recordsHashOf(kind string, raw []byte) string {
+	m, err := telecom.Decode(kind, raw)
+	if err != nil {
+		return ""
+	}
+	return recordsHash(m)
 }
 
 // worker follows one source.
@@ -759,12 +887,14 @@ func (s *Service) beat(ctx context.Context, id string) error {
 		return err
 	}
 	st, err := c.Heartbeat(ctx, s.summary(src), s.now())
+	s.note(ctx, id, c)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.failed(ctx, id, err)
 		}
 		return err
 	}
+	s.refreshNodes(ctx, id, c)
 	raw, _ := json.Marshal(st)
 	now := s.now()
 	recovered := false
@@ -781,6 +911,95 @@ func (s *Service) beat(ctx context.Context, id string) error {
 	return err
 }
 
+// refreshNodes reads the pair's nodes from the core's link manifest (its
+// api_nodes, over the connection that just verified), then asks each other
+// node its role over that node's own pinned connection. A core without
+// them (404, 403: no high availability) changes nothing.
+func (s *Service) refreshNodes(ctx context.Context, id string, c *Client) {
+	src, err := s.o.Store.Get(ctx, id)
+	if err != nil {
+		return
+	}
+	cc := &Client{Endpoints: c.Endpoints, Token: c.Token, Sleep: c.Sleep}
+	if c.Answered != "" {
+		// The node that answered the heartbeat first.
+		slices.SortStableFunc(cc.Endpoints, func(a, b Endpoint) int {
+			return boolRank(a.Key != c.Answered) - boolRank(b.Key != c.Answered)
+		})
+	}
+	raw, etag, err := cc.CoreManifest(ctx, src.CoreETag)
+	if err == nil && raw != nil {
+		now := s.now()
+		var notes []string
+		_, _ = s.update(ctx, id, func(x *Source) error {
+			x.CoreETag = etag
+			if ns, present, bad := apiNodes(raw); present {
+				notes = mergeNodes(x, ns, now)
+				for _, b := range bad {
+					notes = append(notes, "left out of api_nodes: "+b.Error())
+				}
+			}
+			var ci CoreInfo
+			if json.Unmarshal(raw, &ci) == nil && ci.Product.Version != "" {
+				x.Version = ci.Product.Version
+			}
+			return nil
+		})
+		s.logNotes(src.Name, notes)
+	}
+	src, err = s.o.Store.Get(ctx, id)
+	if err != nil || len(src.Nodes) < 2 {
+		return
+	}
+	for _, n := range src.Nodes {
+		if n.key() == src.ActiveNode {
+			continue
+		}
+		hc, err := s.o.HTTP([]byte(n.CAPEM))
+		if err != nil {
+			continue
+		}
+		pc := &Client{Endpoints: []Endpoint{{Key: n.key(), Base: n.BaseURL, HTTP: hc}}, Sleep: c.Sleep}
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		r, err := pc.HARole(rctx)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		now := s.now()
+		_, _ = s.update(ctx, id, func(x *Source) error {
+			i := slices.IndexFunc(x.Nodes, func(m Node) bool { return m.key() == n.key() })
+			if i < 0 {
+				return nil
+			}
+			m := &x.Nodes[i]
+			var e *Error
+			switch {
+			case err == nil:
+				m.LastAnswerAt, m.PinState, m.LastError, m.LastErrorAt = &now, PinVerified, "", nil
+				if r.Role != "" {
+					m.Role, m.RoleSeenAt = r.Role, &now
+				}
+			case errors.As(err, &e):
+				// It answered (a core without GET /ha/role).
+				m.LastAnswerAt, m.PinState = &now, PinVerified
+			case TrustError(err):
+				m.PinState, m.LastError, m.LastErrorAt = PinMismatch, "refused: its certificate does not chain to the CA pinned for it ("+err.Error()+")", &now
+			default:
+				m.LastError, m.LastErrorAt = err.Error(), &now
+			}
+			return nil
+		})
+	}
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // summary is EasyDNS's status in a heartbeat (shown on the appliance).
 func (s *Service) summary(src *Source) map[string]any {
 	zones, records := 0, 0
@@ -793,7 +1012,7 @@ func (s *Service) summary(src *Source) map[string]any {
 		}
 	}
 	result, detail := "pass", fmt.Sprintf("EasyDNS serves revision %d (%d zones, %d records)", src.AcceptedRevision, zones, records)
-	if src.AcceptedRevision != src.Revision {
+	if held(src) {
 		result, detail = "warn", fmt.Sprintf("revision %d waits on EasyDNS (%s policy); revision %d is served", src.Revision, src.Policy, src.AcceptedRevision)
 	}
 	return map[string]any{"product": "EasyDNS", "version": s.o.Version, "zones_served": zones, "records_served": records,
@@ -846,8 +1065,9 @@ func mergeInto(pl dnsplan.Plan, ms []acceptedManifest) telecom.Result {
 	return telecom.Merge(pl, generate(ms, telecom.AuthAddress(pl)))
 }
 
+// held reports a received manifest whose content isn't the one served.
 func held(src *Source) bool {
-	return len(src.Manifest) > 0 && (src.AcceptedRevision != src.Revision || !bytes.Equal(src.Manifest, src.AcceptedManifest))
+	return len(src.Manifest) > 0 && src.ManifestHash != src.AcceptedHash
 }
 
 func samePlan(a, b dnsplan.Plan) bool {
@@ -866,6 +1086,12 @@ func samePlan(a, b dnsplan.Plan) bool {
 func (s *Service) reconcile(ctx context.Context, why string, actor audit.Actor, base *dnsplan.Plan) (uint64, error) {
 	s.rmu.Lock()
 	defer s.rmu.Unlock()
+	return s.reconcileLocked(ctx, why, actor, base)
+}
+
+// reconcileLocked is reconcile with rmu held (an approval or a resolution
+// accepts and deploys in one step, so no other merge slips in between).
+func (s *Service) reconcileLocked(ctx context.Context, why string, actor audit.Actor, base *dnsplan.Plan) (uint64, error) {
 	if s.o.DNS.Running() != 0 {
 		s.retryLater(why)
 		return 0, nil
@@ -912,13 +1138,13 @@ func (s *Service) reconcile(ctx context.Context, why string, actor audit.Actor, 
 		}
 		now := s.now()
 		if _, err := s.update(ctx, src.ID, func(x *Source) error {
-			x.AcceptedManifest, x.AcceptedRevision, x.AcceptedAt = x.Manifest, x.Revision, &now
+			x.AcceptedManifest, x.AcceptedRevision, x.AcceptedHash, x.AcceptedAt = x.Manifest, x.Revision, x.ManifestHash, &now
 			return nil
 		}); err != nil {
 			return 0, err
 		}
 		latest[src.ID] = true
-		src.AcceptedManifest, src.AcceptedRevision = src.Manifest, src.Revision
+		src.AcceptedManifest, src.AcceptedRevision, src.AcceptedHash = src.Manifest, src.Revision, src.ManifestHash
 	}
 	acc := manifests(srcs, nil)
 	s.mu.Lock()

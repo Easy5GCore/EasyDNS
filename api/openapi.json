@@ -9315,6 +9315,23 @@
         ],
         "type": "object"
       },
+      "Resync": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Review": {
         "additionalProperties": false,
         "properties": {
@@ -11250,6 +11267,96 @@
         ],
         "type": "object"
       },
+      "SourceNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "The node the link follows now (it answered last)",
+            "type": "boolean"
+          },
+          "client_addresses": {
+            "description": "Where this node asks from; the appliance's view matches every node's",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "last_answer_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "node": {
+            "description": "a or b on a high-availability pair; empty: a single core, or the address paired with when it is neither node's",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "paired": {
+            "description": "The address the pairing link named",
+            "type": "boolean"
+          },
+          "pin": {
+            "description": "The node's own CA, pinned (sha256 of its DER)",
+            "type": "string"
+          },
+          "pin_state": {
+            "description": "verified: its certificate chained to the pinned CA; mismatch: it did not, so the node is refused; unknown: not reached yet",
+            "enum": [
+              "verified",
+              "mismatch",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "What EasyDNS last saw: active (it served the link API), standby (503 ha.standby), or the pair's own word; empty on a single core",
+            "enum": [
+              "",
+              "active",
+              "standby",
+              "promoting",
+              "demoting",
+              "fault",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "role_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "examples": [
+              "https://core1.example.net:8443"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "role",
+          "paired",
+          "answering",
+          "pin",
+          "pin_state",
+          "client_addresses"
+        ],
+        "type": "object"
+      },
       "SourceRecords": {
         "additionalProperties": false,
         "properties": {
@@ -11362,6 +11469,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "ha": {
+            "description": "A high-availability pair: the link follows its active node",
+            "type": "boolean"
+          },
           "held": {
             "type": "boolean"
           },
@@ -11433,6 +11544,13 @@
             ],
             "type": "string"
           },
+          "nodes": {
+            "description": "The appliance's API endpoints: a pair's nodes (each with its own pinned CA) and the address paired with",
+            "items": {
+              "$ref": "#/components/schemas/SourceNode"
+            },
+            "type": "array"
+          },
           "notes": {
             "description": "What the sync changed or left out, in words",
             "items": {
@@ -11482,6 +11600,10 @@
             "description": "Records of the accepted revision",
             "format": "int64",
             "type": "integer"
+          },
+          "resync": {
+            "$ref": "#/components/schemas/Resync",
+            "description": "The last full resync: the core's revision went back, or came back with other records (after a failover)"
           },
           "revision": {
             "examples": [
@@ -11557,7 +11679,9 @@
           "conflicts",
           "overrides",
           "notes",
-          "peer_link_state"
+          "peer_link_state",
+          "ha",
+          "nodes"
         ],
         "type": "object"
       },
@@ -12193,10 +12317,8 @@
           "sources",
           "conflicts",
           "held",
-          "waiting",
           "overrides",
-          "notes",
-          "last_deploy"
+          "notes"
         ],
         "type": "object"
       },

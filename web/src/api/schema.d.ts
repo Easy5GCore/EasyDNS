@@ -6136,6 +6136,11 @@ export interface components {
             state: "running" | "awaiting_deploy" | "deploying" | "done" | "failed" | "deploy_failed";
             warnings: string[];
         };
+        Resync: {
+            /** Format: date-time */
+            at: string;
+            reason: string;
+        };
         Review: {
             /**
              * Format: uri
@@ -6822,6 +6827,41 @@ export interface components {
             /** Format: date-time */
             server_time: string;
         };
+        SourceNode: {
+            /** @description The node the link follows now (it answered last) */
+            answering: boolean;
+            /** @description Where this node asks from; the appliance's view matches every node's */
+            client_addresses: string[];
+            hostname?: string;
+            /** Format: date-time */
+            last_answer_at?: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            /**
+             * @description a or b on a high-availability pair; empty: a single core, or the address paired with when it is neither node's
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /** @description The address the pairing link named */
+            paired: boolean;
+            /** @description The node's own CA, pinned (sha256 of its DER) */
+            pin: string;
+            /**
+             * @description verified: its certificate chained to the pinned CA; mismatch: it did not, so the node is refused; unknown: not reached yet
+             * @enum {string}
+             */
+            pin_state: "verified" | "mismatch" | "unknown";
+            /**
+             * @description What EasyDNS last saw: active (it served the link API), standby (503 ha.standby), or the pair's own word; empty on a single core
+             * @enum {string}
+             */
+            role: "" | "active" | "standby" | "promoting" | "demoting" | "fault" | "unknown";
+            /** Format: date-time */
+            role_seen_at?: string;
+            /** @example https://core1.example.net:8443 */
+            url: string;
+        };
         SourceRecords: {
             /** Format: int64 */
             accepted_revision: number;
@@ -6861,6 +6901,8 @@ export interface components {
              * @description Conflicts that involve the appliance
              */
             conflicts: number;
+            /** @description A high-availability pair: the link follows its active node */
+            ha: boolean;
             held: boolean;
             /** @enum {string} */
             held_reason: "" | "policy" | "conflict";
@@ -6890,6 +6932,8 @@ export interface components {
              * @example core1.example.net
              */
             name: string;
+            /** @description The appliance's API endpoints: a pair's nodes (each with its own pinned CA) and the address paired with */
+            nodes: components["schemas"]["SourceNode"][];
             /** @description What the sync changed or left out, in words */
             notes: string[];
             /** @description Pinned sets standing where the appliance generates one */
@@ -6913,6 +6957,8 @@ export interface components {
              * @description Records of the accepted revision
              */
             records: number;
+            /** @description The last full resync: the core's revision went back, or came back with other records (after a failover) */
+            resync?: components["schemas"]["Resync"];
             /**
              * Format: int64
              * @example 7
@@ -7154,12 +7200,12 @@ export interface components {
             /** @description A DNS plan is in force */
             deployed: boolean;
             held: components["schemas"]["HeldChange"][];
-            last_deploy: components["schemas"]["TelecomDeploy"];
+            last_deploy?: components["schemas"]["TelecomDeploy"];
             notes: components["schemas"]["NoteView"][];
             overrides: components["schemas"]["OverrideView"][];
             sources: components["schemas"]["SourceRecords"][];
             /** @description Accepted records not deployed yet, and why */
-            waiting: components["schemas"]["TelecomWaiting"];
+            waiting?: components["schemas"]["TelecomWaiting"];
         };
         TelecomWaiting: {
             changes: components["schemas"]["ZoneDiff"][];

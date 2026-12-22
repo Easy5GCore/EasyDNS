@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -125,13 +126,87 @@ func TrustError(err error) bool {
 	return errors.As(err, &ue) || errors.As(err, &he) || errors.As(err, &ce) || errors.As(err, &ve)
 }
 
-// Client talks to one appliance. Token is empty for the public calls.
+// Client talks to one appliance: to the first of its endpoints that
+// takes the call. Token is empty for the public calls.
 type Client struct {
-	Base  string // https://host:port
-	Token string
-	HTTP  *http.Client
+	// Endpoints are the appliance's nodes in the order to try them (the
+	// node that answered last first). Only the active node of a
+	// high-availability pair serves the link API: a node that answers 503
+	// ha.standby, or that can't be reached or verified before the request
+	// is sent, hands the call to the next one; a GET whose connection
+	// broke (a long poll cut by the node's role change) is repeated on the
+	// next one.
+	Endpoints []Endpoint
+	Token     string
 	// Sleep waits between retries (tests replace it).
 	Sleep func(time.Duration)
+	// Tried is what each node did in the last call; Answered the key of
+	// the node that took it.
+	Tried    []Attempt
+	Answered string
+}
+
+// Endpoint is one node a call can go to, with an HTTP client that trusts
+// only that node's CA.
+type Endpoint struct {
+	Key  string
+	Base string // https://host:port
+	HTTP *http.Client
+}
+
+// Attempt is what one node did in a call: Answered when an HTTP answer
+// came back (its certificate verified), with Err when it was an error.
+type Attempt struct {
+	Key      string
+	Answered bool
+	Err      error
+}
+
+// single is a client of one address.
+func single(base string, hc *http.Client) *Client {
+	return &Client{Endpoints: []Endpoint{{Key: pairedKey, Base: base, HTTP: hc}}}
+}
+
+// IsStandby reports a node that is the standby of its pair.
+func IsStandby(err error) bool { return Code(err) == "ha.standby" }
+
+// notSent reports a failure before the request went out: the connection
+// or the TLS handshake failed (also a certificate the node's pin refuses),
+// so no node acted on it.
+func notSent(err error) bool {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return true
+	}
+	return TrustError(err)
+}
+
+// NodeError is one node's failure in a call that tried several.
+type NodeError struct {
+	Node string
+	Err  error
+}
+
+func (e NodeError) Error() string { return "node " + e.Node + ": " + e.Err.Error() }
+func (e NodeError) Unwrap() error { return e.Err }
+
+// NodeErrors are the failures of every node a call tried.
+type NodeErrors []NodeError
+
+func (e NodeErrors) Error() string {
+	parts := make([]string, len(e))
+	for i, x := range e {
+		parts[i] = x.Error()
+	}
+	return strings.Join(parts, "; ")
+}
+
+func (e NodeErrors) Unwrap() []error {
+	out := make([]error, len(e))
+	for i, x := range e {
+		out[i] = x.Err
+	}
+	return out
 }
 
 const (
@@ -156,9 +231,37 @@ type answer struct {
 	body   []byte
 }
 
-// send makes one request; a 503 with Retry-After is retried. Errors are
-// *Error for problem answers (any status but 2xx and 304).
+// send makes a request, following a pair's active node (see Client).
+// Errors are *Error for problem answers (any status but 2xx and 304),
+// NodeErrors when more than one node was tried.
 func (c *Client) send(ctx context.Context, method, path string, in any, hdr map[string]string) (*answer, error) {
+	c.Tried, c.Answered = nil, ""
+	var errs NodeErrors
+	for i, ep := range c.Endpoints {
+		a, err := c.sendAt(ctx, ep, method, path, in, hdr)
+		var he *Error
+		answered := err == nil || errors.As(err, &he)
+		c.Tried = append(c.Tried, Attempt{Key: ep.Key, Answered: answered, Err: err})
+		if err == nil {
+			c.Answered = ep.Key
+			return a, nil
+		}
+		// A GET that broke in transport is safe to repeat on another node.
+		retry := ctx.Err() == nil && (IsStandby(err) || notSent(err) || (!answered && method == http.MethodGet))
+		errs = append(errs, NodeError{Node: ep.Key, Err: err})
+		if !retry || i == len(c.Endpoints)-1 {
+			if len(errs) == 1 {
+				return nil, err
+			}
+			return nil, errs
+		}
+	}
+	return nil, errors.New("no address to reach the appliance at")
+}
+
+// sendAt makes one request to one node; a 503 with Retry-After (not a
+// standby's) is retried there.
+func (c *Client) sendAt(ctx context.Context, ep Endpoint, method, path string, in any, hdr map[string]string) (*answer, error) {
 	var body []byte
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -172,7 +275,7 @@ func (c *Client) send(ctx context.Context, method, path string, in any, hdr map[
 		sleep = time.Sleep
 	}
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.Base, "/")+"/api/v1"+path, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(ep.Base, "/")+"/api/v1"+path, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -186,7 +289,7 @@ func (c *Client) send(ctx context.Context, method, path string, in any, hdr map[
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}
-		resp, err := c.HTTP.Do(req)
+		resp, err := ep.HTTP.Do(req)
 		if err != nil {
 			return nil, scrubErr(err, c.Token)
 		}
@@ -219,7 +322,7 @@ func (c *Client) send(ctx context.Context, method, path string, in any, hdr map[
 				e.RetryAfter = time.Duration(n) * time.Second
 			}
 		}
-		if resp.StatusCode == http.StatusServiceUnavailable && e.RetryAfter > 0 && attempt < maxRetries {
+		if resp.StatusCode == http.StatusServiceUnavailable && e.Code != "ha.standby" && e.RetryAfter > 0 && attempt < maxRetries {
 			sleep(min(e.RetryAfter, maxWait))
 			continue
 		}
@@ -266,7 +369,7 @@ type Hello struct {
 func HelloUnverified(ctx context.Context, host string) (*Hello, error) {
 	hc := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}}} //nolint:gosec // the CA's pin is checked next
-	c := &Client{Base: "https://" + host, HTTP: hc}
+	c := single("https://"+host, hc)
 	var h Hello
 	if err := c.do(ctx, http.MethodGet, "/link/hello", nil, &h); err != nil {
 		return nil, err
@@ -290,14 +393,61 @@ type PairResult struct {
 	Token          string   `json:"token"`
 	Scopes         []string `json:"scopes"`
 	AllowedSources []string `json:"allowed_sources"`
-	CoreManifest   struct {
-		InstanceID string `json:"instance_id"`
-		UIURL      string `json:"ui_url"`
-		Product    struct {
-			Name    string `json:"name"`
-			Version string `json:"version"`
-		} `json:"product"`
-	} `json:"core_manifest"`
+	// CoreManifest is the core's link manifest (its product, and api_nodes
+	// on a high-availability pair).
+	CoreManifest json.RawMessage `json:"core_manifest"`
+}
+
+// CoreInfo is the part of the core's link manifest (GET /link/manifest,
+// and the pairing's answer) EasyDNS reads; api_nodes is read from the raw
+// manifest (see apiNodes).
+type CoreInfo struct {
+	InstanceID string `json:"instance_id"`
+	Product    struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	} `json:"product"`
+}
+
+// CoreManifest reads the core's link manifest (GET /link/manifest) for its
+// api_nodes; etag (If-None-Match) answers 304 (nil raw) while it is
+// current.
+func (c *Client) CoreManifest(ctx context.Context, etag string) (raw json.RawMessage, newETag string, err error) {
+	var hdr map[string]string
+	if etag != "" {
+		hdr = map[string]string{"If-None-Match": etag}
+	}
+	a, err := c.send(ctx, http.MethodGet, "/link/manifest", nil, hdr)
+	if err != nil {
+		return nil, "", err
+	}
+	if a.status == http.StatusNotModified {
+		return nil, etag, nil
+	}
+	if !json.Valid(a.body) {
+		return nil, "", errors.New("the core's link manifest is not JSON")
+	}
+	return json.RawMessage(a.body), a.header.Get("ETag"), nil
+}
+
+// HARole is GET /ha/role: a node's role in its pair (public; a single
+// core answers paired=false, an older one 404).
+type HARole struct {
+	Paired bool   `json:"paired"`
+	Node   string `json:"node"`
+	Role   string `json:"role"`
+}
+
+// HARole asks the client's first node for its role, without the token.
+func (c *Client) HARole(ctx context.Context) (*HARole, error) {
+	cc := &Client{Endpoints: c.Endpoints[:1], Sleep: c.Sleep}
+	var r HARole
+	err := cc.do(ctx, http.MethodGet, "/ha/role", nil, &r)
+	c.Tried, c.Answered = cc.Tried, cc.Answered
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
 }
 
 // Pair exchanges the code for the link token.
@@ -365,6 +515,8 @@ type DNSAnswer struct {
 	Manifest    json.RawMessage
 	ETag        string
 	NotModified bool
+	// Node is the key of the node that answered.
+	Node string
 }
 
 // DNS reads the DNS manifest. etag (If-None-Match) answers 304 while it
@@ -382,7 +534,7 @@ func (c *Client) DNS(ctx context.Context, etag string, wait int) (*DNSAnswer, er
 	if err != nil {
 		return nil, err
 	}
-	out := &DNSAnswer{ETag: a.header.Get("ETag")}
+	out := &DNSAnswer{ETag: a.header.Get("ETag"), Node: c.Answered}
 	if a.status == http.StatusNotModified {
 		out.NotModified = true
 		if out.ETag == "" {

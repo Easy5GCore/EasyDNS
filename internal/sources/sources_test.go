@@ -333,7 +333,9 @@ func TestConflictBetweenTwoCores(t *testing.T) {
 	}
 	job, err = r.svc.Approve(r.ctx, srcA.ID, admin)
 	if err != nil || job == 0 {
-		t.Fatalf("approve: %d %v", job, err)
+		tv, _ = r.svc.Telecom(r.ctx)
+		t.Fatalf("approve: %d %v (deploys %d→%d, chf %v, last %+v, conflicts %+v)", job, err, n, r.dns.deployCount(),
+			r.dns.records(zone5GC, "chf", "A"), tv.LastDeploy, tv.Conflicts)
 	}
 	if got := r.dns.records(zone5GC, "chf", "A"); !slices.Equal(got, []string{"192.0.2.120"}) {
 		t.Fatalf("chf %v", got)

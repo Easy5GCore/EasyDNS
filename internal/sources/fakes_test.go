@@ -462,7 +462,10 @@ type rig struct {
 	ctx     context.Context
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { t.Helper(); return newRigWith(t, nil) }
+
+// newRigWith is newRig with its options changed by edit.
+func newRigWith(t *testing.T, edit func(o *Options)) *rig {
 	t.Helper()
 	pl := dnsplan.Default()
 	pl.Server.Listeners = append(pl.Server.Listeners, dnsplan.Listener{Address: "198.51.100.53", Port: 53, Role: dnsplan.RoleAuth})
@@ -472,6 +475,9 @@ func newRig(t *testing.T) *rig {
 	r.svc = New(Options{Store: r.store, Secrets: r.secrets, DNS: dns, PeerName: "dns1.example.net", Version: "test",
 		Heartbeat: 100 * time.Millisecond, Reconcile: time.Hour, Wait: 1, Backoff: 20 * time.Millisecond, BusyRetry: 20 * time.Millisecond,
 		JobPoll: 10 * time.Millisecond})
+	if edit != nil {
+		edit(&r.svc.o)
+	}
 	dns.checks, dns.hook = r.svc.Checks, r.svc.DraftHook
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
