@@ -31,6 +31,11 @@ Everyone who uses EasyDNS signs in with their own account, and what they may do 
 | `config.advanced` | Edit configuration files directly (Advanced mode) and change secrets |
 | `network.read` | View host networking |
 | `network.write` | Change host networking and the firewall |
+| `dns.read` | View the DNS plan (zones, records, server settings), its history and named's state |
+| `dns.write` | Change the DNS plan draft and manage TSIG keys (their secrets are write-only) |
+| `dns.deploy` | Deploy the DNS plan to named and roll it back |
+| `sources.read` | View the paired appliances and the telecom records, conflicts and held changes they bring |
+| `sources.write` | Pair and unpair appliances, sync them now, rotate their link tokens and set their deploy policy |
 | `jobs.read` | View jobs and their progress |
 | `backup.full` | Create, download, schedule and restore full backups (they hold every secret: the encryption key, TSIG and DNSSEC keys) |
 
@@ -42,7 +47,7 @@ These roles are built in; they are marked **built-in** and can't be changed or d
 |---|---|---|
 | **admin** | Full control, including users, Advanced mode and backups | All |
 | **operator** | Day-to-day operation: services, settings, DNS, network | Everything except `system.write`, `system.power`, `users.manage`, `config.advanced` and `backup.full` |
-| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `network.read`, `jobs.read` |
+| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `network.read`, `jobs.read`, `dns.read`, `sources.read` |
 | **automation-readonly** | Machines: read everything, change nothing | Every `.read` permission, `audit.read` included |
 
 Note that the **viewer** role can read logs, which contain client addresses and the names they looked up, but not the audit log.

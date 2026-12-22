@@ -3,7 +3,7 @@ title: DNS setup wizard
 summary: The guided first DNS configuration: mode, listeners, resolver, a first zone, review and deploy; its defaults, and running it again later.
 order: 5
 routes: [/dns-setup]
-tags: [setup, wizard, first run, DNS setup, standalone, Easy5GCore, integrated, pairing, listeners, resolver, recursion, forwarders, first zone, reverse zone, glue, deploy, start named]
+tags: [setup, wizard, first run, DNS setup, standalone, Easy5GCore, integrated, pairing, pairing link, EasyOpen5GS, listeners, resolver, recursion, forwarders, first zone, reverse zone, glue, deploy, start named]
 ---
 
 The DNS setup (`/dns-setup`) builds a first DNS configuration in a few steps and deploys it. It writes nothing of its own: each step edits the shared DNS draft, the same one the [Zones](/zones), [DNS server](/server) and [DNSSEC](/dnssec) pages edit, and its last two steps are the [Review and Deploy](/docs/dns/deployments-and-rollback) of the Deployments page. BIND starts at that first deployment: until then it is installed, stopped and disabled.
@@ -18,7 +18,7 @@ Nothing forces you through it: you can build the configuration on the DNS pages 
 
 ## The page
 
-Before the first deployment it is titled **Set up your DNS server**; afterwards **DNS setup**, with the time of the deployment in force. The six steps are tabs: **1 Mode**, **2 Listeners**, **3 Resolver**, **4 First zone**, **5 Review**, **6 Deploy**. **Back** and **Next** move through the first four, but you can click any step; no step blocks the next. **History** is at the top right.
+Before the first deployment it is titled **Set up your DNS server**; afterwards **DNS setup**, with the time of the deployment in force. The six steps are tabs: **1 Mode**, **2 Listeners**, **3 Resolver**, **4 First zone**, **5 Review**, **6 Deploy**; in Integrated mode **Appliances** comes after **Resolver** (seven steps). **Back** and **Next** move through the steps before Review, but you can click any step; no step blocks the next. **History** is at the top right.
 
 The bottom bar shows **deployed** or **not deployed**, **saved, not deployed**, **unsaved changes** or **read-only**, and:
 
@@ -49,7 +49,7 @@ Going straight through and deploying therefore gives a resolver for this host al
 | **Standalone DNS server** (default) | EasyDNS is this network's DNS server on its own: authoritative for the zones you add, a resolver for your clients, or both. |
 | **Easy5GCore DNS (integrated)** | The central telecom DNS of paired EasyOpen5GS and EasyIMS appliances, which hand their local DNS over to it. |
 
-Pairing with EasyOpen5GS and EasyIMS, and taking over their local DNS, comes in a later release. For now both choices set up the same standalone server, and the choice only changes the explanations; it isn't stored. Set up listeners, a resolver and zones now: pairing later keeps them.
+Integrated mode adds the [Appliances](#appliances-integrated-mode) step, where you pair the EasyOpen5GS cores. EasyIMS pairing, and taking over the appliances' local DNS, come in a later release. The choice isn't stored: you can pair later on [Integrations](/integrations), and the listeners, resolver and zones you set up stay.
 
 When a configuration is already deployed, this step says so: the setup changes the saved draft step by step, and Review shows exactly what changes before anything is deployed.
 
@@ -81,6 +81,12 @@ Listeners in the draft that aren't host addresses now show on their own rows, wi
 **Who may query**: the clients allowed to ask this server anything at all, its own zones included. Empty = anyone: right for an authoritative server on the Internet; limit it for a private resolver (**Only localhost and localnets**).
 
 ACLs, zone transfers and every other option are on [DNS server](/server?tab=recursion).
+
+## Appliances (Integrated mode)
+
+In Integrated mode only, after Resolver. Paste one or more pairing links made on EasyOpen5GS (**IMS & voice → Pair → EasyDNS**), choose the policy and pair. Each paired core is listed with its state and the zones and records it brings. The draft is saved before pairing and read again afterwards: the sync merges the cores' zones into it at once, so the next steps and Review include them. Skipping the step is fine: pair later on [Appliances](/integrations). See [Integrations: paired appliances](/docs/dns/integrations) for the link, the states, the policy and high-availability cores.
+
+Give EasyDNS an authoritative listener on an address the cores reach (step 2): the cores' name-server records point there.
 
 ## 4. First zone
 

@@ -33,10 +33,10 @@ A **record set** is every record of one type at one name, with one TTL: the unit
 | Origin | Meaning |
 |---|---|
 | **Admin** | Typed in by an administrator, here or through the API. Every set you add is Admin. |
-| **Generated** | Made by EasyDNS from a paired appliance's telecom facts; sync keeps it up to date. |
+| **Generated** | Made by EasyDNS from a paired appliance's telecom facts; sync keeps it up to date (see [Telecom DNS](/docs/dns/telecom-dns)). |
 | **Imported** | Read from a paired appliance's own DNS during the handover; sync keeps it up to date. |
 
-Generated and imported sets arrive with the Easy5GCore integration (pairing comes in a later release); the pages already handle them. They are read-only. **Override** pins one so you can edit it: sync then never changes or removes it, and its origin stays to say where it came from (**Pinned**). **Unpin** hands it back to sync, which replaces it at its next run with what it generates or imports: your edits to it are lost.
+Generated sets arrive with the Easy5GCore integration, from the [paired appliances](/docs/dns/integrations); imported sets come with the handover, in a later release. They are read-only. **Override** pins one so you can edit it: sync then never changes or removes it, and its origin stays to say where it came from (**Pinned**). **Unpin** hands it back to sync, which replaces it at its next run with what it generates or imports: your edits to it are lost.
 
 **Scope.** With views (see [DNS server › Views](/docs/dns/dns-server#views)), a set is **Global** (served in every view of the zone) or **Host-local** (served only in the views listed with the set). A zone with any host-local set gets its own zone file per view (`db.<zone>.<view>`); otherwise it is defined once and shared between its views.
 
@@ -116,7 +116,7 @@ Row actions:
 | **Edit** (pencil) | Admin and pinned sets, with `dns.write`. **View** (eye) otherwise, and always for DNSKEY. |
 | **Override** (pin) | Generated or imported sets that aren't pinned. |
 | **Unpin** | Pinned generated or imported sets. |
-| **Delete** (trash) | Every set that isn't locked to sync. Deleting a generated or imported set lasts only until sync adds it again, unless the source stops producing it. |
+| **Delete** (trash) | Every set that isn't locked to sync. Deleting a generated set lasts only until the draft is saved: sync adds it again, unless the source stops producing it. |
 
 ### The record set dialog
 

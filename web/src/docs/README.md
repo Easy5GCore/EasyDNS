@@ -19,7 +19,7 @@ the rules below.
 - Sections, in order (directory = section id), each with its pages in order:
   - `getting-started` (order 1): overview, install, first-setup
   - `dns` (order 2): zones-and-records, dns-server, dnssec, deployments-and-rollback,
-    setup-wizard, lookup (telecom DNS and the integrations get their pages when those land)
+    setup-wizard, lookup, integrations, telecom-dns
   - `network` (order 3): interfaces-and-addresses, firewall, changes-and-rollback, routing,
     dynamic-routing
   - `operations` (order 4): configuration-and-deploy, components (one guide for every
