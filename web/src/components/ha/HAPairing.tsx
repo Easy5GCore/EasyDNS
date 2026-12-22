@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Link2, Play, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
-import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import {
   ADDR_KEYS,
@@ -25,7 +24,7 @@ import { Badge, Button, Callout, Card, CardHeader, Confirm, Field, Input, Segmen
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { HelpLabel, useNow } from "@/components/ha/HAStatus";
 import { Code } from "@/components/ha/HAActions";
-import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, useHAPairing, useHAPrerequisites, type HAPairing } from "@/components/ha/shared";
+import { HAErrorBox as ErrorBox, PRODUCT, ProgressSteps, useHAPairing, useHAPrerequisites, useHAWrite, type HAPairing } from "@/components/ha/shared";
 
 type Session = Schemas["HAPairSession"];
 type Offer = Schemas["HAOffer"];
@@ -190,8 +189,7 @@ export function HAPairingTab({ paired, role, mode: initial }: { paired: boolean;
 
 function JoinPanel({ p }: { p: HAPairing }) {
   const qc = useQueryClient();
-  const can = useCan();
-  const write = can(PERM.write);
+  const write = useHAWrite();
   const now = useNow();
   const [code, setCode] = useState<{ id: string; code: string } | null>(null);
   const make = useMutation({
@@ -322,8 +320,7 @@ function AddrFields({ side, value, onChange, errors, interfaces }: { side: "own"
 
 function MakePair({ local, mode }: { local: Local; mode: "pair" | "replace" }) {
   const qc = useQueryClient();
-  const can = useCan();
-  const write = can(PERM.write);
+  const write = useHAWrite();
   const [step, setStep] = useState(0);
   const [f, setF] = useState<PairForm>(() => ({
     peer_address: "",
@@ -495,8 +492,7 @@ function trimAll(a: AddrSet): AddrSet {
 
 function SessionView({ session: s }: { session: Session }) {
   const qc = useQueryClient();
-  const can = useCan();
-  const write = can(PERM.write);
+  const write = useHAWrite();
   const [confirm, setConfirm] = useState(false);
   const done = () => void qc.invalidateQueries({ queryKey: ["ha-pairing"] });
   const run = useMutation({ mutationFn: () => unwrap(api.POST("/ha/pairing/session/confirm")), onSuccess: done });

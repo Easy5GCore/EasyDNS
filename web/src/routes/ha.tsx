@@ -18,7 +18,8 @@ import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
 import { HAEvents } from "@/components/ha/HAEvents";
-import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, useHAEvents, useHAStatus } from "@/components/ha/shared";
+import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, useHAEvents, useHAStatus, useHAWrite } from "@/components/ha/shared";
+import { ManagedCallout } from "@/components/owner/Managed";
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
@@ -43,7 +44,7 @@ function describeHAChange(r: AuditEntry): { what: string; detail: string } {
  * again, the operation goes on from where it stopped.
  */
 function Unfinished() {
-  const can = useCan();
+  const haWrite = useHAWrite();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
@@ -73,7 +74,7 @@ function Unfinished() {
         title={kind === "dissolve" ? "The dissolve stopped half-way" : "The leave stopped half-way"}
         description="The identity is already off this node, so it reads as a single node, but not every step ran. Run it again: it goes on from where it stopped."
         actions={
-          can(PERM.write) && (
+          haWrite && (
             <Button variant="primary" onClick={() => setOpen(true)}>
               {kind === "dissolve" ? "Finish the dissolve" : "Finish the leave"}
             </Button>
@@ -175,6 +176,7 @@ export function HAPage() {
           />
         }
       />
+      <ManagedCallout area="ha" className="mb-4" />
       {!can(PERM.read) ? (
         <Callout tone="warn">This page needs the {PERM.read} permission.</Callout>
       ) : role.isLoading ? (

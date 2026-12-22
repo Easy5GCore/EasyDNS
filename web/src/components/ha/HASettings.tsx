@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { api, unwrap } from "@/lib/api";
-import { useCan } from "@/lib/auth";
 import { FILE_OWNER_HELP, isIPv4, settingsReview } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Dialog, Field, Input, PageActionBar, Spinner, Switch, Table, Td, Th, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { HelpLabel, Rows } from "@/components/ha/HAStatus";
 import { Code } from "@/components/ha/HAActions";
-import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, useHASettings, type HASettings, type Progress } from "@/components/ha/shared";
+import { HAErrorBox as ErrorBox, PRODUCT, ProgressSteps, useHASettings, useHAWrite, type HASettings, type Progress } from "@/components/ha/shared";
 
 type Change = { key: "upstream" | "transit_bfd"; label: string; run: (dry: boolean) => Promise<Progress> };
 
@@ -32,8 +31,7 @@ export function HASettingsTab() {
 
 function SettingsBody({ s }: { s: HASettings }) {
   const qc = useQueryClient();
-  const can = useCan();
-  const write = can(PERM.write);
+  const write = useHAWrite();
   const n = s.node;
   const [upstream, setUpstream] = useState(n.upstream_rid);
   const [bfd, setBfd] = useState(n.transit_bfd);

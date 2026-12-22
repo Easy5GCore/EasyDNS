@@ -2,13 +2,13 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, DatabaseBackup, ListChecks, LogOut, Replace, Unlink, Wrench } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
-import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtTime } from "@/lib/utils";
 import { switchoverBlock, switchoverWarning, SWITCHOVER_SECONDS, type HAStatusLike } from "@/lib/ha";
 import { DISSOLVE_PHRASE, forceReleasePhrase, pairDeployView, peerSilentNow, typedOK, type PairStateLike } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, Field, Input, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
-import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, type Progress } from "@/components/ha/shared";
+import { HAErrorBox as ErrorBox, PERM, PRODUCT, ProgressSteps, useHAWrite, type Progress } from "@/components/ha/shared";
+import { useOwnedNote } from "@/components/owner/useOwner";
 import { SyncButton } from "@/components/ha/PairDeploy";
 
 /** Code shows a command to run as root. */
@@ -25,8 +25,8 @@ export function Code({ children }: { children: string }) {
  */
 export function HAActions({ status, pair, maintenanceReason, onReplace }: { status: HAStatusLike; pair: PairStateLike | null; maintenanceReason: string; onReplace: () => void }) {
   const qc = useQueryClient();
-  const can = useCan();
-  const write = can(PERM.write);
+  const write = useHAWrite();
+  const managed = useOwnedNote("ha");
   const dep = pairDeployView(pair);
   const s = status;
   const active = s.role === "active";
@@ -90,7 +90,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
 
   return (
     <SystemTabStack>
-      {!write && <Callout tone="info">The actions need the {PERM.write} permission (admin role). This list shows what each does.</Callout>}
+      {!write && !managed && <Callout tone="info">The actions need the {PERM.write} permission (admin role). This list shows what each does.</Callout>}
 
       <Card>
         <CardHeader

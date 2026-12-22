@@ -1,11 +1,10 @@
 import { RefreshCw } from "lucide-react";
-import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import { ageText } from "@/lib/ha";
 import { ZONE_COMPARE, pairDeployView, reasonCode, renderState, syncNeeded, zoneCompare, type PairStateLike } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Empty, Table, Td, Th, Tip } from "@/components/ui";
 import { HelpLabel, Rows, useNow, type Row } from "@/components/ha/HAStatus";
-import { HAErrorBox, PERM, useStandbySync } from "@/components/ha/shared";
+import { HAErrorBox, useHAWrite, useStandbySync } from "@/components/ha/shared";
 
 /**
  * SyncButton is Bring the standby up to date (POST /ha/standby/sync): the
@@ -13,9 +12,9 @@ import { HAErrorBox, PERM, useStandbySync } from "@/components/ha/shared";
  * offered on the active node to users with ha.write.
  */
 export function SyncButton({ active, primary }: { active: boolean; primary?: boolean }) {
-  const can = useCan();
+  const write = useHAWrite();
   const sync = useStandbySync();
-  if (!can(PERM.write)) return null;
+  if (!write) return null;
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <Tip content={active ? "Ask the standby to render the DNS version in force now" : "Ask from the active node"}>

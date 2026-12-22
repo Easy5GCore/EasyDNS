@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { ApiError, api, unwrap, type Schemas } from "@/lib/api";
 import { haErrorHelp, pairDeployView, progressView, stepTone, type PairStateLike, type ProgressLike } from "@/lib/hapage";
 import { HA_READ, HA_WRITE } from "@/lib/permissions";
+import { useCan } from "@/lib/auth";
+import { useOwnedNote } from "@/components/owner/useOwner";
 import { Badge, ErrorBox } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +24,13 @@ export const PRODUCT = { name: "EasyDNS", agent: "easydns-agent", what: "DNS" };
 
 /** The permissions the page checks (the server enforces them). */
 export const PERM = { read: HA_READ, write: HA_WRITE };
+
+/** useHAWrite: the HA page's controls are on (ha.write, and no EasyOpen5GS owns the node: then only its owner token changes HA). */
+export function useHAWrite(): boolean {
+  const can = useCan();
+  const managed = useOwnedNote("ha");
+  return can(PERM.write) && !managed;
+}
 
 export function useHAStatus(poll = 2_000) {
   return useQuery({ queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
