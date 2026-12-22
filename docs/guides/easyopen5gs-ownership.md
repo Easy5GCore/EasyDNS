@@ -5,9 +5,8 @@ builds the core's side: the owner code the operator pastes, the claim that prove
 the core makes afterwards and in what order, and what changes when EasyDNS runs as an HA pair. The OpenAPI
 spec (`api/openapi.json`, tag `owner`) has every operation and field; this guide says how they fit together.
 
-> [!NOTE]
-> The high-availability endpoints are being built in parallel. They are named here by their role, with
-> their paths marked *(per feat/ha)*; the paths are reconciled when the branches merge.
+The high-availability operations are in [the HA guide](high-availability.md) (`api/openapi.json`, tag
+`ha`); this guide gives the calls the core makes and their request shapes.
 
 ## Contents
 
@@ -17,6 +16,7 @@ spec (`api/openapi.json`, tag `owner`) has every operation and field; this guide
 - [After the claim: the owner token and the owned areas](#after-the-claim-the-owner-token-and-the-owned-areas)
 - [The orchestration, step by step](#the-orchestration-step-by-step)
 - [An EasyDNS HA pair and the owner token](#an-easydns-ha-pair-and-the-owner-token)
+- [Operating the pair](#operating-the-pair)
 - [Later changes](#later-changes)
 - [Problem codes](#problem-codes)
 - [Security notes](#security-notes)
@@ -183,7 +183,7 @@ enforced in the API:
 | Area | Operations |
 |---|---|
 | `network` | `POST /network/apply`, `POST /network/transactions/{id}/confirm` and `/revert`, `DELETE /network/restored`, `POST /history/network/versions/{id}/preview` and `/rollback` (the network history's `can_rollback` is false for anyone else) |
-| `ha` | every `ha.write` operation *(per feat/ha)* |
+| `ha` | every `ha.write` operation: `POST` and `DELETE /ha/pairing/offer`, `GET /ha/pairing/peer-certificate`, `POST` and `DELETE /ha/pairing/session`, `POST /ha/pairing/session/confirm` and `/retry`, `POST /ha/switchover`, `/ha/maintenance`, `/ha/reseed`, `/ha/force`, `/ha/dissolve`, `/ha/leave/finish`, `/ha/standby/sync`, `PUT /ha/settings/upstream` and `/transit-bfd`; on a standby, `POST /api/v1/ha/leave` |
 | `sources` | `POST /sources/pair`, `DELETE /sources/{id}`, `POST /sources/{id}/rotate`, `PUT /sources/{id}/policy`, `POST /telecom/held/{id}/approve`, `POST /telecom/conflicts/resolve` |
 | `handover` | reserved for EasyDNS-side handover operations (none yet) |
 
@@ -206,29 +206,60 @@ both core nodes in `nodes` and `caller_addresses`.
 On each node, with its own token:
 
 1. `GET /network`: the model and live state (interfaces, addresses, routes, routing).
-2. Change the model: the transit interface and OSPF (area 0, the EasyDNS /24), the node loopback (ns1 on
-   node a, ns2 on node b), and on a pair `ha0` and the floating service addresses *(the HA part of the
-   model per feat/ha)*.
-3. `POST /network/preview` with the model: problems and warnings, no side effects.
-4. `POST /network/apply` with `{"model": ..., "acknowledge": true, "timeout_sec": 180}`: the change is
-   applied and **reverted unless confirmed** before the deadline. 422 on problems, 409 on unacknowledged
-   warnings or another pending change.
+2. Change the model: the transit interface and OSPF (area 0, priority 0, the EasyDNS /24), the node
+   loopback /32 on `dummy-loopback` announced into OSPF (ns1 on node a, ns2 on node b), and the floating
+   service /32s on their dummies announced into OSPF (the authoritative and recursive addresses, adopted
+   legacy DNS addresses). The pair link `ha0` is not in the model: the pairing makes it. A fresh node b
+   needs no model of its own (step c replicates node a's); give it only what it needs to be reached.
+3. `POST /network/preview` with the model (`?pair=true` on node a of a pair to be: what a pair needs is
+   a problem, not a warning): problems and warnings, no side effects.
+4. `POST /network/apply` with `{"model": ..., "acknowledge": true, "timeout_sec": 180}` (and
+   `"for_pair": true` on node a): the change is applied and **reverted unless confirmed** before the
+   deadline. 422 on problems, 409 on unacknowledged warnings or another pending change.
 5. Reach the node again (on its new address if the management address changed) and
    `POST /network/transactions/{id}/confirm`. `GET /network/transactions` shows its state.
 
 ### c. Form the EasyDNS HA pair (core pair only)
 
-Node a is the node the pair is made from; node b joins it and takes node a's database.
+Node a is the node the pair is made from; node b joins it and takes node a's database. Both nodes must
+have the same owner: claim both first (step a). A pairing of an owned node with an unowned one, or with a
+node another core owns, fails its check "Both nodes have the same owner".
 
-1. Node b, token B: make its HA join code *(per feat/ha: `POST /ha/pairing/offer`)*. The answer shows the
-   join code once, with node b's certificate fingerprint.
-2. Node a, token A: check the pairing against node b's address, fingerprint and join code
-   *(per feat/ha: `POST /ha/pairing/session`)*, read the pre-checks and the dry run, then run it
-   *(per feat/ha: `POST /ha/pairing/session/confirm`)*.
-3. Follow the join: node a's pairing state *(per feat/ha: `GET /ha/pairing`)* and node b's public join
-   progress *(per feat/ha: `GET /ha/pairing/progress`)* until it is done, then the pair's status
-   *(per feat/ha: `GET /ha/status`)*.
-4. Switch to the pair's token: [node b's token is gone](#an-easydns-ha-pair-and-the-owner-token).
+1. Check both nodes: `GET /ha/prerequisites?upstream_rid=<the upstream router ID>` on node a
+   (`ready_to_pair` true), then `GET /ha/prerequisites?transit_interface=<node a's network.transit_interface>&version=<node a's version>`
+   on node b (`ready_to_join` true). Each check's `needed_for` says which side needs it.
+2. Node b, token B: `POST /ha/pairing/offer` (no body). 200 with `code` (shown once: 15 minutes, used once,
+   burnt after five wrong proofs), `fingerprint` (node b's HTTPS certificate, the one the core already pins
+   for node b), `wireguard_public_key`, `hostname`, `management` and `expires`. A new offer replaces an open
+   one; `DELETE /ha/pairing/offer` cancels it.
+3. Node a, token A: `POST /ha/pairing/session`:
+
+   ```json
+   {
+     "mode": "pair",
+     "peer_address": "192.0.2.12",
+     "fingerprint": "<node b's fingerprint>",
+     "code": "<node b's code>",
+     "upstream_rid": "198.51.100.1",
+     "own":  {"management": "192.0.2.11", "transit": "198.51.100.11", "loopback": "203.0.113.11", "link": "203.0.113.251"},
+     "peer": {"management": "192.0.2.12", "transit": "198.51.100.12", "loopback": "203.0.113.12", "link": "203.0.113.252"}
+   }
+   ```
+
+   `own` and `peer` need only the addresses: EasyDNS fills the ids (`a`, `b`), the hostnames and the
+   WireGuard keys (node a's own, node b's from its authenticated hello); given, they must match. The
+   answer is the session: `phase` `checked`, `checks` (each `name`, `ok`, `warning`, `detail`), `plan`
+   (the dry run's steps) and `peer` (node b as it describes itself, its `owner` included). Nothing has
+   changed yet. A check that failed and is not a warning blocks the next step.
+4. Node a, token A: `POST /ha/pairing/session/confirm` (no body): the pairing runs in the background
+   (`phase` `running`; stages `adopt`, `bundle`, `send`, `join`). Node a keeps serving DNS throughout.
+5. Follow it: `GET /ha/pairing` on node a (`session.phase` `done` or `failed`, `session.local` and
+   `session.remote` with each side's steps) and `GET /ha/pairing/progress` on node b (public, no token:
+   the join's steps; it keeps answering through node b's restart into the standby). On `failed`,
+   `POST /ha/pairing/session/retry` on node a goes on from the stage that failed.
+6. When done: `GET /ha/status` on node a shows `paired` true and `status.role` `active`, and the peer as
+   `standby`; `GET /ha/role` (public) on either node says which node it is and its role.
+7. Switch to the pair's token: [node b's token is gone](#an-easydns-ha-pair-and-the-owner-token).
 
 ### d. Register the core as an EasyDNS source
 
@@ -248,8 +279,12 @@ Node a is the node the pair is made from; node b joins it and takes node a's dat
    `POST /telecom/held/{source id}/approve` deploys the newest revision. Under `auto` they deploy at once.
 3. Verified when: `GET /sources/{id}` shows `state` `linked`, `held` false and `accepted_revision` equal to
    `revision`; `GET /dns/status` shows `deployed` true and `pending` false; and on a pair, the standby
-   answers the same version *(per feat/ha: the pair object of `GET /ha/status`)*. `POST /dns/lookup` asks
-   named for a name.
+   answers the same version: `GET /ha/status` on the active node has `pair` with `degraded` false, `version`
+   (the version in force), `zones` (the zones the active node verified, with their serials) and `standby`
+   (the standby's last render: `state` `done`, the same `version`, its `zones` with the same serials).
+   While degraded, `reason_code` says why (`peer_lost`, `unreachable`, `render_failed`,
+   `replication_behind`, `serial_mismatch`, `timeout`); `POST /ha/standby/sync` asks the standby to render
+   the version in force again once the cause is fixed. `POST /dns/lookup` asks named for a name.
 
 ### f. Hand over
 
@@ -272,7 +307,8 @@ false: treat the node as released.
 
 When node b joins node a, node b's database is replaced by node a's: **node a's database wins**.
 
-- Node b's owner record and token B are gone. Token B answers 401 `auth.token_invalid` on both nodes.
+- Node b's owner record and token B are gone. Token B answers 401 `auth.token_invalid` on both nodes
+  (EasyDNS knows a token only by its hash in the database, and node b's database is now node a's).
 - The pair's owner record is node a's (the same core, since the core claimed both), and the pair's token is
   token A. It works on whichever node is active; the standby answers 503 `ha.standby` to everything but its
   public endpoints.
@@ -283,11 +319,28 @@ How the core learns it and what it holds:
 1. When the join is done, call the pair's API with token A: `GET /owner` answers `owner.token_prefix` equal
    to token A's prefix and `instance_id` equal to node a's (both nodes report it from now on).
 2. Drop token B and keep token A as the pair's token, with both nodes' addresses and fingerprints.
-3. Call the active node; on 503 `ha.standby` or a transport error, try the other one. The signed node list
-   *(per feat/ha: `GET /ha/endpoint`, public, also served by the standby)* names them.
+3. Call the active node; on 503 `ha.standby` or a transport error, try the other one. `GET /ha/role`
+   (public, both nodes) says which node answers and its role; `GET /ha/endpoint` (public, also served by
+   the standby) is the node's signed API record (URL, CA certificate, a MAC under the pair key).
 
 If the core ever receives 401 `auth.token_invalid` with token A after a pair change, read `GET /owner` with
 the other token it still holds (if any) before asking the operator for a new code.
+
+## Operating the pair
+
+All with the pair's token, on the active node unless said otherwise. Each answers as in the API reference;
+the High availability page shows the same.
+
+| What | Call |
+|---|---|
+| State | `GET /ha/status`: `status` (role, term, health, alerts, heartbeats, replication, maintenance), the peer as this node last heard it, and `pair` (the pair deploy, above) |
+| Switchover | `POST /ha/switchover` (no body): `{"accepted": true, "reason": ...}`; the standby takes over within seconds. Follow `GET /ha/role` on both nodes |
+| Maintenance | `POST /ha/maintenance` with `{"on": true, "reason": "upgrade"}`, then `{"on": false}`: no automatic failover while on |
+| Re-seed the standby | `POST /ha/reseed` (no body): the standby archives its data and is seeded again from the active node |
+| Bring the standby up to date | `POST /ha/standby/sync` (no body): the pair deploy's state with the standby's new report |
+| Dissolve | power the standby off, then `POST /ha/dissolve` with `{"dry_run": true}` (the steps), then `{"dry_run": false, "confirm": "dissolve the pair"}`; follow `GET /ha/operation`. The active node stays as a single node, its DNS plan converted for it (node roles and the pair's name servers out) |
+| Leave (on the standby) | `POST /api/v1/ha/leave` on the standby with the token as the bearer and `{}` (or `{"dry_run": true}`; `{"force": true, "confirm": "leave the pair"}` when the peer is silent): the standby leaves and serves nothing afterwards |
+| Replace a failed node | `POST /ha/pairing/offer` on the replacement (its own token: claim it first), then `POST /ha/pairing/session` on the active node with `{"mode": "replace", "peer_address": ..., "fingerprint": ..., "code": ...}` and confirm as in step c |
 
 ## Later changes
 
@@ -331,7 +384,7 @@ Afterwards:
 | 401 | `auth.token_invalid` | the token is unknown (released, or replaced by the pair's) |
 | 401 | `auth.token_revoked` | the token was rotated |
 | 401 | `auth.source_not_allowed` | the call came from outside `caller_addresses` |
-| 503 | `ha.standby` | an EasyDNS standby *(per feat/ha)*: call the active node |
+| 503 | `ha.standby` | an EasyDNS standby: call the active node (`GET /ha/role` names it) |
 
 ## Security notes
 
