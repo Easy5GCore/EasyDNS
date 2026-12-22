@@ -15,7 +15,7 @@ version from it and takes over the active role within seconds when the active no
 a switchover. A pair needs a routed (L3) installation.
 
 Clients that hold both name servers (NS records, resolvers, two DNS slots) see no failover gap.
-Clients that hold one floating address go unanswered for about 20 s on a switchover, 37 to 45 s
+Clients that hold one floating address go unanswered for about 20 s on a switchover, 40 to 55 s
 when the active node crashes.
 
 ## Concepts
@@ -42,6 +42,10 @@ the pair link, so it never signs or takes updates on its own. The DNSSEC key dir
 to the standby, so a promoted node signs with the same keys and the DS records at the parent stay
 valid. The other zones are rendered on both nodes from the same plan, with the same serials.
 
+Send dynamic updates to the authoritative floating address, which is always on the active node:
+the standby refuses them. The zone's SOA names `ns1` (node a) as its primary, so an updater that
+finds its server from the SOA would reach the standby whenever node b is active.
+
 ## The pair deploy
 
 A deploy runs on the active node first (deploy and verify, as on a single node). Then the active
@@ -50,6 +54,9 @@ reached it, and reads its report: the state (started, done, failed), the version
 serves with their serials, what it did and the error. A standby that fails or lags marks the pair
 **degraded**, with the reason and the time: the active node serves on and is never rolled back
 for it, but a failover now would serve the standby's older version.
+
+The standby renders the plan, not the active node's files: changes made by hand to `/etc/bind` on
+one node are not carried to the other. Make lasting changes in the plan.
 
 The Overview shows a degraded pair in a red banner and in the **Pair deploy** card. Fix the cause,
 then **Bring the standby up to date** (Overview or Actions): the standby renders the version in

@@ -374,8 +374,15 @@ none starts while the node is active.
 
 Only one node may write a signed or a dynamic zone. The active node serves them as primaries. The
 standby serves them as **secondaries of the active node**, transferred over the pair link with an
-internal TSIG key (`easydns-ha`, hmac-sha256, generated for the pair and never shown). Send dynamic
-updates to the active node (or a floating address); the standby's copy follows by zone transfer.
+internal TSIG key (`easydns-ha`, hmac-sha256, generated for the pair and never shown).
+
+Send dynamic updates to the authoritative floating address: it is always on the active node, and the
+standby's copy follows by zone transfer. The standby refuses updates (it holds the zone as a
+secondary and does not forward them). The zone's SOA names node a's name server (`ns1`) as its
+primary, so an updater that finds its server from the SOA reaches the standby whenever node b is
+active: give it the floating address. The updates made on the active node stay across a switchover
+or a failover: the promoted node serves the zone from its own copy, and it signs a signed zone with
+the same keys and a serial above its copy's.
 
 The DNSSEC key directory (`/var/lib/bind/easydns/keys`) is copied from the active node to the
 standby over the pair link every 30 seconds (file sync, TCP 7845, a token derived from the pair key).
@@ -398,6 +405,11 @@ Then the active node asks the standby, over the pair link, to render the same ve
 3. The standby reports: the state (`started`, `done` or `failed`), the version, the zones it serves
    with their serials, one line per step, and the error. The active node waits up to 180 seconds
    for the report.
+
+The standby renders the plan, not the active node's files: changes made by hand to the files in
+`/etc/bind` on one node (the configuration history's merged edits) are not carried to the other
+node, and the standby's render replaces its own `/etc/bind` files whole. Make lasting changes in the
+plan, so both nodes serve them.
 
 A standby that fails or lags marks the pair **degraded**, with the reason and since when. The
 active node is never rolled back: it serves the new version, and the standby serves the version it
@@ -424,7 +436,7 @@ token (derived from the pair key on both nodes, never shown). Elsewhere it answe
 | Event | The floating addresses | Each node's own address |
 |---|---|---|
 | Planned switchover (Actions › Switch over, `POST /api/v1/ha/switchover`) | Move to the standby; a gap of about 20 seconds. | Answer throughout. |
-| The active node crashes | Move to the standby once it is eligible and exclusive; a gap of about 37 to 45 seconds. | The failed node's address goes silent; the other node's answers throughout. |
+| The active node crashes | Move to the standby once it is eligible and exclusive; a gap of about 40 to 55 seconds. | The failed node's address goes silent; the other node's answers throughout. |
 | Forced release with no successor | Go unanswered. | Answer throughout. |
 
 So clients that hold both name servers (the zones' NS records, core resolvers with `ns1` and `ns2`,
