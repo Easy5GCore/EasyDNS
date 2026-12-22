@@ -494,7 +494,7 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "identity.management": "The address the web UI and SSH use; the second heartbeat path runs between the two management addresses.",
   "identity.transit": "The node's address on the transit network to the upstream router; OSPF runs here and WireGuard carries the pair link over it.",
   "identity.loopback":
-    "The node's own /32 on lo, its OSPF router ID. It never moves and is always announced: named answers on it on both nodes (ns1 on node a, ns2 on node b), whichever node is active.",
+    "The node's own loopback /32 on dummy-loopback, its name server address (ns1 on node a, ns2 on node b). It never moves and is always announced into OSPF: named answers on it on both nodes, whichever node is active.",
   "identity.link": "The node's address inside the pair link (ha0): heartbeats, replication, file sync, zone transfers to the standby and the pair deploy.",
   "identity.wireguard_public_key": "The node's WireGuard public key for the pair link. The private key stays on the node, root only.",
   // Pair-wide settings.
@@ -525,12 +525,12 @@ export const HA_FIELD_HELP: Record<string, string> = {
     "The SHA-256 fingerprint of the joining node's HTTPS certificate, from its Pairing tab. This node connects only to a server with this certificate: compare it character by character.",
   code: "The one-time join code from the joining node's Pairing tab: 15 minutes, used once, burnt after five wrong attempts. It never crosses the network: it keys the proof and the sealed bundle.",
   "own.management": "This node's management address (the address this page was opened at, normally).",
-  "own.transit": "This node's address on the transit network; it must be on one of this host's interfaces.",
-  "own.loopback": "This node's OSPF router ID /32 on lo: its own name server address (ns1), always announced.",
+  "own.transit": "This node's address on the transit network (also its OSPF router ID); it must be on one of this host's interfaces.",
+  "own.loopback": "This node's own loopback /32 (on dummy-loopback): its name server address (ns1), always announced into OSPF.",
   "own.link": "This node's address inside the pair link: any unused /32, outside every network EasyDNS routes.",
   "peer.management": "The joining node's management address.",
   "peer.transit": "The joining node's address on the same transit network; the joining node must have the transit interface of the same name.",
-  "peer.loopback": "The joining node's OSPF router ID /32: its own name server address (ns2).",
+  "peer.loopback": "The joining node's own loopback /32: its name server address (ns2), always announced into OSPF.",
   "peer.link": "The joining node's address inside the pair link.",
   // Status rows.
   "status.role":
@@ -565,6 +565,9 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "pair.degraded":
     "The standby does not serve the DNS version in force: its render failed or is behind. The active node serves on and is not rolled back; a failover now would serve the standby's older version.",
   "pair.reason": "Why the pair is degraded, as the active node recorded it.",
+  "pair.reason_code": "Why the pair is degraded, as a code a script can act on (each code is explained where it shows); empty when the pair is not degraded.",
+  "pair.zones":
+    "The zones the active node serves as their primary in the version in force, with the serials it verified. The pair deploy card compares them with the standby's serials zone by zone.",
   "pair.since": "Since when the pair is degraded.",
   "pair.standby": "The last render report the active node got from its standby.",
   "pair.standby.id": "The render request's id, chosen by the active node (empty for a render the standby's timer started).",
@@ -699,6 +702,31 @@ export interface DiagramIdentity {
   loopback?: string;
   link?: string;
   management?: string;
+}
+
+/** The node addresses GET /ha/role reports (public: the standby page has no settings). */
+export interface RoleAddresses {
+  paired: boolean;
+  node: string;
+  peer_management?: string;
+  loopback?: string;
+  link?: string;
+  peer_loopback?: string;
+  peer_link?: string;
+}
+
+/** roleIdentities makes the two nodes' identities from GET /ha/role (undefined on a single node). */
+export function roleIdentities(r: RoleAddresses | null | undefined): DiagramIdentity[] | undefined {
+  if (!r?.paired || !r.node) return undefined;
+  const peer = r.node === "a" ? "b" : "a";
+  const self: DiagramIdentity = { id: r.node };
+  if (r.loopback) self.loopback = r.loopback;
+  if (r.link) self.link = r.link;
+  const other: DiagramIdentity = { id: peer };
+  if (r.peer_loopback) other.loopback = r.peer_loopback;
+  if (r.peer_link) other.link = r.peer_link;
+  if (r.peer_management) other.management = r.peer_management;
+  return [self, other];
 }
 
 export interface DiagramNotice {
@@ -856,9 +884,84 @@ export interface RenderStatusLike {
 export interface PairStateLike {
   degraded: boolean;
   reason?: string;
+  reason_code?: string;
   since?: string;
   version: number;
+  zones?: ZoneSerialLike[];
   standby?: RenderStatusLike | null;
+}
+
+/** REASON_CODE explains each reason_code of a degraded pair (the API's enum; "" is not degraded). */
+export const REASON_CODE: Record<string, { word: string; help: string }> = {
+  peer_lost: {
+    word: "Peer lost",
+    help: "The HA controller hears the standby on neither heartbeat path: the standby is down, or both the pair link and the management network between the nodes are cut.",
+  },
+  unreachable: {
+    word: "Unreachable",
+    help: "The standby's API could not be reached over the pair link (WireGuard ha0): check the link and that the standby's easydns-api runs.",
+  },
+  render_failed: { word: "Render failed", help: "The standby's rendering of the version failed: its error is shown with the standby's last render." },
+  replication_behind: {
+    word: "Replication behind",
+    help: "The standby's database had not reached the version within 60 s: replication is behind or stopped (see Replication on the Overview).",
+  },
+  serial_mismatch: {
+    word: "Serial mismatch",
+    help: "The standby rendered the version but serves other SOA serials than the active node: the zone comparison below shows which zones differ.",
+  },
+  timeout: { word: "Timeout", help: "The standby did not finish rendering in time: it may still be working; bring it up to date again." },
+  "": { word: "Not degraded", help: "The pair is not degraded: there is no reason." },
+};
+
+/** reasonCode words a reason code (an unknown code reads as itself). */
+export function reasonCode(code: string | undefined): { word: string; help: string } {
+  return REASON_CODE[code ?? ""] ?? { word: code ?? "", help: "" };
+}
+
+export type ZoneCompareState = "same" | "differs" | "active_only" | "standby_only" | "no_report";
+
+/** ZONE_COMPARE explains each reading of a zone's serials on the two nodes. */
+export const ZONE_COMPARE: Record<ZoneCompareState, { word: string; tone: Tone; help: string }> = {
+  same: { word: "Same", tone: "ok", help: "The standby serves the zone with the active node's serial." },
+  differs: {
+    word: "Differs",
+    tone: "warn",
+    help: "The standby serves another serial. A zone the standby holds as a secondary of the active node (signed or dynamic) may differ for a moment while it transfers; otherwise the standby is behind.",
+  },
+  active_only: { word: "Missing on the standby", tone: "warn", help: "The active node serves the zone; the standby's last render does not." },
+  standby_only: { word: "Only on the standby", tone: "warn", help: "The standby serves a zone the active node's version in force does not have: it is behind." },
+  no_report: { word: "No report", tone: "neutral", help: "The standby has not reported a render yet: its serials are unknown." },
+};
+
+export interface ZoneCompareRow {
+  key: string;
+  label: string;
+  active?: number;
+  standby?: number;
+  state: ZoneCompareState;
+}
+
+/**
+ * zoneCompare lines the active node's verified zones up with the standby's
+ * (by view and zone), sorted by zone then view.
+ */
+export function zoneCompare(p: PairStateLike | null | undefined): ZoneCompareRow[] {
+  if (!p) return [];
+  const key = (z: ZoneSerialLike) => `${z.view ?? ""}/${z.zone}`;
+  const rows = new Map<string, ZoneCompareRow>();
+  for (const z of p.zones ?? []) rows.set(key(z), { key: key(z), label: zoneLabel(z), active: z.serial, state: "active_only" });
+  const sb = p.standby ?? null;
+  for (const z of sb?.zones ?? []) {
+    const r = rows.get(key(z));
+    if (r) {
+      r.standby = z.serial;
+      r.state = r.active === z.serial ? "same" : "differs";
+    } else rows.set(key(z), { key: key(z), label: zoneLabel(z), standby: z.serial, state: "standby_only" });
+  }
+  const out = [...rows.values()];
+  if (!sb) for (const r of out) r.state = "no_report";
+  return out.sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** RENDER_STATE explains each state of a standby render (the API's enum). */

@@ -37,6 +37,11 @@ import {
   filterEvents,
   fieldHelp,
   neededWord,
+  REASON_CODE,
+  ZONE_COMPARE,
+  reasonCode,
+  zoneCompare,
+  roleIdentities,
   fingerprintsMatch,
   settingsReview,
   forceReleasePhrase,
@@ -565,4 +570,66 @@ test("every HA error code and audit action of the API is explained", () => {
   assert.match(haErrorHelp("ha.standby"), /active node/);
   assert.equal(haErrorHelp("nope"), "");
   for (const [k, v] of Object.entries(HA_ERROR_HELP)) assert.ok(v.length >= 20, `${k} is not explained`);
+});
+
+test("every reason code of a degraded pair is explained", () => {
+  const codes = enumOf("HAPairState", "reason_code");
+  assert.ok(codes.includes("serial_mismatch") && codes.includes(""), "the API's enum");
+  for (const v of codes) assert.ok(REASON_CODE[v]?.help && REASON_CODE[v]?.word, `reason code ${JSON.stringify(v)}`);
+  assert.equal(reasonCode("peer_lost").word, "Peer lost");
+  assert.equal(reasonCode("other").word, "other");
+  for (const [k, v] of Object.entries(ZONE_COMPARE)) assert.ok(v.help && v.word, `zone state ${k}`);
+});
+
+test("zoneCompare lines up the active node's and the standby's serials", () => {
+  const p = {
+    degraded: true,
+    reason_code: "serial_mismatch",
+    version: 7,
+    zones: [
+      { zone: "example.net", serial: 5 },
+      { zone: "b.example.net", serial: 9 },
+      { zone: "example.net", view: "internal", serial: 3 },
+    ],
+    standby: {
+      id: "r1",
+      state: "done",
+      started: "2026-12-22T10:00:00Z",
+      version: 7,
+      lines: [],
+      zones: [
+        { zone: "example.net", serial: 5 },
+        { zone: "b.example.net", serial: 8 },
+        { zone: "old.example.net", serial: 1 },
+      ],
+    },
+  };
+  const rows = zoneCompare(p);
+  const by = Object.fromEntries(rows.map((r) => [r.label, r]));
+  assert.equal(by["example.net"].state, "same");
+  assert.equal(by["b.example.net"].state, "differs");
+  assert.equal(by["b.example.net"].active, 9);
+  assert.equal(by["b.example.net"].standby, 8);
+  assert.equal(by["example.net (view internal)"].state, "active_only");
+  assert.equal(by["old.example.net"].state, "standby_only");
+  assert.deepEqual(
+    rows.map((r) => r.label),
+    ["b.example.net", "example.net", "example.net (view internal)", "old.example.net"],
+  );
+  // No standby report: the active node's zones, serials unknown.
+  assert.deepEqual(
+    zoneCompare({ ...p, standby: null }).map((r) => r.state),
+    ["no_report", "no_report", "no_report"],
+  );
+  assert.deepEqual(zoneCompare(null), []);
+});
+
+test("the standby page's name servers come from GET /ha/role", () => {
+  for (const k of ["loopback", "link", "peer_loopback", "peer_link"]) assert.ok(props("HARoleInfo").includes(k), k);
+  const ids = roleIdentities({ paired: true, node: "b", peer_management: "192.0.2.10", loopback: "203.0.113.12", link: "203.0.113.22", peer_loopback: "203.0.113.11", peer_link: "203.0.113.21" });
+  assert.deepEqual(ids, [
+    { id: "b", loopback: "203.0.113.12", link: "203.0.113.22" },
+    { id: "a", loopback: "203.0.113.11", link: "203.0.113.21", management: "192.0.2.10" },
+  ]);
+  assert.equal(roleIdentities({ paired: false, node: "" }), undefined);
 });

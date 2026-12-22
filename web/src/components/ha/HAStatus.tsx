@@ -23,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, fieldHelp, nameServerOf, ruleHelp, takeoverView, type PairStateLike } from "@/lib/hapage";
+import { alertHelp, fieldHelp, nameServerOf, ruleHelp, takeoverView, type DiagramIdentity, type PairStateLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -112,10 +112,21 @@ function ReasonText({ text }: { text: string }) {
  * standby page (standby: no settings, no pair deploy) both use it. Its cards
  * stack in one column.
  */
-export function HAStatusView({ body, maintenanceReason, standby }: { body: HAStatusBody; maintenanceReason?: string; standby?: boolean }) {
+export function HAStatusView({
+  body,
+  maintenanceReason,
+  standby,
+  identities,
+}: {
+  body: HAStatusBody;
+  maintenanceReason?: string;
+  standby?: boolean;
+  /** The nodes' addresses when the settings are not served (the standby page: from GET /ha/role). */
+  identities?: DiagramIdentity[];
+}) {
   const now = useNow();
   const settings = useHASettings(!standby);
-  const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
+  const idents: DiagramIdentity[] | undefined = settings.data ? [settings.data.node.self, settings.data.node.peer] : identities;
   const s = body.status as unknown as HAStatusLike;
   const pair = (body.pair ?? null) as PairStateLike | null;
   const peerName = s.peer.node || (s.node === "a" ? "b" : "a");

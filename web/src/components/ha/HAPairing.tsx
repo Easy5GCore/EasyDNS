@@ -31,7 +31,7 @@ type Session = Schemas["HAPairSession"];
 type Offer = Schemas["HAOffer"];
 type Local = Schemas["HALocal"];
 
-const LABELS: Record<keyof AddrSet, string> = { management: "Management", transit: "Transit", loopback: "Loopback (router ID)", link: "Pair link address" };
+const LABELS: Record<keyof AddrSet, string> = { management: "Management", transit: "Transit", loopback: "Node loopback (name server)", link: "Pair link address" };
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);

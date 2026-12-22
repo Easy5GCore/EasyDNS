@@ -7,6 +7,7 @@ import { HAStatusView } from "@/components/ha/HAStatus";
 import { ProgressSteps } from "@/components/ha/shared";
 import { StandbyLeave } from "@/components/ha/StandbyLeave";
 import { standbyAddress } from "@/lib/ha";
+import { roleIdentities, type RoleAddresses } from "@/lib/hapage";
 
 /**
  * StandbyGate asks the node's role first (public endpoint). A node of a pair
@@ -39,11 +40,11 @@ export function StandbyGate({ children }: { children: ReactNode }) {
       </div>
     );
   const r = q.data;
-  if (r?.paired && r.role !== "active") return <StandbyPage node={r.node} role={r.role} peer={r.peer_management} />;
+  if (r?.paired && r.role !== "active") return <StandbyPage node={r.node} role={r.role} peer={r.peer_management} addresses={r} />;
   return <>{children}</>;
 }
 
-function StandbyPage({ node, role, peer }: { node: string; role: string; peer: string }) {
+function StandbyPage({ node, role, peer, addresses }: { node: string; role: string; peer: string; addresses: RoleAddresses }) {
   const status = useQuery({
     queryKey: ["ha-standby-status"],
     queryFn: () => unwrap(api.GET("/ha/status")),
@@ -75,7 +76,8 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
           </h1>
           <p className="mt-1 text-sm text-fg-muted">
             This node holds a replicated copy of EasyDNS's configuration and data. named runs here too and answers on this node's own address (
-            {node === "a" ? "ns1" : node === "b" ? "ns2" : "its name server"}); signed and dynamic zones are served as secondaries of the active node. The web UI,
+            {node === "a" ? "ns1" : node === "b" ? "ns2" : "its name server"}
+            {addresses.loopback ? `, ${addresses.loopback}` : ""}); signed and dynamic zones are served as secondaries of the active node. The web UI,
             the API, deploys and the floating service addresses are on the active node: sign in there to manage DNS.
           </p>
           {link && (
@@ -95,7 +97,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
             </div>
           </Card>
         )}
-        {status.data?.paired && <HAStatusView body={status.data} standby />}
+        {status.data?.paired && <HAStatusView body={status.data} standby identities={roleIdentities(addresses)} />}
         {status.error && <Callout tone="warn">The status could not be read; this node's HA controller may be starting.</Callout>}
         <StandbyLeave node={node} peer={node === "a" ? "b" : node === "b" ? "a" : ""} />
       </main>

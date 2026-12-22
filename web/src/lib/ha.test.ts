@@ -54,6 +54,9 @@ test("health names the failing units", () => {
 test("positions and replication", () => {
   // EasyDNS replicates MariaDB only: the module's MongoDB field is ignored.
   assert.equal(positionText({ mariadb: "0-1-42", mongo: ZERO }), "MariaDB 0-1-42");
+  // The module's MongoDB fields never show (EasyDNS has no MongoDB).
+  const withMongo = { mariadb: "0-1-42", mongo: "7300000000000000", mongo_inc: 3, mongo_term: 4 } as unknown as Parameters<typeof positionText>[0];
+  assert.doesNotMatch(positionText(withMongo) + replicationText(withMongo, withMongo), /mongo/i);
   assert.equal(positionText({ mariadb: "", mongo: ZERO }), "—");
   const a = { mariadb: "0-1-42", mongo: ZERO };
   assert.equal(replicationText(a, a), "MariaDB in step");

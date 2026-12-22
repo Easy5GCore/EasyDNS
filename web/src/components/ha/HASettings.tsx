@@ -95,7 +95,7 @@ function SettingsBody({ s }: { s: HASettings }) {
     ["Hostname", "hostname"],
     ["Management", "management"],
     ["Transit", "transit"],
-    ["Loopback (router ID)", "loopback"],
+    ["Node loopback (name server)", "loopback"],
     ["Pair link address", "link"],
     ["WireGuard public key", "wireguard_public_key"],
   ];

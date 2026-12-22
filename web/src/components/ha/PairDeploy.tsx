@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import { ageText } from "@/lib/ha";
-import { pairDeployView, renderState, syncNeeded, zoneLabel, type PairStateLike } from "@/lib/hapage";
+import { ZONE_COMPARE, pairDeployView, reasonCode, renderState, syncNeeded, zoneCompare, type PairStateLike } from "@/lib/hapage";
 import { Badge, Button, Callout, Card, CardHeader, Empty, Table, Td, Th, Tip } from "@/components/ui";
 import { HelpLabel, Rows, useNow, type Row } from "@/components/ha/HAStatus";
 import { HAErrorBox, PERM, useStandbySync } from "@/components/ha/shared";
@@ -39,6 +39,11 @@ export function DegradedBanner({ pair }: { pair: PairStateLike }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p>{v.text}</p>
+          {pair.reason_code && (
+            <p className="mt-1 text-[12px]">
+              <span className="mono">{pair.reason_code}</span> ({reasonCode(pair.reason_code).word}): {reasonCode(pair.reason_code).help}
+            </p>
+          )}
           <p className="mt-1 text-[12px] text-fg-muted">
             The active node serves on and is never rolled back for it; a failover now would serve the standby's older version. Fix the cause, then bring the
             standby up to date.
@@ -52,20 +57,38 @@ export function DegradedBanner({ pair }: { pair: PairStateLike }) {
 
 /**
  * PairDeployCard is the pair deploy as the active node sees it (GET
- * /ha/status, pair): the DNS version in force, whether the standby serves it,
- * and the standby's last render report (its state, version, request, the
- * zones it serves with their serials, what it did and the error).
+ * /ha/status, pair): the DNS version in force, whether the standby serves it
+ * (and why not, as a code), the standby's last render report (its state,
+ * version, request, what it did and the error) and the zones with the active
+ * node's and the standby's serials side by side.
  */
 export function PairDeployCard({ pair, active }: { pair: PairStateLike | null; active: boolean }) {
   const now = useNow();
   const v = pairDeployView(pair);
   const sb = pair?.standby ?? null;
   const st = sb ? renderState(sb.state) : null;
+  const zones = zoneCompare(pair);
+  const differ = zones.filter((z) => z.state !== "same").length;
   const rows: Row[] = [];
   if (pair) {
     rows.push(["Version in force", pair.version ? <span className="mono">{pair.version}</span> : "nothing deployed yet", "pair.version"]);
     rows.push(["Pair deploy", <Badge tone={v.tone}>{v.word}</Badge>, pair.degraded ? "pair.degraded" : undefined]);
     if (pair.degraded) {
+      if (pair.reason_code) {
+        const rc = reasonCode(pair.reason_code);
+        rows.push([
+          "Reason code",
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Badge tone="err">
+              <span className="mono">{pair.reason_code}</span>
+            </Badge>
+            <span className="text-[12px] text-fg-muted">
+              {rc.word}: {rc.help}
+            </span>
+          </span>,
+          "pair.reason_code",
+        ]);
+      }
       rows.push(["Reason", pair.reason || "—", "pair.reason"]);
       if (pair.since) rows.push(["Degraded since", `${fmtTime(pair.since)} (${ageText(pair.since, now)})`, "pair.since"]);
     }
@@ -100,33 +123,55 @@ export function PairDeployCard({ pair, active }: { pair: PairStateLike | null; a
         {pair && (syncNeeded(pair) || v.kind === "in_step") && <SyncButton active={active} primary={syncNeeded(pair)} />}
       </div>
       {rows.length > 0 && <Rows rows={rows} />}
-      {sb && (
+      {pair && (
         <>
           <div className="border-t border-line px-4 pt-3 text-[13px] font-medium">
-            <HelpLabel label={`Zones the standby serves (${sb.zones.length})`} help="pair.standby.zones" />
+            <HelpLabel
+              label={`Zones: the active node's and the standby's serials (${zones.length}${sb && differ ? `, ${differ} not the same` : ""})`}
+              help="pair.zones"
+            />
           </div>
-          {sb.zones.length === 0 ? (
-            <Empty title="No zone">The standby's last render serves no zone.</Empty>
+          {zones.length === 0 ? (
+            <Empty title="No zone">Neither the version in force nor the standby's last render serves a zone.</Empty>
           ) : (
             <div className="max-h-80 overflow-auto">
               <Table>
                 <thead>
                   <tr>
                     <Th>Zone</Th>
-                    <Th>SOA serial</Th>
+                    <Th>Active node</Th>
+                    <Th>Standby</Th>
+                    <Th>
+                      <HelpLabel label="Compared" help="pair.standby.zones" />
+                    </Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sb.zones.map((z) => (
-                    <tr key={`${z.view ?? ""}/${z.zone}`}>
-                      <Td className="mono text-[12px]">{zoneLabel(z)}</Td>
-                      <Td className="mono text-[12px]">{z.serial}</Td>
-                    </tr>
-                  ))}
+                  {zones.map((z) => {
+                    const c = ZONE_COMPARE[z.state];
+                    return (
+                      <tr key={z.key}>
+                        <Td className="mono text-[12px]">{z.label}</Td>
+                        <Td className="mono text-[12px]">{z.active ?? "—"}</Td>
+                        <Td className="mono text-[12px]">{z.standby ?? "—"}</Td>
+                        <Td>
+                          <Tip content={c.help}>
+                            <span>
+                              <Badge tone={c.tone}>{c.word}</Badge>
+                            </span>
+                          </Tip>
+                        </Td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </Table>
             </div>
           )}
+        </>
+      )}
+      {sb && (
+        <>
           {sb.lines.length > 0 && (
             <div className="border-t border-line px-4 py-3">
               <div className="mb-1 text-[13px] font-medium">
