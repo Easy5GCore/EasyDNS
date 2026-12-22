@@ -2,14 +2,17 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/deploy"
+	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
@@ -30,15 +33,39 @@ type HARedeployer interface {
 // haActor is who the pair's redeploy is recorded as.
 var haActor = audit.Actor{Type: "system", Name: "high availability"}
 
+// FormerNodeReader reads this node's identity in the pair that ended
+// last (agentapi.Client: the newest dissolve or leave archive).
+type FormerNodeReader interface {
+	HAFormerNode(ctx context.Context) (*agentapi.HAFormerNode, error)
+}
+
 // NewHARedeployer is the HA redeploy of the network service and the DNS
-// provisioner.
-func NewHARedeployer(net *network.Service, dns *deploy.Provisioner) HARedeployer {
-	return haRedeployer{net: net, dns: dns}
+// provisioner; former (may be nil) gives a node whose pair ended its
+// identity in that pair, to convert the plan for the single node.
+func NewHARedeployer(net *network.Service, dns *deploy.Provisioner, former FormerNodeReader) HARedeployer {
+	return haRedeployer{net: net, dns: haDNS(dns), former: former}
+}
+
+// haDNSDeployer is what the HA redeploy needs of deploy.Provisioner.
+type haDNSDeployer interface {
+	Applied(ctx context.Context) (*dnsplan.Plan, bool)
+	Node(ctx context.Context) (dnsplan.Node, error)
+	Load(ctx context.Context) (*deploy.State, error)
+	SaveDraft(ctx context.Context, pl dnsplan.Plan) (*deploy.State, error)
+	Deploy(ctx context.Context, req deploy.DeployRequest) (uint64, error)
+}
+
+func haDNS(p *deploy.Provisioner) haDNSDeployer {
+	if p == nil {
+		return nil
+	}
+	return p
 }
 
 type haRedeployer struct {
-	net *network.Service
-	dns *deploy.Provisioner
+	net    *network.Service
+	dns    haDNSDeployer
+	former FormerNodeReader
 }
 
 func (r haRedeployer) ApplyNetwork(ctx context.Context, reason string) (string, error) {
@@ -72,8 +99,51 @@ func (r haRedeployer) RedeployHA(ctx context.Context, reason string) (uint64, er
 	if !ok {
 		return 0, nil
 	}
-	return r.dns.Deploy(ctx, deploy.DeployRequest{Plan: pl, KeepDraft: true, Actor: haActor, Source: deploy.SourceDeploy,
-		Title: "Redeploy the DNS configuration for high availability", Trigger: reason})
+	req := deploy.DeployRequest{Plan: pl, KeepDraft: true, Actor: haActor, Source: deploy.SourceDeploy,
+		Title: "Redeploy the DNS configuration for high availability", Trigger: reason}
+	if err := r.singleNode(ctx, &req); err != nil {
+		return 0, err
+	}
+	return r.dns.Deploy(ctx, req)
+}
+
+// singleNode converts the plan in force for a node that is a single node
+// now (its pair was dissolved) when it holds what only a pair renders
+// (deploy.HasPairParts: a standalone server refuses it), with this node's
+// identity in the pair that ended. The converted plan is deployed as the
+// plan in force with the conversion as the version's note
+// (deploy.SourceHASingle); the draft becomes it too, or, when it has
+// changes of its own, is converted the same way.
+func (r haRedeployer) singleNode(ctx context.Context, req *deploy.DeployRequest) error {
+	n, err := r.dns.Node(ctx)
+	if err != nil || n.Paired() || !deploy.HasPairParts(*req.Plan) {
+		return nil
+	}
+	if r.former == nil {
+		return errors.New("the plan in force is a pair's (node roles, name servers) and this node's identity in the pair that ended can't be read: the agent is not available")
+	}
+	f, err := r.former.HAFormerNode(ctx)
+	if err != nil {
+		return fmt.Errorf("the plan in force is a pair's (node roles, name servers) and this node's identity in the pair that ended can't be read: %w", err)
+	}
+	conv, notes := deploy.SingleNodePlan(*req.Plan, f.Self.ID, f.Self.Loopback)
+	req.Plan, req.Source = &conv, deploy.SourceHASingle
+	req.Reason = fmt.Sprintf("converted for a single node (node %s of the pair that ended): %s", f.Self.ID, strings.Join(notes, "; "))
+	st, err := r.dns.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.Pending {
+		req.KeepDraft = false // the draft becomes the converted plan
+		return nil
+	}
+	if deploy.HasPairParts(st.Plan) {
+		draft, _ := deploy.SingleNodePlan(st.Plan, f.Self.ID, f.Self.Loopback)
+		if _, err := r.dns.SaveDraft(ctx, draft); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // HARedeployFiles are the request and report files (tests change them).

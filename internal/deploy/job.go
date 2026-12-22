@@ -32,7 +32,8 @@ type DeployRequest struct {
 	Source string
 	// RollbackOf is the version a rollback redeploys.
 	RollbackOf uint64
-	// Reason, for a rollback or a telecom change, is recorded in the
+	// Reason, for a rollback, a telecom change or a single-node
+	// conversion (SourceHASingle), is recorded in the
 	// version's summary.
 	Reason string
 	// KeepDraft leaves the saved draft as it is.
@@ -294,7 +295,7 @@ func (r *run) spec() jobs.Spec {
 				if r.req.Reason != "" {
 					sum += " (" + r.req.Reason + ")"
 				}
-			} else if r.req.Source == SourceTelecom && r.req.Reason != "" {
+			} else if (r.req.Source == SourceTelecom || r.req.Source == SourceHASingle) && r.req.Reason != "" {
 				sum = r.req.Reason + "; " + sum
 			}
 			var actorID uint64

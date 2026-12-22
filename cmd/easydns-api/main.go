@@ -362,7 +362,7 @@ func run(cfgPath string) error {
 		case <-ctx.Done():
 			return
 		}
-		api.FinishHARedeploy(ctx, api.NewHARedeployer(netSvc, dnsProv), runner, log)
+		api.FinishHARedeploy(ctx, api.NewHARedeployer(netSvc, dnsProv, agent), runner, log)
 	}()
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedule.
 	bg.Add(1)

@@ -179,6 +179,7 @@ func (s *Server) haPairRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/ha/transit-bfd", s.handleHATransitBFD)
 	mux.HandleFunc("POST /v1/ha/force", s.handleHAForce)
 	mux.HandleFunc("GET /v1/ha/archives", s.handleHAArchives)
+	mux.HandleFunc("GET /v1/ha/former-node", s.handleHAFormerNode)
 	mux.HandleFunc("POST /v1/ha/dissolve", s.handleHADissolve)
 	mux.HandleFunc("POST /v1/ha/leave", s.handleHALeave)
 	mux.HandleFunc("GET /v1/ha/operation", s.handleHAOperation)
@@ -1368,4 +1369,31 @@ func (s *Server) handleHAArchives(w http.ResponseWriter, r *http.Request) {
 		out = append(out, agentapi.HAArchive(a))
 	}
 	writeJSON(w, out)
+}
+
+// handleHAFormerNode answers this node's identity in the pair that ended
+// last (the newest dissolve or leave archive's node.yaml): the API converts
+// the plan in force for the single node with it.
+func (s *Server) handleHAFormerNode(w http.ResponseWriter, r *http.Request) {
+	as, err := hapair.ListArchives(hap.root)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	for _, a := range as {
+		if a.Kind != "dissolve" && a.Kind != "leave" {
+			continue
+		}
+		n, err := hanode.Load(filepath.Join(hap.root, a.Path, "node.yaml"))
+		if err != nil {
+			s.log.Warn("ha: an archive's node identity", "archive", a.Path, "err", err)
+			continue
+		}
+		p := n.Peer
+		writeJSON(w, agentapi.HAFormerNode{Kind: a.Kind, Archive: a.Name, At: a.At,
+			Self: identityOf(n.ID, n.Hostname, n.Management, n.Transit, n.Loopback, n.Link, ""),
+			Peer: identityOf(p.ID, p.Hostname, p.Management, p.Transit, p.Loopback, p.Link, p.WireGuardKey)})
+		return
+	}
+	writeErr(w, http.StatusNotFound, "not_found", errors.New("no dissolve or leave archive holds this node's former identity"))
 }

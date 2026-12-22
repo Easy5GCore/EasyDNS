@@ -52,7 +52,7 @@ The fresh plan listens on `127.0.0.1` and `::1`, port 53, role Both: the host's 
 
 ### HA pair: node roles and name servers
 
-In an HA pair one plan serves both nodes and each node renders it for itself. Two settings on this tab say what belongs to which node. A standalone server needs neither: it refuses **Node a**, **Node b** and **Node loopback** listeners and name servers.
+In an HA pair one plan serves both nodes and each node renders it for itself. Two settings on this tab say what belongs to which node. A standalone server needs neither: it refuses **Node a**, **Node b** and **Node loopback** listeners and name servers. When a pair is dissolved, the node that stays converts the plan in force for itself before it redeploys: the **Node loopback** listener moves to its own loopback address, the other node's listeners and the name servers go, and the history records it as an **HA single node** version.
 
 A listener's **Node**:
 

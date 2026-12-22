@@ -45,6 +45,10 @@ const (
 	// SourceHAPromotion: a node of an HA pair took the active role over
 	// (it serves the single-writer zones as their primary since).
 	SourceHAPromotion = "ha-promotion"
+	// SourceHASingle: a node whose pair ended (a dissolve) redeployed the
+	// plan in force converted for a single node (SingleNodePlan); the
+	// conversion comes first in the version's summary.
+	SourceHASingle = "ha-single"
 	// JobHAPromotion is the promotion's job kind.
 	JobHAPromotion = "dns.ha_promotion"
 )
@@ -311,6 +315,10 @@ func (p *Provisioner) SaveDraft(ctx context.Context, pl dnsplan.Plan) (*State, e
 	}
 	return p.Load(ctx)
 }
+
+// Node is this node as the plan is rendered for it (zero: a standalone
+// server, Paired false).
+func (p *Provisioner) Node(ctx context.Context) (dnsplan.Node, error) { return p.nodeOf(ctx) }
 
 // nodeOf is this node as the API renders it (zero: a standalone server).
 func (p *Provisioner) nodeOf(ctx context.Context) (dnsplan.Node, error) {

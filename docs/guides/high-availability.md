@@ -621,10 +621,14 @@ turns the active node back into a single node that keeps serving. It runs only o
 while the peer is powered off (the same checks as for a replacement: the peer silent on both paths
 for 10 seconds and announcing nothing).
 
-**Before you dissolve**, take the pair's constructs out of the DNS plan: a single node refuses
-listeners on **Node a**, **Node b** or **Node loopback**, and the **Name servers (HA pair)** list.
-On the pair they only cause warnings, so remove them on the DNS server page and deploy first.
-Otherwise the single-node redeploy refuses the plan and the dissolve stops at that step.
+A single node refuses the pair's constructs in the DNS plan: listeners on **Node a**, **Node b**
+or **Node loopback**, and the **Name servers (HA pair)** list. The single-node redeploy (step 6)
+converts the plan in force first, with this node's identity in the pair that ended (from the
+dissolve archive): the **Node loopback** listener becomes a listener on this node's own loopback
+address; the other node's listeners are removed and this node's lose their node role; **Floating**
+listeners stay; the name servers are removed. The converted plan is deployed as the plan in force
+(source `ha-single` in the history, the conversion first in the version's summary); the draft
+becomes it too, or, when it had changes of its own, is converted the same way.
 
 In order, each step safe to run again (a `DISSOLVING` marker lets a failed run resume):
 

@@ -184,6 +184,10 @@ export const DEPLOY_SOURCE_TERMS: Record<string, Term> = {
     label: "HA promotion",
     help: "This node of a high-availability pair took the active role over: the version in force, re-rendered for the active node (it serves the signed and dynamic zones as their primary since; their serials continue from here).",
   },
+  "ha-single": {
+    label: "HA single node",
+    help: "The pair was dissolved on this node: the plan in force, converted for a single node and deployed (the node loopback listener on this node's own address, the other node's listeners and the pair's name servers removed); the version's summary says what changed.",
+  },
 };
 
 /** systemd's active states of named.service. */

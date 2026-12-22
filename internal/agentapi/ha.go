@@ -283,6 +283,23 @@ func (c *Client) HAArchives(ctx context.Context) ([]HAArchive, error) {
 	return out, c.do(ctx, http.MethodGet, "/v1/ha/archives", nil, &out)
 }
 
+// HAFormerNode is this node's identity in the pair that ended last: the
+// node.yaml of the newest dissolve or leave archive (nothing secret).
+type HAFormerNode struct {
+	Kind    string     `json:"kind"` // dissolve or leave
+	Archive string     `json:"archive"`
+	At      time.Time  `json:"at"`
+	Self    HAIdentity `json:"self"`
+	Peer    HAIdentity `json:"peer"`
+}
+
+// HAFormerNode reads this node's identity in the pair that ended last
+// (404 when no dissolve or leave archive holds one).
+func (c *Client) HAFormerNode(ctx context.Context) (*HAFormerNode, error) {
+	var out HAFormerNode
+	return &out, c.do(ctx, http.MethodGet, "/v1/ha/former-node", nil, &out)
+}
+
 // HAArchive is one re-seed archive.
 type HAArchive struct {
 	Name   string    `json:"name"`
