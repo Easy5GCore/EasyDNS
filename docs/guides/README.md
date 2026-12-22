@@ -7,6 +7,7 @@ setting these guides mention is also documented inside the GUI.
 |---|---|
 | [Installation](installation.md) | Requirements, building the release, `install.sh` and its options, what gets installed, the first sign-in with the setup token, the appliance CA, first setup, upgrades, file locations, backups, removal and troubleshooting. |
 | [Upgrade and roll back](upgrading.md) | Updating to a new release: backup first, what the upgrade restarts (and what it leaves running), how to roll back, and how operating system updates are handled. |
+| [High availability](high-availability.md) | An active/standby pair with named serving on both nodes: node addresses and the floating set, requirements, pairing from the web UI or the CLI, the pair deploy and the degraded state, signed and dynamic zones, switchover and failover, split-brain prevention, upgrades, re-seed, replacing, dissolving and leaving, ports, permissions and troubleshooting. |
 
 More reading:
 

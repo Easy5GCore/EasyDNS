@@ -24,7 +24,8 @@ the rules below.
     dynamic-routing
   - `operations` (order 4): configuration-and-deploy, components (one guide for every
     `/config/<component>` page), health, services, dashboards-and-metrics, logs,
-    users-roles-and-tokens, audit, security-best-practices, secret-rotation, backup-and-restore
+    users-roles-and-tokens, audit, security-best-practices, secret-rotation, backup-and-restore,
+    high-availability
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,
   `icon` (a lucide-react icon name from `web/src/lib/docs/icon-names.ts`; add new ones there and in
   `web/src/components/docs/icons.tsx`).
