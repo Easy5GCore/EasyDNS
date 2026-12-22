@@ -15,6 +15,7 @@ import { LISTENER_NODES, LISTENER_NODE_TERMS, LISTENER_ROLE_TERMS, type Term } f
 import { LISTENER_FIELD_TERMS, hostAddresses, setListenerNode } from "@/lib/dnsserver";
 import { FieldError } from "../parts";
 import { Section, TermList, type TabProps } from "./common";
+import { NameServersCard } from "./NameServersCard";
 
 const ROLES = ["both", "auth", "recursive"] as const;
 
@@ -245,6 +246,7 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
         authoritative addresses, which answer only for the zones this server holds.
         {authOnly ? " This draft has such listeners." : ""}
       </Callout>
+      <NameServersCard plan={plan} set={set} ro={ro} problems={problems} />
     </>
   );
 }

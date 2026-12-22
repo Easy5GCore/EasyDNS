@@ -16,6 +16,9 @@ import {
   LOG_FIELD_TERMS,
   LOG_SEVERITIES,
   LOG_SEVERITY_TERMS,
+  NAME_SERVER_NODES,
+  NAME_SERVER_NODE_TERMS,
+  NAME_SERVER_TERMS,
   STATISTICS_TERMS,
   SYSLOG_FACILITIES,
   SYSLOG_FACILITY_TERMS,
@@ -26,12 +29,14 @@ import {
   base64Problem,
   channelNameProblem,
   hostAddresses,
+  newNameServer,
   removeView,
   renameAcl,
   renameView,
   serveEverywhere,
   setListenerNode,
   severityParts,
+  suggestNameServers,
   severityText,
   tsigNameProblem,
   tsigStatus,
@@ -86,9 +91,12 @@ test("the lists match the plan's validation", () => {
   const sev = /reSeverity\s*=\s*regexp\.MustCompile\(`\^\(([^`]*)\)\$`\)/.exec(validateGo)![1];
   assert.deepEqual(sev.replace(/\(.*$/, "").split("|").filter(Boolean), [...LOG_SEVERITIES]);
   for (const d of LOG_DESTINATIONS) assert.ok(validateGo.includes(`case "${d}"`) || validateGo.includes(`"${d}":`) || validateGo.includes(`, "${d}"`), d);
-  // A listener's node: "" (both nodes), a, b, floating, loopback.
-  const nodes = ["", goConst("NodeA"), goConst("NodeB"), goConst("NodeFloating"), goConst("NodeLoopback")];
-  assert.deepEqual([...LISTENER_NODES].sort(), nodes.sort());
+  // A listener's node: "" (both nodes), a, b, floating, loopback; a name
+  // server's: a or b.
+  const a = goConst("NodeA");
+  const b = goConst("NodeB");
+  assert.deepEqual([...LISTENER_NODES].sort(), ["", a, b, goConst("NodeFloating"), goConst("NodeLoopback")].sort());
+  assert.deepEqual([...NAME_SERVER_NODES], [a, b]);
 });
 
 test("every word the page shows is explained", () => {
@@ -102,6 +110,8 @@ test("every word the page shows is explained", () => {
   explained(LISTENER_FIELD_TERMS, ["address", "port", "role", "node", "service"], "listener field");
   explained(LISTENER_ROLE_TERMS, ["auth", "recursive", "both"], "listener role");
   explained(LISTENER_NODE_TERMS, LISTENER_NODES, "listener node");
+  explained(NAME_SERVER_TERMS, ["name", "node"], "name server field");
+  explained(NAME_SERVER_NODE_TERMS, NAME_SERVER_NODES, "name server node");
   const statuses: TsigStatus[] = ["in_draft", "in_force", "pending", "unused", "no_secret", "added", "removed"];
   explained(TSIG_STATUS_TERMS, statuses, "TSIG key state");
   explained(VIEW_TERMS, Object.keys(VIEW_TERMS), "view field");
@@ -143,6 +153,26 @@ test("a listener's node in an HA pair", () => {
   assert.deepEqual(setListenerNode({ ...l, node: "a" }, ""), l, "both nodes: the plan omits the node");
   assert.deepEqual(setListenerNode(l, "loopback"), { address: "", port: 53, role: "auth", node: "loopback" }, "the node loopback has no address and no service");
   assert.deepEqual(setListenerNode({ address: "", role: "both", node: "loopback" }, "b"), { address: "", role: "both", node: "b" });
+});
+
+test("the HA pair's name servers", () => {
+  const p = plan();
+  assert.deepEqual(suggestNameServers(p), [
+    { name: "ns1.example.net.", node: "a" },
+    { name: "ns2.example.net.", node: "b" },
+  ]);
+  // Reverse zones and non-primary zones are skipped; none = no suggestion.
+  p.zones = [
+    { name: "2.0.192.in-addr.arpa", type: "primary" },
+    { name: "example.org", type: "secondary", primaries: [{ address: "198.51.100.53" }] },
+    { name: "Example.COM.", type: "primary" },
+  ] as Plan["zones"];
+  assert.deepEqual(suggestNameServers(p).map((n) => n.name), ["ns1.example.com.", "ns2.example.com."]);
+  p.zones = p.zones.slice(0, 2);
+  assert.deepEqual(suggestNameServers(p), []);
+  assert.deepEqual(newNameServer([]), { name: "", node: "a" });
+  assert.deepEqual(newNameServer([{ name: "ns1.example.net.", node: "a" }]), { name: "", node: "b" });
+  assert.deepEqual(newNameServer([{ name: "ns1.example.net.", node: "a" }, { name: "ns2.example.net.", node: "b" }]), { name: "", node: "a" });
 });
 
 test("TSIG key states", () => {

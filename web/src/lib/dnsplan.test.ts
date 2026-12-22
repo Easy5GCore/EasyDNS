@@ -132,6 +132,7 @@ test("problems by field path", () => {
   assert.equal(problemPlace(plan, "server.extra[2].value").tab, "options");
   assert.equal(problemPlace(plan, "views[0].name").tab, "views");
   assert.equal(problemPlace(plan, "dnssec_policies[0].keys").to, "/dnssec");
+  assert.deepEqual(problemPlace(plan, "server.name_servers[1].node"), { to: "/server", tab: "listeners", label: "DNS server: Name servers" });
   assert.equal(problemPlace(plan, "server.listeners[2].node").tab, "listeners");
 });
 

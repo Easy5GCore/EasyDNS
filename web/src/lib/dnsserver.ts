@@ -1,12 +1,12 @@
 // The DNS server page's own words and logic: logging (destinations,
 // severities, syslog facilities, categories, BIND's built-in channels), the
 // statistics channel, TSIG key states, listener and view fields, the host
-// addresses a listener can take, a listener's node in an HA pair, and
-// the references an ACL or a view has (renamed or removed with it). Pure;
-// the coverage test (dnsserver.test.ts) fails on a word the page shows
-// without an explanation, and checks the lists against internal/dnsplan's
-// validation.
-import { NODE_LOOPBACK, type Listener, type Plan, type PlanOption } from "./dnsplan.ts";
+// addresses a listener can take, a listener's node in an HA pair, the
+// pair's name servers, and the references an ACL or a view has (renamed
+// or removed with it). Pure; the coverage test (dnsserver.test.ts) fails
+// on a word the page shows without an explanation, and checks the lists
+// against internal/dnsplan's validation.
+import { NODE_LOOPBACK, type Listener, type NameServer, type Plan, type PlanOption } from "./dnsplan.ts";
 import type { ListenerNode, Term } from "./dnsterms.ts";
 
 /* ---------- Logging ---------- */
@@ -189,6 +189,40 @@ export function setListenerNode(l: Listener, node: ListenerNode | string): Liste
   const { service: _s, ...bare } = rest;
   void _s;
   return { ...bare, address: "", node };
+}
+
+/* ---------- The HA pair's name servers ---------- */
+
+export const NAME_SERVER_NODES = ["a", "b"] as const;
+
+export const NAME_SERVER_TERMS: Record<"name" | "node", Term> = {
+  name: { label: "Name", help: 'The name server\'s host name, fully qualified with the trailing dot ("ns1.example.net."). Inside a zone of the plan it gets an address record at its node\'s loopback.' },
+  node: { label: "Node", help: "The node of the HA pair the name server runs on, a or b: its address is that node's loopback." },
+};
+
+export const NAME_SERVER_NODE_TERMS: Record<(typeof NAME_SERVER_NODES)[number], Term> = {
+  a: { label: "Node a", help: "Runs on node a, at node a's loopback. The first node a name server is the primary (MNAME) in every zone's SOA." },
+  b: { label: "Node b", help: "Runs on node b, at node b's loopback: the zones keep a name server that answers while node a is down." },
+};
+
+/** suggestNameServers are the recommended name servers of an HA pair:
+ * ns1 on node a and ns2 on node b, in the plan's first primary zone that
+ * is not a reverse zone (none without such a zone). */
+export function suggestNameServers(p: Plan): NameServer[] {
+  const z = (p.zones ?? []).find((z) => z.type === "primary" && z.name !== "." && !/(^|\.)arpa\.?$/i.test(z.name));
+  if (!z) return [];
+  const domain = z.name.replace(/\.$/, "").toLowerCase();
+  return [
+    { name: `ns1.${domain}.`, node: "a" },
+    { name: `ns2.${domain}.`, node: "b" },
+  ];
+}
+
+/** newNameServer is the row Add name server appends: on node b when node
+ * a has one and node b none, else on node a. */
+export function newNameServer(list: readonly NameServer[]): NameServer {
+  const has = (n: string) => list.some((x) => x.node === n);
+  return { name: "", node: has("a") && !has("b") ? "b" : "a" };
 }
 
 export interface HostAddress {

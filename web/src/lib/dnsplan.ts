@@ -9,6 +9,7 @@ export type Plan = Schemas["Plan"];
 export type DnsState = Schemas["State"];
 export type Server = Schemas["Server"];
 export type Listener = Schemas["Listener"];
+export type NameServer = Schemas["NameServer"];
 export type Recursion = Schemas["Recursion"];
 export type Remote = Schemas["Remote"];
 export type ACL = Schemas["ACL"];
@@ -244,6 +245,7 @@ export interface ProblemPlace {
 
 const serverTabOf: [RegExp, string, string][] = [
   [/^server\.listeners/, "listeners", "Listeners"],
+  [/^server\.name_servers/, "listeners", "Name servers"],
   [/^server\.(recursion|allow_query)/, "recursion", "Recursion & forwarders"],
   [/^server\.(acls|allow_transfer|notify|also_notify)/, "access", "Access (ACLs)"],
   [/^server\.keys/, "tsig", "TSIG keys"],

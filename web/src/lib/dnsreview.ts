@@ -670,6 +670,7 @@ export interface PendingDiff {
 
 const SERVER_SECTIONS: { key: string; label: string; tab: string }[] = [
   { key: "listeners", label: "Listeners", tab: "listeners" },
+  { key: "name_servers", label: "Name servers (HA pair)", tab: "listeners" },
   { key: "recursion", label: "Recursion & forwarders", tab: "recursion" },
   { key: "allow_query", label: "Who may query", tab: "recursion" },
   { key: "allow_transfer", label: "Zone transfers", tab: "access" },
