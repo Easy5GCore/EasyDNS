@@ -23,6 +23,7 @@ import { RecordsPanel } from "@/components/telecom/RecordsPanel";
 import { ConflictsPanel } from "@/components/telecom/ConflictsPanel";
 import { HeldPanel } from "@/components/telecom/HeldPanel";
 import { OverridesPanel } from "@/components/telecom/OverridesPanel";
+import { ManagedCallout } from "@/components/owner/Managed";
 
 function Count({ n, tone }: { n: number; tone: "err" | "warn" | "neutral" }) {
   if (!n) return null;
@@ -62,6 +63,7 @@ export function TelecomPage() {
           Your account can't see the paired appliances and their records.
         </Callout>
       )}
+      <ManagedCallout area="sources" className="mb-4" />
       <ErrorBox error={q.error} className="mb-4" />
       {job && <JobLine jobId={job.id} what={job.what} onDismiss={() => setJob(undefined)} className="mb-4" />}
       {access.read && !v && !q.error && <Spinner />}

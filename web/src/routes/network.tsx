@@ -52,6 +52,8 @@ import { InterfaceCards } from "@/components/network/InterfaceCards";
 import { useRoutingStatus } from "@/routes/network/routing/status";
 import { fmtUptime, stateTone as routingTone, summary as routingSummary } from "@/lib/routing";
 import { listText, parseList } from "@/lib/listfield";
+import { useOwnedNote } from "@/components/owner/useOwner";
+import { ManagedCallout } from "@/components/owner/Managed";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -127,7 +129,9 @@ function useRates(links: Link[] | undefined) {
 
 export function NetworkPage() {
   const can = useCan();
-  const writable = can("network.write");
+  // While an EasyOpen5GS core owns the node, it alone changes the network.
+  const managed = useOwnedNote("network");
+  const writable = can("network.write") && !managed;
   const {
     data: st,
     error,
@@ -234,6 +238,8 @@ export function NetworkPage() {
           </div>
         }
       />
+
+      <ManagedCallout area="network" className="mb-4" />
 
       {st.pending && !followed && (
         <PendingTx

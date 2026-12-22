@@ -36,6 +36,8 @@ import { TermBadge } from "@/components/dns/review/parts";
 import { JobLine, useRefreshTelecom, useSources, useSourcesAccess } from "@/components/integrations/common";
 import { PairForm } from "@/components/integrations/PairForm";
 import { SourceDetail } from "@/components/integrations/SourceDetail";
+import { OwnerCard } from "@/components/owner/OwnerCard";
+import { OWNER_HISTORY_GROUP, describeOwnerChange } from "@/lib/owner";
 
 function When({ at }: { at?: string | null }) {
   if (!at) return <span className="text-fg-subtle">never</span>;
@@ -120,12 +122,13 @@ export function IntegrationsPage() {
         actions={
           <AuditHistoryButton
             title="Appliances history"
-            description="Every pairing, unpairing, token rotation and policy change, and every telecom approval, conflict resolution and failed telecom deployment, newest first, from the audit log. Deployments themselves are in the DNS history (Deployments, History)."
-            groups={INTEGRATIONS_HISTORY_GROUPS}
-            describe={describeIntegrationChange}
+            description="Every pairing, unpairing, token rotation and policy change, every telecom approval, conflict resolution and failed telecom deployment, and every owner code, claim and release, newest first, from the audit log. Deployments themselves are in the DNS history (Deployments, History)."
+            groups={[...INTEGRATIONS_HISTORY_GROUPS, OWNER_HISTORY_GROUP]}
+            describe={(r) => (r.action.startsWith("owner.") ? describeOwnerChange(r) : describeIntegrationChange(r))}
           />
         }
       />
+      <OwnerCard />
       {!access.read && (
         <Callout tone="warn" title="Needs the sources.read permission">
           Your account can't see the paired appliances.
@@ -143,7 +146,13 @@ export function IntegrationsPage() {
                 : "Appliances you pair appear here."
             }
             actions={
-              <Button variant="primary" size="sm" disabled={!access.write} title={access.write ? undefined : "Pairing needs the sources.write permission."} onClick={() => setPairing(true)}>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!access.write || !!access.managed}
+                title={access.managed || (access.write ? undefined : "Pairing needs the sources.write permission.")}
+                onClick={() => setPairing(true)}
+              >
                 <Plus className="size-3.5" /> Pair appliance
               </Button>
             }
@@ -220,7 +229,7 @@ export function IntegrationsPage() {
                         {s.held && s.held_reason && <TermBadge t={HELD_REASON_TERMS[s.held_reason]} className="mt-0.5" />}
                       </Td>
                       <Td>
-                        <PolicySelect s={s} disabled={!access.write} />
+                        <PolicySelect s={s} disabled={!access.write || !!access.managed} />
                       </Td>
                       <Td className="text-right tabular-nums">{s.zones}</Td>
                       <Td className="text-right tabular-nums">{s.records}</Td>

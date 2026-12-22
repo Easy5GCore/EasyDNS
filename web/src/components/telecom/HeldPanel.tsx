@@ -14,12 +14,13 @@ import { TermBadge } from "@/components/dns/review/parts";
 import { ZoneChanges } from "@/components/dns/review/ReviewZones";
 import { useDnsAccess } from "@/components/dns/useDnsDraft";
 import { problemOf, useRefreshTelecom } from "@/components/integrations/common";
+import { useOwnedNote } from "@/components/owner/useOwner";
 
 export function ApproveButton({ h, onJob }: { h: HeldChange; onJob: (job: number, what: string) => void }) {
   const dns = useDnsAccess();
   const refresh = useRefreshTelecom();
   const [ask, setAsk] = useState(false);
-  const blocked = approveBlocked(h, dns.deploy);
+  const blocked = useOwnedNote("sources") || approveBlocked(h, dns.deploy);
   const approve = useMutation({
     mutationFn: async () => {
       const r = await api.POST("/telecom/held/{id}/approve", { params: { path: { id: h.source_id } } });

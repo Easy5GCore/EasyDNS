@@ -15,14 +15,17 @@ import { Callout, ErrorBox, Spinner } from "@/components/ui";
 import { useJob } from "@/components/config/JobProgress";
 import { dnsPlanKey, dnsStatusKey } from "@/components/dns/useDnsDraft";
 import { TermBadge } from "@/components/dns/review/parts";
+import { useOwnedNote } from "@/components/owner/useOwner";
 
 export const sourcesKey = ["sources"] as const;
 export const telecomKey = ["telecom"] as const;
 
-/** useSourcesAccess is what the signed-in user may do with appliances. */
+/** useSourcesAccess is what the signed-in user may do with appliances;
+ * managed is why pairing, unpairing, tokens and policies are off while an
+ * EasyOpen5GS core owns the node ("" otherwise). */
 export function useSourcesAccess() {
   const { data } = useMe();
-  return sourcesAccess(data?.permissions);
+  return { ...sourcesAccess(data?.permissions), managed: useOwnedNote("sources") };
 }
 
 /** useSources is GET /sources: the paired appliances. */

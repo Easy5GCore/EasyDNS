@@ -114,10 +114,10 @@ export function SourceDetail({ s, onJob, onGone }: { s: SourceView; onJob: (job:
             <Button size="sm" variant="outline" loading={sync.isPending} disabled={!access.write} title={blocked ?? "Fetch the appliance's DNS manifest now and merge it; also retries an unlinked or failing appliance"} onClick={() => sync.mutate()}>
               <RefreshCw className="size-3.5" /> Sync now
             </Button>
-            <Button size="sm" variant="outline" loading={rotate.isPending} disabled={!access.write} title={blocked ?? "The appliance issues a new link token; it goes to the secret store and is never shown"} onClick={() => rotate.mutate()}>
+            <Button size="sm" variant="outline" loading={rotate.isPending} disabled={!access.write || !!access.managed} title={blocked ?? (access.managed || "The appliance issues a new link token; it goes to the secret store and is never shown")} onClick={() => rotate.mutate()}>
               <KeyRound className="size-3.5" /> Rotate token
             </Button>
-            <Button size="sm" variant="danger" disabled={!access.write} title={blocked} onClick={() => setUnpairing(true)}>
+            <Button size="sm" variant="danger" disabled={!access.write || !!access.managed} title={blocked ?? (access.managed || undefined)} onClick={() => setUnpairing(true)}>
               <Unplug className="size-3.5" /> Unpair
             </Button>
           </>
