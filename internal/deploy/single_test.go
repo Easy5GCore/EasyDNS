@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,6 +93,49 @@ func TestSingleNodePlan(t *testing.T) {
 	if n != 1 || !strings.Contains(strings.Join(notes, ";"), "repeated") {
 		t.Fatalf("duplicate: %d %v", n, notes)
 	}
+	// The zones keep this node's name servers: each primary zone's apex NS
+	// lists them (the other node's names leave the zone's own NS set), and
+	// a name inside a zone gets its address at this node's loopback, so a
+	// zone's own NS record naming it still has its glue.
+	ns := pairTestPlan()
+	ns.Zones[0].Records = append(ns.Zones[0].Records,
+		dnsplan.RRSet{Owner: "@", Type: "NS", Data: []string{"ns1.example.net.", "ns2.example.net."}},
+		dnsplan.RRSet{Owner: "ns2", Type: "A", Data: []string{"192.0.2.99"}})
+	for _, c := range []struct {
+		self, loop, keeps, drops string
+	}{
+		{dnsplan.NodeA, pairLoopA.String(), "ns1", "ns2"},
+		{dnsplan.NodeB, pairLoopB.String(), "ns2", "ns1"},
+	} {
+		out, _ := SingleNodePlan(ns, c.self, c.loop)
+		for _, p := range dnsplan.Validate(out, noCatalog{}) {
+			if strings.HasPrefix(p.Field, "zones") && p.Severity == dnsplan.SeverityError {
+				t.Errorf("node %s: %s: %s", c.self, p.Field, p.Message)
+			}
+		}
+		for _, z := range out.Zones {
+			var apexNS []string
+			addrs := map[string][]string{}
+			for _, r := range z.Records {
+				switch {
+				case r.Owner == "@" && r.Type == "NS":
+					apexNS = append(apexNS, r.Data...)
+				case r.Type == "A":
+					addrs[r.Owner] = append(addrs[r.Owner], r.Data...)
+				}
+			}
+			if !slices.Equal(apexNS, []string{c.keeps + ".example.net."}) {
+				t.Errorf("node %s: %s apex NS %q", c.self, z.Name, apexNS)
+			}
+			if z.Name == "example.net" && !slices.Equal(addrs[c.keeps], []string{c.loop}) {
+				t.Errorf("node %s: %s glue %q", c.self, c.keeps, addrs[c.keeps])
+			}
+		}
+	}
+	if len(ns.Zones[0].Records) != 3 {
+		t.Fatal("SingleNodePlan changed its input's zones")
+	}
+
 	// A standalone plan has no pair parts.
 	if HasPairParts(dnsplan.Default()) {
 		t.Fatal("the default plan has pair parts")

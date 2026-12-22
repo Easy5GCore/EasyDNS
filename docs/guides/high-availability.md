@@ -638,7 +638,10 @@ or **Node loopback**, and the **Name servers (HA pair)** list. The single-node r
 converts the plan in force first, with this node's identity in the pair that ended (from the
 dissolve archive): the **Node loopback** listener becomes a listener on this node's own loopback
 address; the other node's listeners are removed and this node's lose their node role; **Floating**
-listeners stay; the name servers are removed. The converted plan is deployed as the plan in force
+listeners stay; the **Name servers (HA pair)** list is removed, and what it gave the zones is
+written into them for this node: its name servers stay in every primary zone's apex NS set with an
+address record at its loopback (so a zone's own NS record naming them keeps its glue), and the
+other node's names leave the NS sets. The converted plan is deployed as the plan in force
 (source `ha-single` in the history, the conversion first in the version's summary); the draft
 becomes it too, or, when it had changes of its own, is converted the same way.
 
