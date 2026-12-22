@@ -180,6 +180,10 @@ export const DEPLOY_SOURCE_TERMS: Record<string, Term> = {
     label: "telecom",
     help: "A deployment the telecom sync made: a paired appliance's accepted change (auto policy, an approval or a resolved conflict); its reason comes first in the version's summary.",
   },
+  "ha-promotion": {
+    label: "HA promotion",
+    help: "This node of a high-availability pair took the active role over: the version in force, re-rendered for the active node (it serves the signed and dynamic zones as their primary since; their serials continue from here).",
+  },
 };
 
 /** systemd's active states of named.service. */
