@@ -287,7 +287,7 @@ func run(cfgPath string) error {
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
 		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv), Sources: srcSvc,
-		HA: ctl,
+		HA:    ctl,
 		Owner: ownerSvc,
 	}
 	if pair != nil {

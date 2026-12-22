@@ -9,7 +9,9 @@ import (
 
 type noCatalog struct{}
 
-func (noCatalog) Option(string, string) (dnsplan.OptionSpec, bool) { return dnsplan.OptionSpec{}, false }
+func (noCatalog) Option(string, string) (dnsplan.OptionSpec, bool) {
+	return dnsplan.OptionSpec{}, false
+}
 
 // pairProblems are the problems a standalone server has with a pair's
 // listeners and name servers.
