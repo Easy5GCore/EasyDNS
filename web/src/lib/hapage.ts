@@ -577,7 +577,11 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "pair.standby.lines": "What the render did, one line per step (never a key or a secret).",
   "pair.standby.error": "Why the standby render failed.",
   // Prerequisites (GET /ha/prerequisites).
-  "prereq.ready": "Every prerequisite holds: this node can be node a (Make a pair) or node b (Join a pair as standby).",
+  "prereq.ready_to_pair":
+    "Every check node a needs holds: this node can make a pair (it becomes node a). Node a needs its network model: the transit link with OSPF, its loopback and the floating addresses.",
+  "prereq.ready_to_join":
+    "Every check node b needs holds: this node can join a pair as the standby (node b). Node b needs no network of its own: the join brings its transit address up and its network model is replicated from node a.",
+  "prereq.needed_for": "Which side needs the check: node a (to make the pair), node b (to join it) or both.",
   "prereq.checks": "Each prerequisite with what holds, or what is missing and how to fix it.",
   "prereq.version": "This node's EasyDNS version: both nodes of a pair run the same.",
   "prereq.management": "The address this page reached: the pairing's management address for this node.",
@@ -955,7 +959,19 @@ export const PREREQ_TEXT: Record<string, { label: string; help: string }> = {
   network_confirmed: { label: "Network confirmed", help: "No network change waits for confirmation: keep or revert it first (Network)." },
   certificate: { label: "HTTPS certificate", help: "The node serves an HTTPS certificate: its fingerprint is the pairing's trust anchor." },
   agent: { label: "Agent", help: "The agent (easydns-agent) answers: it runs every pairing step as root." },
+  transit_interface: {
+    label: "Transit interface",
+    help: "The host has the interface the pair's transit link uses: node b joins on the same interface name as node a (the pairing session checks the name).",
+  },
+  version: { label: "Version", help: "Both nodes of a pair run the same EasyDNS version (given the other node's version, this node compares it)." },
 };
+
+/** neededWord names the side a prerequisite counts toward (needed_for). */
+export function neededWord(sides: readonly string[] | undefined): string {
+  const a = sides?.includes("pair") ?? false;
+  const b = sides?.includes("join") ?? false;
+  return a && b ? "both nodes" : a ? "node a" : b ? "node b" : "";
+}
 
 /* ------------------------------------------------------------ error codes */
 

@@ -82,19 +82,26 @@ the active node releases (rule D4 below).
   heartbeats (UDP 7843) between the management addresses, and the web UI's port (`http.listen`,
   8443 by default) on management for pairing from the web UI. See [Ports of the pair](#ports-of-the-pair).
 
-`GET /api/v1/ha/prerequisites` (and the Pairing tab) checks a node before pairing:
+`GET /api/v1/ha/prerequisites` (and the Pairing tab) checks a node before pairing. It answers two
+flags: `ready_to_pair` (node a, which makes the pair from its network model) and `ready_to_join`
+(node b, which joins with no network of its own: the join brings its transit address up and its
+network model is replicated from node a). Each check's `needed_for` says which flag it counts
+toward (`pair`, `join` or both):
 
-| Check | Passes when |
-|---|---|
-| `not_paired` | The node is not in a pair yet. |
-| `network` | The network model in force has the transit link with OSPF (area 0, priority 0), the node loopback on `dummy-loopback` and the floating /32s, all announced into OSPF. Apply such a model with `POST /api/v1/network/apply` and `for_pair: true`, so that what a pair needs is a problem rather than a warning. |
-| `transit_adjacency` | OSPF is Full on the transit link (with `upstream_rid`: with that router). |
-| `network_confirmed` | No network change waits for confirmation. |
-| `certificate` | The node serves an HTTPS certificate. |
-| `agent` | The agent answers. |
+| Check | Needed for | Passes when |
+|---|---|---|
+| `not_paired` | both | The node is not in a pair yet. |
+| `agent` | both | The agent answers. |
+| `certificate` | both | The node serves an HTTPS certificate. |
+| `network_confirmed` | both | No network change waits for confirmation. |
+| `version` | both | With `version` (the other node's version): this node runs the same. Without it the check holds and names this node's version; the pairing session compares the two. |
+| `network` | pair | The network model in force has the transit link with OSPF (area 0, priority 0), the node loopback on `dummy-loopback` and the floating /32s, all announced into OSPF. Apply such a model with `POST /api/v1/network/apply` and `for_pair: true`, so that what a pair needs is a problem rather than a warning. |
+| `transit_adjacency` | pair | OSPF is Full on the transit link (with `upstream_rid`: with that router). |
+| `transit_interface` | join | The host has the transit interface: with `transit_interface` (node a's transit link, `network.transit_interface` in node a's answer), one of that name; else the network model's; else any interface besides the management one. Node b joins on the same interface name as node a. |
 
-Run it on both nodes. The pairing session runs its own checks later (the OSPF walk to the upstream
-router, the four addresses of each node).
+Run it on both nodes: on node a for `ready_to_pair`, on node b (with `transit_interface` and
+`version` from node a's answer) for `ready_to_join`. The pairing session runs its own checks
+later (the OSPF walk to the upstream router, the four addresses of each node, the owners).
 
 ### What the upstream router must do
 

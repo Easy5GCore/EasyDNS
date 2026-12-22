@@ -36,6 +36,7 @@ import {
   eventTone,
   filterEvents,
   fieldHelp,
+  neededWord,
   fingerprintsMatch,
   settingsReview,
   forceReleasePhrase,
@@ -517,8 +518,12 @@ const enumOf = (name: string, field: string) => schema(name).properties?.[field]
 test("every field of the pair deploy and the prerequisites is explained", () => {
   for (const k of props("HAPairState")) assert.ok(fieldHelp(`pair.${k}`), `pair.${k} is not explained`);
   for (const k of props("HARenderStatus")) assert.ok(fieldHelp(`pair.standby.${k}`), `pair.standby.${k} is not explained`);
-  for (const k of ["ready", "checks", "version", "management", "ospf"]) assert.ok(props("HAPrerequisitesBody").includes(k), k);
-  for (const k of ["ready", "checks", "version", "management", "ospf"]) assert.ok(fieldHelp(`prereq.${k}`), `prereq.${k}`);
+  for (const k of ["ready_to_pair", "ready_to_join", "checks", "version", "management", "ospf"]) assert.ok(props("HAPrerequisitesBody").includes(k), k);
+  for (const k of ["ready_to_pair", "ready_to_join", "checks", "version", "management", "ospf"]) assert.ok(fieldHelp(`prereq.${k}`), `prereq.${k}`);
+  assert.ok(props("HAPrerequisite").includes("needed_for") && fieldHelp("prereq.needed_for"), "prereq.needed_for");
+  assert.equal(neededWord(["pair", "join"]), "both nodes");
+  assert.equal(neededWord(["pair"]), "node a");
+  assert.equal(neededWord(["join"]), "node b");
   for (const k of ["node.name_server", "node.floating", "node.secondaries"]) assert.ok(fieldHelp(k), k);
 });
 

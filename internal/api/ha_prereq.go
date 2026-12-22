@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,10 +19,20 @@ import (
 
 // HAPrerequisite is one thing a node needs before it pairs.
 type HAPrerequisite struct {
-	Name   string `json:"name" enum:"not_paired,network,transit_adjacency,network_confirmed,certificate,agent" doc:"not_paired: the node is not in a pair yet; network: the network model has what a pair needs; transit_adjacency: OSPF is Full with the upstream router on the transit link; network_confirmed: no network change waits for confirmation; certificate: the node serves an HTTPS certificate (its fingerprint is the pairing's trust anchor); agent: the agent answers"`
-	OK     bool   `json:"ok"`
-	Detail string `json:"detail" doc:"What holds, or what is missing and how to fix it"`
+	Name string `json:"name" enum:"not_paired,network,transit_adjacency,network_confirmed,certificate,agent,transit_interface,version" doc:"not_paired: the node is not in a pair yet; network: the network model has what a pair needs; transit_adjacency: OSPF is Full with the upstream router on the transit link; network_confirmed: no network change waits for confirmation; certificate: the node serves an HTTPS certificate (its fingerprint is the pairing's trust anchor); agent: the agent answers; transit_interface: the host has the interface the pair's transit link uses (node b joins on the same interface name as node a); version: this node runs the version the other node runs"`
+	OK   bool   `json:"ok"`
+	// NeededFor says which readiness the check counts toward.
+	NeededFor []string `json:"needed_for" doc:"pair: node a needs it to make the pair (ready_to_pair); join: node b needs it to join one (ready_to_join)"`
+	Detail    string   `json:"detail" doc:"What holds, or what is missing and how to fix it"`
 }
+
+// The checks each side of a pairing needs: node a makes the pair from its
+// network model; node b joins with no network of its own (the join brings
+// its transit address up and its model is replicated).
+var (
+	prereqForPair = []string{"not_paired", "agent", "certificate", "network", "network_confirmed", "transit_adjacency", "version"}
+	prereqForJoin = []string{"not_paired", "agent", "certificate", "transit_interface", "network_confirmed", "version"}
+)
 
 // HAPrereqOSPF is the transit link's OSPF adjacency.
 type HAPrereqOSPF struct {
@@ -33,7 +44,8 @@ type HAPrereqOSPF struct {
 
 // HAPrerequisitesBody is GET /ha/prerequisites.
 type HAPrerequisitesBody struct {
-	Ready        bool                  `json:"ready" doc:"Every prerequisite holds: this node can be node a (POST /ha/pairing/session) or node b (POST /ha/pairing/offer) of a new pair"`
+	ReadyToPair  bool                  `json:"ready_to_pair" doc:"Every check node a needs holds (needed_for pair): this node can make a pair (POST /ha/pairing/session)"`
+	ReadyToJoin  bool                  `json:"ready_to_join" doc:"Every check node b needs holds (needed_for join): this node can join a pair (POST /ha/pairing/offer); it needs no network model of its own"`
 	Paired       bool                  `json:"paired"`
 	Node         string                `json:"node,omitempty" required:"false" doc:"a or b when paired"`
 	Version      string                `json:"version" doc:"This node's EasyDNS version: both nodes of a pair run the same"`
@@ -55,10 +67,14 @@ func (s *Server) registerHAPrerequisites() {
 		Description: "Run it on both nodes before pairing (EasyOpen5GS does). Checks: not already paired; the network model in force has what a pair needs (the transit link with OSPF area 0 " +
 			"and priority 0, the node loopback /32 on dummy-loopback announced into OSPF, the floating service /32s on their dummies announced into OSPF: set them with POST " +
 			"/network/apply, for_pair=true); a Full OSPF adjacency on the transit link (with upstream_rid: with that router); no network change waiting for confirmation; an HTTPS " +
-			"certificate (its fingerprint); the agent. Also this node's version, hostname, WireGuard key, open join code state and interfaces. The pairing session's own checks " +
-			"(the walk of the OSPF database to the upstream router, the four addresses of each node) run at POST /ha/pairing/session. Needs ha.read."},
+			"certificate (its fingerprint); the agent; the transit interface on the host (with transit_interface: that one); the version (with version: the same). Two answers: ready_to_pair " +
+			"(node a: the network model's checks) and ready_to_join (node b, which joins with no network of its own: agent, certificate, not paired, the transit interface, no pending " +
+			"network change, version); each check's needed_for says which it counts toward. Also this node's version, hostname, WireGuard key, open join code state and interfaces. " +
+			"The pairing session's own checks (the walk of the OSPF database to the upstream router, the four addresses of each node, the owners) run at POST /ha/pairing/session. Needs ha.read."},
 		func(ctx context.Context, in *struct {
-			UpstreamRID string `query:"upstream_rid" maxLength:"15" doc:"The upstream router's OSPF router ID: the transit adjacency must be with it"`
+			UpstreamRID      string `query:"upstream_rid" maxLength:"15" doc:"The upstream router's OSPF router ID: the transit adjacency must be with it"`
+			TransitInterface string `query:"transit_interface" maxLength:"15" doc:"On node b: node a's transit interface (GET /ha/prerequisites network.transit_interface there); this host must have one of that name"`
+			Version          string `query:"version" maxLength:"64" doc:"The other node's EasyDNS version: this node must run the same"`
 		}) (*struct{ Body HAPrerequisitesBody }, error) {
 			if _, err := haAuthorize(ctx, auth.PermHARead); err != nil {
 				return nil, err
@@ -72,11 +88,17 @@ func (s *Server) registerHAPrerequisites() {
 				}
 				rid = a
 			}
-			return &struct{ Body HAPrerequisitesBody }{Body: s.haPrerequisites(ctx, rid)}, nil
+			return &struct{ Body HAPrerequisitesBody }{Body: s.haPrerequisites(ctx, prereqInput{rid: rid, transit: in.TransitInterface, version: in.Version})}, nil
 		})
 }
 
-func (s *Server) haPrerequisites(ctx context.Context, rid netip.Addr) HAPrerequisitesBody {
+type prereqInput struct {
+	rid              netip.Addr
+	transit, version string
+}
+
+func (s *Server) haPrerequisites(ctx context.Context, in prereqInput) HAPrerequisitesBody {
+	rid := in.rid
 	host, _ := splitHostPort(requestHost(ctx))
 	b := HAPrerequisitesBody{Version: version.Version, Management: host, Interfaces: []agentapi.HAHostLink{}, Checks: []HAPrerequisite{},
 		Network: network.PairNetwork{Floating: []network.PairFloating{}, Problems: []string{}}, OSPF: HAPrereqOSPF{Neighbors: []network.OSPFNeighbor{}}}
@@ -121,10 +143,20 @@ func (s *Server) haPrerequisites(ctx context.Context, rid netip.Addr) HAPrerequi
 		check("certificate", true, "SHA-256 "+ci.Fingerprint)
 	}
 
+	switch {
+	case in.version == "":
+		check("version", true, "EasyDNS "+version.Version+" (give version to compare: both nodes of a pair run the same; the pairing session compares them)")
+	case in.version == version.Version:
+		check("version", true, "both nodes run "+version.Version)
+	default:
+		check("version", false, fmt.Sprintf("this node runs %s, the other node %s: install the same version on both", version.Version, in.version))
+	}
+
 	if s.d.Network == nil {
 		check("network", false, "the network service is not available")
 		check("network_confirmed", false, "the network service is not available")
 		check("transit_adjacency", false, "the network service is not available")
+		s.prereqTransit(&b, in.transit, agentOK(b))
 		return s.prereqReady(b)
 	}
 	if pn, err := s.d.Network.PairNetwork(ctx); err != nil {
@@ -176,15 +208,84 @@ func (s *Server) haPrerequisites(ctx context.Context, rid netip.Addr) HAPrerequi
 			check("transit_adjacency", false, "no Full OSPF adjacency on "+b.OSPF.Interface)
 		}
 	}
+	s.prereqTransit(&b, in.transit, agentOK(b))
 	return s.prereqReady(b)
 }
 
-func (s *Server) prereqReady(b HAPrerequisitesBody) HAPrerequisitesBody {
-	b.Ready = true
+func agentOK(b HAPrerequisitesBody) bool {
 	for _, c := range b.Checks {
-		if !c.OK {
-			b.Ready = false
+		if c.Name == "agent" {
+			return c.OK
 		}
 	}
+	return false
+}
+
+// prereqTransit checks the host has the pair's transit interface: the one
+// named (node a's), else the network model's, else any interface besides
+// the management one (node b's pairing session checks the name).
+func (s *Server) prereqTransit(b *HAPrerequisitesBody, named string, agent bool) {
+	add := func(ok bool, detail string) {
+		b.Checks = append(b.Checks, HAPrerequisite{Name: "transit_interface", OK: ok, Detail: detail})
+	}
+	if !agent {
+		add(false, "the agent did not answer: the host's interfaces are unknown")
+		return
+	}
+	has := func(name string) bool {
+		for _, l := range b.Interfaces {
+			if l.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	want := named
+	if want == "" {
+		want = b.Network.TransitInterface
+	}
+	if want != "" {
+		if has(want) {
+			add(true, want+" is on this host")
+		} else {
+			add(false, "this host has no interface "+want+": the pair uses the same interface names on both nodes")
+		}
+		return
+	}
+	var cands []string
+	for _, l := range b.Interfaces {
+		if l.Name == "lo" || slices.Contains(l.Addresses, b.Management) {
+			continue
+		}
+		cands = append(cands, l.Name)
+	}
+	if len(cands) == 0 {
+		add(false, "this host has no interface besides the management one: the transit link needs its own")
+		return
+	}
+	add(true, "candidates: "+strings.Join(cands, ", ")+" (give transit_interface, node a's transit link, to check the name; the pairing session checks it)")
+}
+
+func (s *Server) prereqReady(b HAPrerequisitesBody) HAPrerequisitesBody {
+	ok := map[string]bool{}
+	for i, c := range b.Checks {
+		ok[c.Name] = c.OK
+		b.Checks[i].NeededFor = []string{}
+		if slices.Contains(prereqForPair, c.Name) {
+			b.Checks[i].NeededFor = append(b.Checks[i].NeededFor, "pair")
+		}
+		if slices.Contains(prereqForJoin, c.Name) {
+			b.Checks[i].NeededFor = append(b.Checks[i].NeededFor, "join")
+		}
+	}
+	all := func(names []string) bool {
+		for _, n := range names {
+			if !ok[n] {
+				return false
+			}
+		}
+		return true
+	}
+	b.ReadyToPair, b.ReadyToJoin = all(prereqForPair), all(prereqForJoin)
 	return b
 }

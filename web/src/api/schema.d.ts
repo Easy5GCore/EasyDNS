@@ -1754,7 +1754,7 @@ export interface paths {
         };
         /**
          * What this node has and lacks for a high-availability pair
-         * @description Run it on both nodes before pairing (EasyOpen5GS does). Checks: not already paired; the network model in force has what a pair needs (the transit link with OSPF area 0 and priority 0, the node loopback /32 on dummy-loopback announced into OSPF, the floating service /32s on their dummies announced into OSPF: set them with POST /network/apply, for_pair=true); a Full OSPF adjacency on the transit link (with upstream_rid: with that router); no network change waiting for confirmation; an HTTPS certificate (its fingerprint); the agent. Also this node's version, hostname, WireGuard key, open join code state and interfaces. The pairing session's own checks (the walk of the OSPF database to the upstream router, the four addresses of each node) run at POST /ha/pairing/session. Needs ha.read.
+         * @description Run it on both nodes before pairing (EasyOpen5GS does). Checks: not already paired; the network model in force has what a pair needs (the transit link with OSPF area 0 and priority 0, the node loopback /32 on dummy-loopback announced into OSPF, the floating service /32s on their dummies announced into OSPF: set them with POST /network/apply, for_pair=true); a Full OSPF adjacency on the transit link (with upstream_rid: with that router); no network change waiting for confirmation; an HTTPS certificate (its fingerprint); the agent; the transit interface on the host (with transit_interface: that one); the version (with version: the same). Two answers: ready_to_pair (node a: the network model's checks) and ready_to_join (node b, which joins with no network of its own: agent, certificate, not paired, the transit interface, no pending network change, version); each check's needed_for says which it counts toward. Also this node's version, hostname, WireGuard key, open join code state and interfaces. The pairing session's own checks (the walk of the OSPF database to the upstream router, the four addresses of each node, the owners) run at POST /ha/pairing/session. Needs ha.read.
          */
         get: operations["getHAPrerequisites"];
         put?: never;
@@ -5345,10 +5345,12 @@ export interface components {
             /** @description What holds, or what is missing and how to fix it */
             detail: string;
             /**
-             * @description not_paired: the node is not in a pair yet; network: the network model has what a pair needs; transit_adjacency: OSPF is Full with the upstream router on the transit link; network_confirmed: no network change waits for confirmation; certificate: the node serves an HTTPS certificate (its fingerprint is the pairing's trust anchor); agent: the agent answers
+             * @description not_paired: the node is not in a pair yet; network: the network model has what a pair needs; transit_adjacency: OSPF is Full with the upstream router on the transit link; network_confirmed: no network change waits for confirmation; certificate: the node serves an HTTPS certificate (its fingerprint is the pairing's trust anchor); agent: the agent answers; transit_interface: the host has the interface the pair's transit link uses (node b joins on the same interface name as node a); version: this node runs the version the other node runs
              * @enum {string}
              */
-            name: "not_paired" | "network" | "transit_adjacency" | "network_confirmed" | "certificate" | "agent";
+            name: "not_paired" | "network" | "transit_adjacency" | "network_confirmed" | "certificate" | "agent" | "transit_interface" | "version";
+            /** @description pair: node a needs it to make the pair (ready_to_pair); join: node b needs it to join one (ready_to_join) */
+            needed_for: string[];
             ok: boolean;
         };
         HAPrerequisitesBody: {
@@ -5376,8 +5378,10 @@ export interface components {
             paired: boolean;
             /** @description The network change waiting for confirmation (keep or revert it first) */
             pending_network_change?: string;
-            /** @description Every prerequisite holds: this node can be node a (POST /ha/pairing/session) or node b (POST /ha/pairing/offer) of a new pair */
-            ready: boolean;
+            /** @description Every check node b needs holds (needed_for join): this node can join a pair (POST /ha/pairing/offer); it needs no network model of its own */
+            ready_to_join: boolean;
+            /** @description Every check node a needs holds (needed_for pair): this node can make a pair (POST /ha/pairing/session) */
+            ready_to_pair: boolean;
             /** @description This node's EasyDNS version: both nodes of a pair run the same */
             version: string;
             /** @description This node's WireGuard public key (made with the join code on node b; empty: none yet) */
@@ -12733,6 +12737,10 @@ export interface operations {
             query?: {
                 /** @description The upstream router's OSPF router ID: the transit adjacency must be with it */
                 upstream_rid?: string;
+                /** @description On node b: node a's transit interface (GET /ha/prerequisites network.transit_interface there); this host must have one of that name */
+                transit_interface?: string;
+                /** @description The other node's EasyDNS version: this node must run the same */
+                version?: string;
             };
             header?: never;
             path?: never;

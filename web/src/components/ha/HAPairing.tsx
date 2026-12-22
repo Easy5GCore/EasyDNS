@@ -13,6 +13,7 @@ import {
   fingerprintsMatch,
   formatCode,
   liveJoin,
+  neededWord,
   normCode,
   normFingerprint,
   offerStateText,
@@ -90,8 +91,19 @@ function Prerequisites() {
     <Card>
       <CardHeader
         title={<HelpLabel label="Before pairing" help="prereq.checks" />}
-        description="What a node of a pair needs. Both nodes must pass: node a to make the pair, node b to join it."
-        actions={d ? <Badge tone={d.ready ? "ok" : "warn"}>{d.ready ? "Ready to pair" : "Not ready"}</Badge> : undefined}
+        description="What a node of a pair needs: node a to make the pair, node b to join it. A fresh node b needs no network of its own."
+        actions={
+          d ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone={d.ready_to_pair ? "ok" : "warn"}>
+                <HelpLabel label={d.ready_to_pair ? "Ready to make a pair" : "Not ready to make a pair"} help="prereq.ready_to_pair" />
+              </Badge>
+              <Badge tone={d.ready_to_join ? "ok" : "warn"}>
+                <HelpLabel label={d.ready_to_join ? "Ready to join" : "Not ready to join"} help="prereq.ready_to_join" />
+              </Badge>
+            </div>
+          ) : undefined
+        }
       />
       {!d ? (
         <div className="p-4">{q.error ? <ErrorBox error={q.error} /> : <Spinner />}</div>
@@ -102,7 +114,10 @@ function Prerequisites() {
               <li key={c.name} className="flex min-w-0 gap-2">
                 <Badge tone={c.ok ? "ok" : "err"}>{c.ok ? "ok" : "missing"}</Badge>
                 <span className="min-w-0">
-                  <HelpLabel label={PREREQ_TEXT[c.name]?.label ?? c.name} help={PREREQ_TEXT[c.name]?.help} />
+                  <HelpLabel label={PREREQ_TEXT[c.name]?.label ?? c.name} help={PREREQ_TEXT[c.name]?.help} />{" "}
+                  <span className="text-[11px] text-fg-muted">
+                    <HelpLabel label={neededWord(c.needed_for)} help="prereq.needed_for" />
+                  </span>
                   {!c.ok && c.detail && <span className="block text-[12px] break-words text-fg-muted">{c.detail}</span>}
                 </span>
               </li>
