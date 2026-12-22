@@ -21,6 +21,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/hajoin"
 	"github.com/Easy5GCore/EasyDNS/internal/hapair"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 )
 
 // Leave the pair on a standby node's page. The standby has no sessions (its
@@ -37,6 +38,12 @@ import (
 // check are audited (ha.leave, ha.leave.auth_failed) to the journal and to
 // the audit spool, which the API imports into the audit log once the node
 // can write its database (after the leave, as a single node).
+
+// StandbyOwner is a StandbyVerifier that also reads the owner record from
+// the replica: an owned node leaves only with the owner token.
+type StandbyOwner interface {
+	OwnerRecord(ctx context.Context) (*owner.Record, error)
+}
 
 // Paths of the standby's Leave the pair.
 const (
@@ -204,6 +211,27 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 			}
 			writeProblem(w, problem(status, code, err.Error()))
 			return
+		}
+		// An owned node: only the owner token leaves (as haAuthorize on the
+		// active node).
+		if so, ok := s.d.StandbyAuth.(StandbyOwner); ok {
+			rec, err := so.OwnerRecord(req.Context())
+			if err != nil {
+				s.d.Log.Warn("standby owner check", "err", err)
+				writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "the owner record could not be read (this node's database did not answer): run easydns-agent ha leave as root"))
+				return
+			}
+			if rec != nil && !owner.IsOwner(rec, p) {
+				at := "user"
+				if viaToken {
+					at = "token"
+				}
+				s.standbyAudit(req.Context(), audit.Entry{Actor: audit.Actor{Type: at, ID: p.UserID, Name: p.Username, IP: ip},
+					Action: "ha.leave", TargetType: "ha", Result: audit.ResultDenied, Error: "owner.managed",
+					Details: map[string]any{"force": in.Force, "dry_run": in.DryRun, "owner": rec.Name}})
+				writeProblem(w, managedProblem(rec, "change high availability there (in an emergency: easydns-agent ha leave as root on this node)"))
+				return
+			}
 		}
 		// A real run takes this node's identity away half-way, and the API
 		// restarts in the other mode (WaitLeaves holds that until the run

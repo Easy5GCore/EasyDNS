@@ -45,6 +45,8 @@ type pairRig struct {
 	joinFail atomic.Int32 // the first n joins fail
 	adopts   []hapair.AdoptInput
 	mu       sync.Mutex
+	// bOwner is node b's owner as its API relays it with the hello.
+	bOwner *hajoin.NodeOwner
 }
 
 func newPairRig(t *testing.T) *pairRig {
@@ -104,7 +106,13 @@ func newPairRig(t *testing.T) *pairRig {
 		return nil
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+hajoin.PathHello, r.s.handleHAPeerHello)
+	mux.HandleFunc("POST "+hajoin.PathHello, func(w http.ResponseWriter, req *http.Request) {
+		// Node b's API: it relays the hello with its owner.
+		var h hajoin.Hello
+		_ = json.NewDecoder(req.Body).Decode(&h)
+		b, _ := json.Marshal(agentapi.HAPeerHelloRequest{Hello: h, SelfOwner: r.bOwner})
+		r.s.handleHAPeerHello(w, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(b)))
+	})
 	mux.HandleFunc("POST "+hajoin.PathBundle, r.s.handleHAPeerBundle)
 	mux.HandleFunc("POST "+hajoin.PathRetry, r.s.handleHAPeerRetry)
 	mux.HandleFunc("GET "+hajoin.PathProgress, r.s.handleHAJoinProgress)

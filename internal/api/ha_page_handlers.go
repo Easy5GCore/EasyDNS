@@ -193,13 +193,31 @@ type HAPairingBody struct {
 
 // HAPairStartInput starts a pairing session.
 type HAPairStartInput struct {
-	Mode        string              `json:"mode" enum:"pair,replace" doc:"pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer"`
-	PeerAddress string              `json:"peer_address" maxLength:"64" example:"198.51.100.11" doc:"The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)"`
-	Fingerprint string              `json:"fingerprint" maxLength:"128" doc:"The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator"`
-	Code        string              `json:"code" maxLength:"40" doc:"The joining node's one-time join code"`
-	UpstreamRID string              `json:"upstream_rid" required:"false" doc:"pair: the upstream router's OSPF router ID"`
-	Own         agentapi.HAIdentity `json:"own" required:"false" doc:"pair: this node's management, transit, loopback and link addresses"`
-	Peer        agentapi.HAIdentity `json:"peer" required:"false" doc:"pair: the joining node's management, transit, loopback and link addresses"`
+	Mode        string         `json:"mode" enum:"pair,replace" doc:"pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer"`
+	PeerAddress string         `json:"peer_address" maxLength:"64" example:"198.51.100.11" doc:"The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)"`
+	Fingerprint string         `json:"fingerprint" maxLength:"128" doc:"The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator"`
+	Code        string         `json:"code" maxLength:"40" doc:"The joining node's one-time join code"`
+	UpstreamRID string         `json:"upstream_rid" required:"false" doc:"pair: the upstream router's OSPF router ID"`
+	Own         HAPairIdentity `json:"own" required:"false" doc:"pair: this node's management, transit, loopback and link addresses"`
+	Peer        HAPairIdentity `json:"peer" required:"false" doc:"pair: the joining node's management, transit, loopback and link addresses"`
+}
+
+// HAPairIdentity is one node of a pair as POST /ha/pairing/session takes
+// it: the addresses. The server fills the id, the hostname and the
+// WireGuard key (own: node a, this host's name and key; peer: node b, the
+// name and key from the joining node's hello); given, they must match.
+type HAPairIdentity struct {
+	ID           string `json:"id,omitempty" required:"false" maxLength:"1" doc:"Optional: a for own, b for peer (filled by the server)"`
+	Hostname     string `json:"hostname,omitempty" required:"false" maxLength:"253" doc:"Optional (filled by the server): own, this host's name; peer, the name the joining node's hello reports"`
+	Management   string `json:"management" maxLength:"15" doc:"The node's own management address (its web UI and API; heartbeats' second path)"`
+	Transit      string `json:"transit" maxLength:"15" doc:"The node's address on the OSPF transit network; also its OSPF router ID"`
+	Loopback     string `json:"loopback" maxLength:"15" doc:"The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF"`
+	Link         string `json:"link" maxLength:"15" doc:"The node's address inside the encrypted pair link (WireGuard ha0); never announced"`
+	WireGuardKey string `json:"wireguard_public_key,omitempty" required:"false" maxLength:"64" doc:"Optional (filled by the server): own, this node's WireGuard public key; peer, the key the joining node's join code offers"`
+}
+
+func (i HAPairIdentity) agent() agentapi.HAIdentity {
+	return agentapi.HAIdentity{ID: i.ID, Hostname: i.Hostname, Management: i.Management, Transit: i.Transit, Loopback: i.Loopback, Link: i.Link, WireGuardKey: i.WireGuardKey}
 }
 
 // HAForceInput is POST /ha/force.
@@ -716,7 +734,10 @@ func (s *Server) registerHAPage() {
 	huma.Register(s.api, huma.Operation{OperationID: "startHAPairing", Method: http.MethodPost, Path: "/ha/pairing/session", Tags: tags,
 		Summary: "Check a pairing: greet the joining node, run the pre-checks and the dry run",
 		Description: "Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and " +
-			"ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write."},
+			"ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. " +
+			"own and peer need only the addresses: the server fills the ids (a, b), the hostnames and the WireGuard keys (this node's, and the one the joining node's hello reports); given, they must match. " +
+			"Both nodes must have the same owner (neither managed by EasyOpen5GS, or both by the same core): otherwise the check \"Both nodes have the same owner\" fails and the pairing cannot run. " +
+			"Audited as ha.pairing.check. Needs ha.write."},
 		func(ctx context.Context, in *struct{ Body HAPairStartInput }) (*sessionOut, error) {
 			p, err := haAuthorize(ctx, auth.PermHAWrite)
 			if err != nil {
@@ -726,9 +747,13 @@ func (s *Server) registerHAPage() {
 			if err != nil {
 				return nil, err
 			}
+			own, err := s.haOwner(ctx)
+			if err != nil {
+				return nil, err
+			}
 			b := in.Body
 			sess, err := a.HASessionStart(ctx, agentapi.HAPairRequest{Mode: b.Mode, PeerAddress: b.PeerAddress, Fingerprint: b.Fingerprint, Code: b.Code,
-				UpstreamRID: b.UpstreamRID, Own: b.Own, Peer: b.Peer, Actor: p.Username})
+				UpstreamRID: b.UpstreamRID, Own: b.Own.agent(), Peer: b.Peer.agent(), Actor: p.Username, Owner: own})
 			audited(ctx, "ha.pairing.check", err, map[string]any{"mode": b.Mode, "peer": b.PeerAddress, "fingerprint": b.Fingerprint})
 			if err != nil {
 				return nil, haAgentErr(err)
@@ -796,12 +821,17 @@ func (s *Server) registerHAPage() {
 	huma.Register(s.api, huma.Operation{OperationID: "haPeerHello", Method: http.MethodPost, Path: "/ha/pairing/peer/hello", Tags: tags,
 		Summary: "Pairing, joining node: node a proves the join code (public)",
 		Description: "No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); " +
-			"replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello."},
+			"replays and messages more than two minutes from this node's clock are refused. The authenticated reply describes this node, its owner included (the EasyOpen5GS that owns it, for node a's owner check). " +
+			"Rate limited per source address. Audited as ha.pairing.peer_hello."},
 		func(ctx context.Context, in *struct{ Body hajoin.Hello }) (*helloOut, error) {
 			if err := peer(ctx); err != nil {
 				return nil, err
 			}
-			r, err := s.d.Agent.HAPeerHello(ctx, in.Body)
+			own, err := s.haOwner(ctx)
+			if err != nil {
+				return nil, err
+			}
+			r, err := s.d.Agent.HAPeerHello(ctx, in.Body, own)
 			audited(ctx, "ha.pairing.peer_hello", err, map[string]any{"from": in.Body.From.Management, "host": in.Body.From.Hostname})
 			if err != nil {
 				return nil, haAgentErr(err)

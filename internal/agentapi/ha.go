@@ -83,6 +83,16 @@ type HAPairRequest struct {
 	Peer        HAIdentity `json:"peer"`
 	// Actor names who started it (the API's signed-in user), for the log.
 	Actor string `json:"actor"`
+	// Owner is the EasyOpen5GS that owns this node (nil: none), from the
+	// API's owner record: the joining node must have the same.
+	Owner *hajoin.NodeOwner `json:"owner,omitempty"`
+}
+
+// HAPeerHelloRequest relays node a's hello with the owner of this node
+// (the API's owner record; nil: none), which the reply carries.
+type HAPeerHelloRequest struct {
+	hajoin.Hello
+	SelfOwner *hajoin.NodeOwner `json:"self_owner,omitempty"`
 }
 
 // HACheck is one pre-check of a pairing session. A failed check stops the
@@ -182,10 +192,11 @@ func (c *Client) HAOfferCancel(ctx context.Context) error {
 	return c.do(ctx, http.MethodDelete, "/v1/ha/pair/offer", nil, nil)
 }
 
-// HAPeerHello relays node a's hello to the offer.
-func (c *Client) HAPeerHello(ctx context.Context, h hajoin.Hello) (*hajoin.HelloReply, error) {
+// HAPeerHello relays node a's hello to the offer with this node's owner
+// (nil: none).
+func (c *Client) HAPeerHello(ctx context.Context, h hajoin.Hello, owner *hajoin.NodeOwner) (*hajoin.HelloReply, error) {
 	var out hajoin.HelloReply
-	return &out, c.do(ctx, http.MethodPost, "/v1/ha/pair/peer/hello", h, &out)
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/pair/peer/hello", HAPeerHelloRequest{Hello: h, SelfOwner: owner}, &out)
 }
 
 // HAPeerBundle relays the sealed bundle; the join starts when it opens.

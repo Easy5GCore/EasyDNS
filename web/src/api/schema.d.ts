@@ -1632,7 +1632,7 @@ export interface paths {
         put?: never;
         /**
          * Pairing, joining node: node a proves the join code (public)
-         * @description No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello.
+         * @description No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. The authenticated reply describes this node, its owner included (the EasyOpen5GS that owns it, for node a's owner check). Rate limited per source address. Audited as ha.pairing.peer_hello.
          */
         post: operations["haPeerHello"];
         delete?: never;
@@ -1692,7 +1692,7 @@ export interface paths {
         put?: never;
         /**
          * Check a pairing: greet the joining node, run the pre-checks and the dry run
-         * @description Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write.
+         * @description Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. own and peer need only the addresses: the server fills the ids (a, b), the hostnames and the WireGuard keys (this node's, and the one the joining node's hello reports); given, they must match. Both nodes must have the same owner (neither managed by EasyOpen5GS, or both by the same core): otherwise the check "Both nodes have the same owner" fails and the pairing cannot run. Audited as ha.pairing.check. Needs ha.write.
          */
         post: operations["startHAPairing"];
         /**
@@ -5162,6 +5162,22 @@ export interface components {
             state: string;
             wireguard_public_key: string;
         };
+        HAPairIdentity: {
+            /** @description Optional (filled by the server): own, this host's name; peer, the name the joining node's hello reports */
+            hostname?: string;
+            /** @description Optional: a for own, b for peer (filled by the server) */
+            id?: string;
+            /** @description The node's address inside the encrypted pair link (WireGuard ha0); never announced */
+            link: string;
+            /** @description The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF */
+            loopback: string;
+            /** @description The node's own management address (its web UI and API; heartbeats' second path) */
+            management: string;
+            /** @description The node's address on the OSPF transit network; also its OSPF router ID */
+            transit: string;
+            /** @description Optional (filled by the server): own, this node's WireGuard public key; peer, the key the joining node's join code offers */
+            wireguard_public_key?: string;
+        };
         HAPairLink: {
             carries: string;
             interface: string;
@@ -5218,9 +5234,9 @@ export interface components {
              */
             mode: "pair" | "replace";
             /** @description pair: this node's management, transit, loopback and link addresses */
-            own?: components["schemas"]["HAIdentity"];
+            own?: components["schemas"]["HAPairIdentity"];
             /** @description pair: the joining node's management, transit, loopback and link addresses */
-            peer?: components["schemas"]["HAIdentity"];
+            peer?: components["schemas"]["HAPairIdentity"];
             /**
              * @description The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)
              * @example 198.51.100.11
@@ -7212,9 +7228,17 @@ export interface components {
             hostname: string;
             interfaces?: string[];
             management: string;
+            /** @description The EasyOpen5GS that owns the node (absent: none) */
+            owner?: components["schemas"]["NodeOwner"];
             product: string;
             version: string;
             wireguard_public_key?: string;
+        };
+        NodeOwner: {
+            /** @description The owning core's instance ID */
+            instance_id: string;
+            /** @description The owning core's display name */
+            name?: string;
         };
         NoteView: {
             message: string;

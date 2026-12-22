@@ -4448,6 +4448,53 @@
         ],
         "type": "object"
       },
+      "HAPairIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "description": "Optional (filled by the server): own, this host's name; peer, the name the joining node's hello reports",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "id": {
+            "description": "Optional: a for own, b for peer (filled by the server)",
+            "maxLength": 1,
+            "type": "string"
+          },
+          "link": {
+            "description": "The node's address inside the encrypted pair link (WireGuard ha0); never announced",
+            "maxLength": 15,
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF",
+            "maxLength": 15,
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's own management address (its web UI and API; heartbeats' second path)",
+            "maxLength": 15,
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's address on the OSPF transit network; also its OSPF router ID",
+            "maxLength": 15,
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "description": "Optional (filled by the server): own, this node's WireGuard public key; peer, the key the joining node's join code offers",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "management",
+          "transit",
+          "loopback",
+          "link"
+        ],
+        "type": "object"
+      },
       "HAPairLink": {
         "additionalProperties": false,
         "properties": {
@@ -4596,11 +4643,11 @@
             "type": "string"
           },
           "own": {
-            "$ref": "#/components/schemas/HAIdentity",
+            "$ref": "#/components/schemas/HAPairIdentity",
             "description": "pair: this node's management, transit, loopback and link addresses"
           },
           "peer": {
-            "$ref": "#/components/schemas/HAIdentity",
+            "$ref": "#/components/schemas/HAPairIdentity",
             "description": "pair: the joining node's management, transit, loopback and link addresses"
           },
           "peer_address": {
@@ -10207,6 +10254,10 @@
           "management": {
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/NodeOwner",
+            "description": "The EasyOpen5GS that owns the node (absent: none)"
+          },
           "product": {
             "type": "string"
           },
@@ -10222,6 +10273,23 @@
           "version",
           "hostname",
           "management"
+        ],
+        "type": "object"
+      },
+      "NodeOwner": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "description": "The owning core's instance ID",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owning core's display name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id"
         ],
         "type": "object"
       },
@@ -20805,7 +20873,7 @@
     },
     "/ha/pairing/peer/hello": {
       "post": {
-        "description": "No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello.",
+        "description": "No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. The authenticated reply describes this node, its owner included (the EasyOpen5GS that owns it, for node a's owner check). Rate limited per source address. Audited as ha.pairing.peer_hello.",
         "operationId": "haPeerHello",
         "requestBody": {
           "content": {
@@ -20941,7 +21009,7 @@
         "x-permission": "ha.write"
       },
       "post": {
-        "description": "Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write.",
+        "description": "Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. own and peer need only the addresses: the server fills the ids (a, b), the hostnames and the WireGuard keys (this node's, and the one the joining node's hello reports); given, they must match. Both nodes must have the same owner (neither managed by EasyOpen5GS, or both by the same core): otherwise the check \"Both nodes have the same owner\" fails and the pairing cannot run. Audited as ha.pairing.check. Needs ha.write.",
         "operationId": "startHAPairing",
         "requestBody": {
           "content": {

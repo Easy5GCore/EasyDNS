@@ -22,6 +22,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
 )
@@ -162,6 +163,7 @@ type standbyAuth struct {
 	cfg   appconfig.Config
 	mu    sync.Mutex
 	check *auth.StandbyCheck
+	owner *owner.Service
 }
 
 func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
@@ -187,7 +189,19 @@ func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
 	// closes it when done.
 	database.SetMaxIdleConns(0)
 	a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	a.owner = owner.New(owner.Options{DB: database, Box: box})
 	return a.check, nil
+}
+
+// OwnerRecord reads the owner record from the replica (nil: no owner).
+func (a *standbyAuth) OwnerRecord(ctx context.Context) (*owner.Record, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	o := a.owner
+	a.mu.Unlock()
+	return o.Current(ctx)
 }
 
 func (a *standbyAuth) Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error) {

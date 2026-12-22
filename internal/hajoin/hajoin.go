@@ -272,6 +272,40 @@ type NodeInfo struct {
 	// WireGuardKey is the node's WireGuard public key (node b's, for the
 	// pair link).
 	WireGuardKey string `json:"wireguard_public_key,omitempty"`
+	// Owner is the EasyOpen5GS that owns the node (nil: none). Node a
+	// refuses to pair with a node another owner (or none) has.
+	Owner *NodeOwner `json:"owner,omitempty" doc:"The EasyOpen5GS that owns the node (absent: none)"`
+}
+
+// NodeOwner names the EasyOpen5GS core that owns a node (internal/owner's
+// record). Nothing in it is secret.
+type NodeOwner struct {
+	InstanceID string `json:"instance_id" doc:"The owning core's instance ID"`
+	Name       string `json:"name,omitempty" doc:"The owning core's display name"`
+}
+
+func (o *NodeOwner) String() string {
+	if o.Name == "" {
+		return o.InstanceID
+	}
+	return o.Name + " (" + o.InstanceID + ")"
+}
+
+// CheckOwners refuses a pair of nodes with different owners: one owned by
+// an EasyOpen5GS and the other not, or two different cores. Both unowned,
+// or both owned by the same core instance, pass.
+func CheckOwners(own, peer *NodeOwner) error {
+	switch {
+	case own == nil && peer == nil:
+		return nil
+	case own == nil:
+		return fmt.Errorf("the joining node is managed by EasyOpen5GS %s and this node is not: pair the two nodes from that core (it must own both), or release the joining node first", peer)
+	case peer == nil:
+		return fmt.Errorf("this node is managed by EasyOpen5GS %s and the joining node is not: let that core claim the joining node first (its owner code), then pair them from the core", own)
+	case own.InstanceID != peer.InstanceID:
+		return fmt.Errorf("this node is managed by EasyOpen5GS %s and the joining node by EasyOpen5GS %s: one core must own both nodes", own, peer)
+	}
+	return nil
 }
 
 // Hello is node a's first message: it proves knowledge of the code.

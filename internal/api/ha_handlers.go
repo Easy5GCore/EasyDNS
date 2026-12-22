@@ -11,17 +11,44 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/hajoin"
 	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 )
 
 // haAuthorize is the one check every high-availability operation makes on
 // its caller: a signed-in user or an API token (service account) holding
 // perm. Session-only rules (the CSRF header, the cookie) never apply to an
-// API token, so EasyOpen5GS can drive every HA operation with one. The
-// owner role of an EasyOpen5GS that manages this appliance is added here.
+// API token, so EasyOpen5GS can drive every HA operation with one. While
+// an EasyOpen5GS owns this node, every ha.write operation is the owner
+// token's alone (ownedCheck: 409 owner.managed for anyone else).
 func haAuthorize(ctx context.Context, perm auth.Permission) (*auth.Principal, error) {
-	return require(ctx, perm)
+	p, err := require(ctx, perm)
+	if err != nil {
+		return nil, err
+	}
+	if perm == auth.PermHAWrite {
+		if err := ownedCheck(ctx, owner.AreaHA); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// haOwner is this node's owner as the pairing compares it (nil: none).
+func (s *Server) haOwner(ctx context.Context) (*hajoin.NodeOwner, error) {
+	if s.d.Owner == nil {
+		return nil, nil
+	}
+	rec, err := s.d.Owner.Current(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	if rec == nil {
+		return nil, nil
+	}
+	return &hajoin.NodeOwner{InstanceID: rec.InstanceID, Name: rec.Name}, nil
 }
 
 // HAPairStater reports the pair deploy's state (the active node's view of

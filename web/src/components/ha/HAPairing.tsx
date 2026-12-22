@@ -342,8 +342,8 @@ function MakePair({ local, mode }: { local: Local; mode: "pair" | "replace" }) {
             ...(mode === "pair"
               ? {
                   upstream_rid: f.upstream_rid.trim(),
-                  own: { id: "", hostname: "", ...trimAll(f.own) },
-                  peer: { id: "", hostname: "", ...trimAll(f.peer) },
+                  own: trimAll(f.own),
+                  peer: trimAll(f.peer),
                 }
               : {}),
           },

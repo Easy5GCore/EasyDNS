@@ -439,8 +439,8 @@ func peerErr(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) handleHAPeerHello(w http.ResponseWriter, r *http.Request) {
-	var h hajoin.Hello
-	if err := decode(r, &h); err != nil {
+	var req agentapi.HAPeerHelloRequest
+	if err := decode(r, &req); err != nil {
 		peerErr(w, hajoin.ErrMalformed)
 		return
 	}
@@ -451,8 +451,9 @@ func (s *Server) handleHAPeerHello(w http.ResponseWriter, r *http.Request) {
 		peerErr(w, hajoin.ErrNoOffer)
 		return
 	}
+	h := req.Hello
 	self := hajoin.NodeInfo{Product: HAProduct, Version: version.Version, Hostname: o.Hostname, Management: o.Management,
-		Interfaces: linkNames(haLinks()), WireGuardKey: o.WireGuardKey}
+		Interfaces: linkNames(haLinks()), WireGuardKey: o.WireGuardKey, Owner: req.SelfOwner}
 	rep, err := o.AcceptHello(h, self, hap.now())
 	if serr := hap.save("offer.json", o); serr != nil {
 		writeErr(w, http.StatusInternalServerError, "failed", serr)
@@ -812,6 +813,22 @@ func (s *Server) newSession(ctx context.Context, req agentapi.HAPairRequest) (*s
 			return nil, http.StatusConflict, errors.New("this node is already part of a pair")
 		}
 		var errs []string
+		// The caller may leave the ids, the hostnames and the WireGuard
+		// keys out (an API caller cannot know them): they are filled here
+		// and from the joining node's hello; what it gives must match.
+		if req.Own.ID != "" && req.Own.ID != string(hanode.A) {
+			errs = append(errs, "own.id: this node becomes node a")
+		}
+		if req.Peer.ID != "" && req.Peer.ID != string(hanode.B) {
+			errs = append(errs, "peer.id: the joining node becomes node b")
+		}
+		if req.Own.Hostname != "" && req.Own.Hostname != host {
+			errs = append(errs, fmt.Sprintf("own.hostname: this host is %s", host))
+		}
+		ownKey := ownWireGuardPublic()
+		if req.Own.WireGuardKey != "" && req.Own.WireGuardKey != ownKey {
+			errs = append(errs, "own.wireguard_public_key: not this node's WireGuard key (leave it out: the pairing uses this node's own)")
+		}
 		own := hapair.Identity{ID: hanode.A, Hostname: host, Management: parseAddr("own.management", req.Own.Management, &errs),
 			Transit: parseAddr("own.transit", req.Own.Transit, &errs), Loopback: parseAddr("own.loopback", req.Own.Loopback, &errs), Link: parseAddr("own.link", req.Own.Link, &errs)}
 		peer := hapair.Identity{ID: hanode.B, Management: parseAddr("peer.management", req.Peer.Management, &errs),
@@ -822,7 +839,7 @@ func (s *Server) newSession(ctx context.Context, req agentapi.HAPairRequest) (*s
 		}
 		adopt = hapair.AdoptInput{Own: own, Peer: peer, Upstream: up}
 		v.UpstreamRID = up.String()
-		v.Own = identityOf(own.ID, own.Hostname, own.Management, own.Transit, own.Loopback, own.Link, "")
+		v.Own = identityOf(own.ID, own.Hostname, own.Management, own.Transit, own.Loopback, own.Link, ownKey)
 		v.PeerID = identityOf(peer.ID, "", peer.Management, peer.Transit, peer.Loopback, peer.Link, "")
 	case "replace":
 		if n == nil {
@@ -843,7 +860,7 @@ func (s *Server) newSession(ctx context.Context, req agentapi.HAPairRequest) (*s
 	if err != nil {
 		return nil, http.StatusBadRequest, err
 	}
-	rep, err := c.Hello(ctx, hajoin.NodeInfo{Product: HAProduct, Version: version.Version, Hostname: host, Management: v.Own.Management})
+	rep, err := c.Hello(ctx, hajoin.NodeInfo{Product: HAProduct, Version: version.Version, Hostname: host, Management: v.Own.Management, Owner: req.Owner})
 	if err != nil {
 		return nil, http.StatusBadGateway, fmt.Errorf("the joining node %s: %w", base, err)
 	}
@@ -851,10 +868,23 @@ func (s *Server) newSession(ctx context.Context, req agentapi.HAPairRequest) (*s
 	check("The joining node has the confirmed certificate and the join code", true, rep.Node.Hostname+" at "+base)
 	check("Same product and version", rep.Node.Product == HAProduct && rep.Node.Version == version.Version,
 		fmt.Sprintf("this node %s %s, the joining node %s %s", HAProduct, version.Version, rep.Node.Product, rep.Node.Version))
+	if err := hajoin.CheckOwners(req.Owner, rep.Node.Owner); err != nil {
+		check("Both nodes have the same owner", false, err.Error())
+	} else if req.Owner != nil {
+		check("Both nodes have the same owner", true, "both are managed by EasyOpen5GS "+req.Owner.String())
+	} else {
+		check("Both nodes have the same owner", true, "neither node is managed by EasyOpen5GS")
+	}
 	if _, err := hapair.ParseWireGuardKey(rep.Node.WireGuardKey); err != nil {
 		check("The joining node's WireGuard key", false, err.Error())
+	} else if req.Mode == "pair" && req.Peer.WireGuardKey != "" && req.Peer.WireGuardKey != rep.Node.WireGuardKey {
+		check("The joining node's WireGuard key", false, "the joining node offers "+rep.Node.WireGuardKey+", the request names "+req.Peer.WireGuardKey)
 	} else {
 		check("The joining node's WireGuard key", true, rep.Node.WireGuardKey)
+	}
+	if req.Mode == "pair" && req.Peer.Hostname != "" {
+		check("The joining node's hostname", req.Peer.Hostname == rep.Node.Hostname,
+			fmt.Sprintf("the joining node is %s, the request names %s", rep.Node.Hostname, req.Peer.Hostname))
 	}
 	transitIf := linkOf(links, v.Own.Transit)
 	check("This node carries its transit address", transitIf != "", v.Own.Transit+" on "+orDash(transitIf))
