@@ -50,8 +50,14 @@ type BindStageRequest struct {
 	Files []BindFile `json:"files"`
 	// Remove are files of the previous set the new one drops (the zone
 	// files of removed zones): left out of the stage, deleted on apply.
-	Remove []string   `json:"remove,omitempty"`
-	Zones  []BindZone `json:"zones"`
+	Remove []string `json:"remove,omitempty"`
+	// Fresh are zone files of the set whose content comes from elsewhere
+	// than this node's last rendering (a promotion takes a zone over from
+	// the standby's copy): their journal and signed copies (.jnl, .signed,
+	// .signed.jnl) are removed on apply, so named does not replay a stale
+	// one onto them.
+	Fresh []string   `json:"fresh,omitempty"`
+	Zones []BindZone `json:"zones"`
 	// Secrets fill the «secret:NAME» placeholders (TSIG secrets).
 	Secrets map[string]string `json:"secrets,omitempty"`
 }
@@ -233,6 +239,62 @@ func (c *Client) BindDiscard(ctx context.Context, id string) error {
 func (c *Client) BindZoneStatus(ctx context.Context, req BindZoneStatusRequest) (*BindZoneStatusResponse, error) {
 	var out BindZoneStatusResponse
 	return &out, c.do(ctx, http.MethodPost, "/v1/bind/zonestatus", req, &out)
+}
+
+// BindZoneRef names a zone (and its view) in named.
+type BindZoneRef struct {
+	Zone string `json:"zone"`
+	View string `json:"view,omitempty"`
+}
+
+// BindZoneCopy is a standby node's copy of a zone it holds as a secondary
+// of the active node (dnsplan.StandbyDir), as zone file text: named writes
+// its journal into it first (rndc sync -clean).
+type BindZoneCopy struct {
+	Zone string `json:"zone"`
+	View string `json:"view,omitempty"`
+	// Exists is false when there is no copy (never transferred).
+	Exists bool `json:"exists"`
+	// Serial is the copy's SOA serial.
+	Serial uint32 `json:"serial,omitempty"`
+	// Text is the copy as zone file text (one record per line, fully
+	// qualified: named-compilezone -s full). Zone data only: never key
+	// material.
+	Text string `json:"text,omitempty"`
+	// Note says what could not be done (the sync, when named does not
+	// hold the zone): the copy is the file as it was.
+	Note string `json:"note,omitempty"`
+}
+
+// BindRetransferRequest asks named to transfer secondary zones again.
+type BindRetransferRequest struct {
+	Zones []BindZoneRef `json:"zones"`
+}
+
+// BindRetransferResult is one zone's rndc retransfer.
+type BindRetransferResult struct {
+	Zone  string `json:"zone"`
+	View  string `json:"view,omitempty"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+// BindRetransferResponse lists the retransfers.
+type BindRetransferResponse struct {
+	Zones []BindRetransferResult `json:"zones"`
+}
+
+// BindZoneCopy reads this standby node's copy of a zone (see BindZoneCopy).
+func (c *Client) BindZoneCopy(ctx context.Context, ref BindZoneRef) (*BindZoneCopy, error) {
+	var out BindZoneCopy
+	return &out, c.do(ctx, http.MethodPost, "/v1/bind/zonecopy", ref, &out)
+}
+
+// BindRetransfer has named transfer secondary zones again (rndc
+// retransfer), each on its own.
+func (c *Client) BindRetransfer(ctx context.Context, req BindRetransferRequest) (*BindRetransferResponse, error) {
+	var out BindRetransferResponse
+	return &out, c.do(ctx, http.MethodPost, "/v1/bind/retransfer", req, &out)
 }
 
 // LookupTypes are the record types a lookup may ask for.

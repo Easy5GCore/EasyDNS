@@ -247,3 +247,52 @@ func (t *TracedAgent) BindZoneStatus(ctx context.Context, req agentapi.BindZoneS
 	}
 	return b.BindZoneStatus(ctx, req)
 }
+
+// BindPairAgent is the agent's BIND surface for an HA pair's node
+// renders (agentapi.Client).
+type BindPairAgent interface {
+	BindZoneCopy(ctx context.Context, ref agentapi.BindZoneRef) (*agentapi.BindZoneCopy, error)
+	BindRetransfer(ctx context.Context, req agentapi.BindRetransferRequest) (*agentapi.BindRetransferResponse, error)
+}
+
+// BindZoneCopy reads a standby copy of a zone; jobs record the zone and
+// the serial, never the zone's text.
+func (t *TracedAgent) BindZoneCopy(ctx context.Context, ref agentapi.BindZoneRef) (*agentapi.BindZoneCopy, error) {
+	b, ok := t.AgentClient.(BindPairAgent)
+	if !ok {
+		return nil, errNoBind
+	}
+	start := time.Now()
+	c, err := b.BindZoneCopy(ctx, ref)
+	l := From(ctx)
+	if l == nil {
+		return c, err
+	}
+	name := ref.Zone
+	if ref.View != "" {
+		name += " (view " + ref.View + ")"
+	}
+	e := Event{Kind: KindInfo, Level: LevelInfo, DurationMS: time.Since(start).Milliseconds()}
+	switch {
+	case err != nil:
+		e.Kind, e.Level, e.Message = KindFile, failLevel(ctx), fmt.Sprintf("Reading this node's standby copy of %s failed: %s%s", name, l.Scrub(err.Error()), failSuffix(ctx))
+	case !c.Exists:
+		e.Message = fmt.Sprintf("This node has no standby copy of %s", name)
+	default:
+		e.Message = fmt.Sprintf("Read this node's standby copy of %s: serial %d", name, c.Serial)
+		if c.Note != "" {
+			e.Message += " (" + l.Scrub(c.Note) + ")"
+		}
+	}
+	l.Record(e)
+	return c, err
+}
+
+// BindRetransfer has named transfer secondaries again.
+func (t *TracedAgent) BindRetransfer(ctx context.Context, req agentapi.BindRetransferRequest) (*agentapi.BindRetransferResponse, error) {
+	b, ok := t.AgentClient.(BindPairAgent)
+	if !ok {
+		return nil, errNoBind
+	}
+	return b.BindRetransfer(ctx, req)
+}

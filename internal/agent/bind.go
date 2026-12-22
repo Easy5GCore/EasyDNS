@@ -150,6 +150,7 @@ func (b *bindOps) prevDir(id string) string { return filepath.Join(b.host(b.prev
 type bindManifest struct {
 	Files     []bindEntry         `json:"files"`
 	Remove    []string            `json:"remove"`
+	Fresh     []string            `json:"fresh,omitempty"`
 	Zones     []agentapi.BindZone `json:"zones"`
 	Changed   []string            `json:"changed"`
 	Removed   []string            `json:"removed"`
@@ -248,6 +249,11 @@ func (b *bindOps) Stage(req agentapi.BindStageRequest) (*agentapi.BindStage, err
 			return nil, fmt.Errorf("%s: only zone files of removed zones can be removed: %w", p, errForbidden)
 		}
 	}
+	for _, p := range req.Fresh {
+		if !isZonePath(p) || !seen[p] {
+			return nil, fmt.Errorf("%s: only zone files of the set can be fresh: %w", p, errInvalid)
+		}
+	}
 	if err := checkZones(req.Zones); err != nil {
 		return nil, err
 	}
@@ -286,7 +292,7 @@ func (b *bindOps) Stage(req agentapi.BindStageRequest) (*agentapi.BindStage, err
 			return nil, err
 		}
 	}
-	m := bindManifest{Remove: slices.Clone(req.Remove), Zones: req.Zones, Changed: []string{}, Removed: []string{}}
+	m := bindManifest{Remove: slices.Clone(req.Remove), Fresh: slices.Clone(req.Fresh), Zones: req.Zones, Changed: []string{}, Removed: []string{}}
 	for _, f := range req.Files {
 		content, err := substituteSecrets(f.Content, req.Secrets)
 		if err != nil {
@@ -581,6 +587,15 @@ func (b *bindOps) Apply(ctx context.Context, id string) (*agentapi.BindApplyResu
 	for _, p := range m.Remove {
 		for _, x := range []string{p, p + ".jnl", p + ".signed", p + ".signed.jnl"} {
 			if _, err := os.Lstat(b.host(x)); err == nil {
+				remove = append(remove, x)
+			}
+		}
+	}
+	// A fresh zone file's journal and signed copies belong to an earlier
+	// content of the file: named must not replay them onto the new one.
+	for _, p := range m.Fresh {
+		for _, x := range []string{p + ".jnl", p + ".signed", p + ".signed.jnl"} {
+			if _, err := os.Lstat(b.host(x)); err == nil && !slices.Contains(remove, x) {
 				remove = append(remove, x)
 			}
 		}
@@ -1327,6 +1342,14 @@ func (s *Server) bindRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/bind/zonestatus", func(w http.ResponseWriter, r *http.Request) {
 		var req agentapi.BindZoneStatusRequest
 		bindHandle(w, r, &req, func() (any, error) { return s.bind.ZoneStatus(r.Context(), req) })
+	})
+	mux.HandleFunc("POST /v1/bind/zonecopy", func(w http.ResponseWriter, r *http.Request) {
+		var req agentapi.BindZoneRef
+		bindHandle(w, r, &req, func() (any, error) { return s.bind.ZoneCopy(r.Context(), req) })
+	})
+	mux.HandleFunc("POST /v1/bind/retransfer", func(w http.ResponseWriter, r *http.Request) {
+		var req agentapi.BindRetransferRequest
+		bindHandle(w, r, &req, func() (any, error) { return s.bind.Retransfer(r.Context(), req) })
 	})
 }
 
