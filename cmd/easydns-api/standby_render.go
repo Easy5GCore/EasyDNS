@@ -204,6 +204,9 @@ func (r *renderRun) render(ctx context.Context, cfg appconfig.Config, node hanod
 			r.st.Zones = rep.Zones
 		}
 	}
+	if errors.Is(err, hadns.ErrBecameActive) {
+		return errBecameActive
+	}
 	return err
 }
 

@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/user"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hadb"
@@ -19,8 +22,10 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/backup"
 	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/hadns"
 	"github.com/Easy5GCore/EasyDNS/internal/hafiles"
 	"github.com/Easy5GCore/EasyDNS/internal/hanet"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
@@ -82,7 +87,7 @@ func haRun(ctx context.Context, args []string) error {
 	files := hafiles.New(node, key, log)
 	go files.Serve(ctx)
 	go files.Run(ctx)
-	nw := hanet.New(node, src, agent.FRRApplier{}, hanet.WithLogger(log), hanet.WithBindRole(&bindRole{log: log}))
+	nw := hanet.New(node, src, agent.FRRApplier{}, hanet.WithLogger(log), hanet.WithBindRole(newBindRole(log)))
 	network := hafiles.Network{Network: nw, Files: files}
 	data := hadb.New(node, hadb.Deps{Log: log})
 	defer data.Close()
@@ -118,25 +123,47 @@ func haRun(ctx context.Context, args []string) error {
 	return ctl.Run(ctx)
 }
 
-// bindRole is named's part of a role change (hanet.BindRole): it logs each
-// role named is to match. The DNS rendering for the role (the zones only one
-// node may write: primaries on the active, secondaries of the active over
-// the pair link on the standby) takes its place.
+// bindRole is named's part of a role change (hanet.BindRole): the DNS
+// side of the role, hadns.RoleHook (the view named serves, bind-role.json:
+// the active one comes from the API's deployments and its takeover after
+// a promotion, the standby one from the standby render, which it starts),
+// with each role it is asked for logged once.
 type bindRole struct {
-	log *slog.Logger
+	log  *slog.Logger
+	hook *hadns.RoleHook
 
 	mu   sync.Mutex
 	last *bool
 }
 
-var _ hanet.BindRole = (*bindRole)(nil)
+var (
+	_ hanet.BindRole         = (*bindRole)(nil)
+	_ hanet.StandbyReadiness = (*bindRole)(nil)
+)
 
-func (b *bindRole) ApplyRole(_ context.Context, active bool) error {
+func newBindRole(log *slog.Logger) *bindRole {
+	return &bindRole{log: log, hook: &hadns.RoleHook{Path: hapeer.RoleFile, Start: startStandbyRender}}
+}
+
+func (b *bindRole) ApplyRole(ctx context.Context, active bool) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.last == nil || *b.last != active {
 		b.log.Info("ha: named's role", "active", active)
 		b.last = &active
+	}
+	b.mu.Unlock()
+	return b.hook.ApplyRole(ctx, active)
+}
+
+func (b *bindRole) ServesStandby() (bool, string) { return b.hook.ServesStandby() }
+
+// startStandbyRender starts the standby render without waiting for it.
+func startStandbyRender(ctx context.Context) error {
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(cctx, "systemctl", "start", "--no-block", hanode.RenderUnit).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("systemctl start %s: %v: %s", hanode.RenderUnit, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

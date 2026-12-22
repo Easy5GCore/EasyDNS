@@ -16,10 +16,13 @@ import (
 // it answers a DNS query on the node's own loopback address within a second
 // (any answer, REFUSED too). On the active node, named not answering for
 // longer than failWindow, over any number of calls, is failing ("named");
-// on a node that is not active, OK means named answers (ready to serve the
-// floating addresses). A node where named was never deployed (named.service
-// not enabled or no DNS deployment written) is OK with a detail saying so:
-// a fresh pair must not be stuck. A BindRole failure is in the detail.
+// on a node that does not hold the service (standby, fault), OK means it is
+// ready to serve the floating addresses: named is deployed, serves the
+// standby view (the BindRole's StandbyReadiness) and answers. An active
+// node where named was never deployed (named.service not enabled or no DNS
+// deployment written) is OK with a detail saying so (a fresh pair must not
+// be stuck); a standby node is not ready then. A BindRole failure is in the
+// detail.
 func (n *Net) Health(ctx context.Context, role ha.Role, failWindow time.Duration) (ha.Health, error) {
 	h := n.namedHealth(ctx, role, failWindow)
 	if e := n.bindError(); e != "" {
@@ -39,7 +42,18 @@ const namedCheck = "named"
 func (n *Net) namedHealth(ctx context.Context, role ha.Role, failWindow time.Duration) ha.Health {
 	if !n.namedDeployed(ctx) {
 		n.resetFailures()
+		if !holds(role) {
+			return ha.Health{OK: false, Detail: "not ready to take the service over: named is not deployed on this node (no DNS rendering yet)"}
+		}
 		return ha.Health{OK: true, Detail: "named is not deployed on this node yet (no DNS deployment)"}
+	}
+	if !holds(role) {
+		if r, ok := n.bind.(StandbyReadiness); ok {
+			if ready, why := r.ServesStandby(); !ready {
+				n.resetFailures()
+				return ha.Health{OK: false, Detail: "not ready to take the service over: " + why}
+			}
+		}
 	}
 	if n.namedAnswers(ctx) {
 		n.resetFailures()

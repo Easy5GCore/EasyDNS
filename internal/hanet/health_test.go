@@ -78,8 +78,10 @@ func TestHealthOnAStandbyChecksNamedAndForgets(t *testing.T) {
 	}
 }
 
-// A node where named was never deployed is healthy, with a detail: a fresh
-// pair is not stuck on a DNS server nobody configured yet.
+// An active node where named was never deployed is healthy, with a
+// detail: a fresh pair is not stuck on a DNS server nobody configured yet.
+// A standby node without named is not ready: a switchover would move the
+// floating addresses to a node that does not serve them.
 func TestHealthNamedNotDeployed(t *testing.T) {
 	for name, undeploy := range map[string]func(h *host){
 		"disabled": func(h *host) { h.namedDisabled = true },
@@ -88,12 +90,35 @@ func TestHealthNamedNotDeployed(t *testing.T) {
 		h, n := newHost(t)
 		h.namedDown = true
 		undeploy(h)
-		for _, r := range []ha.Role{ha.RoleActive, ha.RoleStandby} {
+		got, err := n.Health(t.Context(), ha.RoleActive, 0)
+		if err != nil || !got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "not deployed") {
+			t.Fatalf("%s, active: %+v %v", name, got, err)
+		}
+		for _, r := range []ha.Role{ha.RoleStandby, ha.RoleFault} {
 			got, err := n.Health(t.Context(), r, 0)
-			if err != nil || !got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "not deployed") {
+			if err != nil || got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "not ready") || !strings.Contains(got.Detail, "not deployed") {
 				t.Fatalf("%s, %s: %+v %v", name, r, got, err)
 			}
 		}
+	}
+}
+
+// A standby node whose named does not serve the standby view (bind-role
+// says otherwise) is not ready, even when named answers; the active node
+// does not ask.
+func TestHealthStandbyNeedsTheStandbyView(t *testing.T) {
+	h, n := newHost(t)
+	h.notStandby = "named serves the active view, not the standby's (the standby render is pending)"
+	got, err := n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if err != nil || got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "not ready to take the service over: named serves the active view") {
+		t.Fatalf("standby: %+v %v", got, err)
+	}
+	if got, _ := n.Health(t.Context(), ha.RoleActive, time.Minute); !got.OK {
+		t.Fatalf("active: %+v", got)
+	}
+	h.notStandby = ""
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); !got.OK || got.Detail != "" {
+		t.Fatalf("standby view served: %+v", got)
 	}
 }
 

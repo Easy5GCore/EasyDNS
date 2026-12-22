@@ -60,6 +60,14 @@ type BindRole interface {
 	ApplyRole(ctx context.Context, active bool) error
 }
 
+// StandbyReadiness is what a BindRole may also tell: whether named serves
+// this node's standby view (the active node's signed and dynamic zones as
+// secondaries). A standby node whose named does not is not ready to take
+// the service over (Health).
+type StandbyReadiness interface {
+	ServesStandby() (ok bool, why string)
+}
+
 // Paths are the files the node's activation touches (tests change them).
 type Paths struct {
 	// Marker exists only while the node is active.
