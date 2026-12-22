@@ -35,6 +35,10 @@ func (s *singleAPI) Run(ctx context.Context, name string, args ...string) (strin
 		return "", nil
 	}
 	if s.fail {
+		// As the API does: the network in force is applied first, then
+		// the DNS deployment fails.
+		s.put(filepath.Join(NetworkDir, n2File), dummy("dummy-n2", floatN2, floatN3), 0o644)
+		s.put(filepath.Join(NetworkDir, dnsFile), dummy("dummy-dns", floatDNS), 0o644)
 		_ = hactl.WriteRedeployStatus(s.path(hactl.RedeployStatusFile), hactl.RedeployStatus{ID: req.ID, State: hactl.RedeployFailed, Error: "boom"})
 		return "", nil
 	}
@@ -167,6 +171,11 @@ func TestDissolveResumesAfterAFailedDeploy(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "finishing") {
 		t.Errorf("re-run did not say it finishes:\n%s", out.String())
+	}
+	// The network files were already there: the re-run deploys again all
+	// the same (the DNS deployment had failed).
+	if strings.Contains(out.String(), "already deployed") || !strings.Contains(out.String(), "deployed: ") {
+		t.Errorf("re-run did not deploy again:\n%s", out.String())
 	}
 }
 

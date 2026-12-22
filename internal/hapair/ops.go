@@ -332,6 +332,9 @@ func (r *run) clearRuntime() error {
 
 // redeploySingle asks the API to deploy the plan in force (as adopt does)
 // and waits until the persistent files carry the floating addresses again.
+// A run that resumes after a redeploy that failed or never reported
+// (the network applied, the DNS deployment refused) redeploys again: the
+// network files alone do not make it a single node.
 func (r *run) redeploySingle(ctx context.Context, n hanode.Node) error {
 	done := func() (bool, string, error) {
 		fl, err := r.floatingFiles(n)
@@ -340,6 +343,9 @@ func (r *run) redeploySingle(ctx context.Context, n hanode.Node) error {
 		}
 		if len(fl) == 0 {
 			return false, "the persistent files carry no service address yet", nil
+		}
+		if st, ok, err := hactl.ReadRedeployStatus(r.path(hactl.RedeployStatusFile)); err == nil && ok && st.State != hactl.RedeployDone {
+			return false, fmt.Sprintf("the last redeploy did not finish (%s)", st.State), nil
 		}
 		return true, fmt.Sprintf("%d persistent files carry the service addresses", len(fl)), nil
 	}
