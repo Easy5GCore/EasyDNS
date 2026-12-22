@@ -14,6 +14,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hadb"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 )
 
@@ -91,6 +92,13 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 		}},
 		{name: JoinSteps[1], do: func(ctx context.Context, r *run) error {
 			if _, err := r.nodeYAML(node, in.Replace); err != nil {
+				return err
+			}
+			// The view named served in an earlier pair is not this one's:
+			// without the record, the first render transfers the new
+			// active node's zones again (a standby copy left from before
+			// may carry a higher serial than the new active's).
+			if _, err := r.remove(hapeer.RoleFile); err != nil {
 				return err
 			}
 			if err := r.hostSettings(ctx); err != nil {

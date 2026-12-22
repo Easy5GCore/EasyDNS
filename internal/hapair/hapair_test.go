@@ -22,6 +22,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hadb"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyDNS/internal/hanet"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 )
 
 // Documentation addresses only (RFC 5737).
@@ -687,9 +688,15 @@ func TestJoin(t *testing.T) {
 	h, b := nodeB(t)
 	h.seedAfter = 3
 	h.put(SetupTokenFile, "stale-token-from-install\n", 0o600)
+	// A node that was the standby of an earlier pair (left with an older
+	// version): its record of the view named served goes.
+	h.put(hapeer.RoleFile, `{"role":"standby","version":3}`, 0o644)
 	var out bytes.Buffer
 	if err := h.env(&out, false).Join(context.Background(), JoinInput{Bundle: b}); err != nil {
 		t.Fatalf("join: %v\n%s", err, out.String())
+	}
+	if h.exists(hapeer.RoleFile) {
+		t.Error("the earlier pair's bind-role.json stayed")
 	}
 	n, err := hanode.Load(h.path(hanode.Path))
 	if err != nil || n.ID != hanode.B || n.Peer.Management != mgmtA {

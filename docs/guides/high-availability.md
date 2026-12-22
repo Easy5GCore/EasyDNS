@@ -696,8 +696,10 @@ In order, each step safe to run again (a `LEAVING` marker lets a failed run resu
 2. Stops and disables the controller and the rendering timer, deletes the egress guard table,
    removes the softdog and unattended-upgrades files, and stops and disables named. This node's own
    address stops answering: clients use the other node's.
-3. Moves the identity, the pair's keys and passwords and the controller's state aside into
-   `/var/lib/easydns/ha/left/<UTC time>/` with a `REASON` (nothing is deleted).
+3. Moves the identity, the pair's keys and passwords, the controller's state and the record of the
+   view named served (`bind-role.json`) aside into `/var/lib/easydns/ha/left/<UTC time>/` with a
+   `REASON` (nothing is deleted). A later pairing therefore transfers the signed and dynamic zones
+   from its new active node again, whatever copies this node kept.
 4. Removes the pair link's networkd files and deletes `ha0`.
 5. Releases the database as dissolve does: MariaDB stops replicating and is writable, so the node's
    web UI signs administrators in again as a single node. The contents stay; a new pairing or a

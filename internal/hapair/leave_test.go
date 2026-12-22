@@ -14,6 +14,8 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
+
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 )
 
 // joinedB is node b of a pair, the standby, hearing node a.
@@ -63,13 +65,15 @@ func (h *host) leaveEnv(out *bytes.Buffer, dry bool, mgmt, link *PeerAnswer) *En
 
 func TestLeaveAfterThePeerDissolved(t *testing.T) {
 	h := joinedB(t)
+	h.put(hapeer.RoleFile, `{"role":"standby","version":3}`, 0o644)
 	single := &PeerAnswer{Paired: false}
 	var out bytes.Buffer
 	if err := h.leaveEnv(&out, false, single, nil).Leave(context.Background(), LeaveInput{}); err != nil {
 		t.Fatalf("leave: %v\n%s", err, out.String())
 	}
-	// No identity: the join-code offer works again.
-	for _, p := range []string{hanode.Path, hanode.ConfigDir, hanode.WireGuardKeyFile, ha.StateFile, SoftdogLoadFile, NoAutoUpgradeFile,
+	// No identity: the join-code offer works again. No record of the view
+	// named served: a later pairing transfers the zones again.
+	for _, p := range []string{hanode.Path, hanode.ConfigDir, hanode.WireGuardKeyFile, ha.StateFile, hapeer.RoleFile, SoftdogLoadFile, NoAutoUpgradeFile,
 		hanode.ActiveMarker, filepath.Join(NetworkDir, "05-easydns-ha0.netdev")} {
 		if h.exists(p) {
 			t.Errorf("%s is still there", p)
@@ -80,7 +84,7 @@ func TestLeaveAfterThePeerDissolved(t *testing.T) {
 		t.Fatalf("left dirs %v", dirs)
 	}
 	kept := filepath.Join(LeftDir, dirs[0].Name())
-	for _, f := range []string{"node.yaml", filepath.Join("ha", filepath.Base(ha.PairKeyFile)), filepath.Base(hanode.WireGuardKeyFile), filepath.Base(ha.StateFile), "REASON"} {
+	for _, f := range []string{"node.yaml", filepath.Join("ha", filepath.Base(ha.PairKeyFile)), filepath.Base(hanode.WireGuardKeyFile), filepath.Base(ha.StateFile), filepath.Base(hapeer.RoleFile), "REASON"} {
 		if !h.exists(filepath.Join(kept, f)) {
 			t.Errorf("not kept: %s (%v)", f, tree(t, h.path(kept)))
 		}

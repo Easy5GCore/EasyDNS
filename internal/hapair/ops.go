@@ -19,6 +19,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hadb"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyDNS/internal/hanet"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 )
 
@@ -255,7 +256,10 @@ func (r *run) moveIdentity(dir string, state bool) error {
 		{hanode.WireGuardKeyFile, filepath.Join(dir, filepath.Base(hanode.WireGuardKeyFile))},
 	}
 	if state {
-		moves = append(moves, [2]string{ha.StateFile, filepath.Join(dir, filepath.Base(ha.StateFile))})
+		moves = append(moves, [2]string{ha.StateFile, filepath.Join(dir, filepath.Base(ha.StateFile))},
+			// The view named served: a later pairing transfers the zones
+			// again instead of trusting copies from this pair.
+			[2]string{hapeer.RoleFile, filepath.Join(dir, filepath.Base(hapeer.RoleFile))})
 	}
 	for _, m := range moves {
 		if _, err := r.move(m[0], m[1]); err != nil {
