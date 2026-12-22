@@ -158,7 +158,12 @@ func (n *nodeRun) prepare(ctx context.Context) (done bool, err error) {
 
 // takeover reads this node's standby copies of the zones it takes over
 // as their primary: the zones the standby view holds as secondaries that
-// the plan holds as primaries.
+// the plan holds as primaries, and that named on this node serves as
+// secondaries now (its named.conf.local names their standby copy). A zone
+// this node already serves as a primary (it was active, the role file is
+// missing: an upgrade, a lost file) keeps its files, journal and signed
+// copy: a stale standby copy left from an earlier standby spell never
+// replaces it.
 func (n *nodeRun) takeover(ctx context.Context, target dnsplan.Plan) (*takeover, error) {
 	p := n.p
 	pa, ok := p.agent.(PairAgent)
@@ -171,6 +176,10 @@ func (n *nodeRun) takeover(ctx context.Context, target dnsplan.Plan) (*takeover,
 	if err != nil {
 		return nil, fmt.Errorf("the standby view: %w", err)
 	}
+	live, err := p.agent.ReadFile(ctx, dnsplan.LocalPath)
+	if err != nil {
+		return nil, fmt.Errorf("this node's %s: %w", dnsplan.LocalPath, err)
+	}
 	tk := &takeover{floor: map[string]uint32{}, dynamic: map[string]agentapi.BindZoneCopy{}}
 	for _, s := range view.Secondaries {
 		z := findZone(target, s.Zone)
@@ -181,6 +190,10 @@ func (n *nodeRun) takeover(ctx context.Context, target dnsplan.Plan) (*takeover,
 		name := s.Zone
 		if s.View != "" {
 			name += " (view " + s.View + ")"
+		}
+		if !live.Exists || !strings.Contains(live.Content, `"`+s.Path+`"`) {
+			n.line("DNS: %s is served by this node as its primary already: its file, journal and signed copy stay", name)
+			continue
 		}
 		cp, err := pa.BindZoneCopy(ctx, agentapi.BindZoneRef{Zone: s.Zone, View: s.View})
 		if err != nil {

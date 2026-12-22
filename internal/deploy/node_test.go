@@ -343,6 +343,44 @@ func TestPromotion(t *testing.T) {
 	}
 }
 
+// TestPromotionOfALivePrimary: a takeover on a node that already serves
+// the zones as their primary (it was active; the role file is missing
+// after an upgrade) leaves them as they are, even with stale standby
+// copies left from an earlier standby spell: no copy replaces the dynamic
+// zone, the signed zone is not renumbered, nothing is dropped as stale.
+func TestPromotionOfALivePrimary(t *testing.T) {
+	ctx := context.Background()
+	a, _, _, store := deployedPair(t)
+	before := lastDeploy(t, store)
+	dynFile := a.agent.files[pairDynamic]
+	stale := fmt.Sprintf("dyn.example.net. 300 IN SOA ns1.example.net. hostmaster.example.net. %d 3600 900 1209600 300\n", zoneSerial(before, pairDynamic)-5)
+	a.agent.copies = map[string]agentapi.BindZoneCopy{
+		"example.org":     {Serial: zoneSerial(before, pairSigned) + 40, Text: "(stale signed copy)"},
+		"dyn.example.net": {Serial: zoneSerial(before, pairDynamic) - 5, Text: stale},
+	}
+	nodeA := pairNode(dnsplan.NodeA, dnsplan.NodeActive)
+	id, err := a.p.Promote(ctx, nodeA, audit.Actor{Type: "system", Name: "high availability"})
+	if err != nil || id == 0 {
+		t.Fatalf("promote: %d %v", id, err)
+	}
+	if j := a.wait(t, id); j.Status != jobs.StatusSucceeded {
+		t.Fatalf("promotion: %s %s", j.Status, j.Error)
+	}
+	if staged := a.agent.staged[len(a.agent.staged)-1]; len(staged.Fresh) != 0 {
+		t.Errorf("fresh %q", staged.Fresh)
+	}
+	if a.agent.files[pairDynamic] != dynFile {
+		t.Errorf("the dynamic zone was replaced: %q", a.agent.files[pairDynamic])
+	}
+	d := lastDeploy(t, store)
+	if zoneSerial(d, pairSigned) != zoneSerial(before, pairSigned) || zoneSerial(d, pairDynamic) != zoneSerial(before, pairDynamic) {
+		t.Errorf("serials %d %d, were %d %d", zoneSerial(d, pairSigned), zoneSerial(d, pairDynamic), zoneSerial(before, pairSigned), zoneSerial(before, pairDynamic))
+	}
+	if r := role(t, a); r.Role != dnsplan.NodeActive || r.Error != "" {
+		t.Errorf("role %+v", r)
+	}
+}
+
 // TestPromotionWithoutPlan: nothing deployed yet, the role is recorded at
 // once and no job runs.
 func TestPromotionWithoutPlan(t *testing.T) {
