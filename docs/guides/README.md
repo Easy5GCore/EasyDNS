@@ -1,12 +1,13 @@
 # EasyDNS guides
 
-Step-by-step guides for installing and upgrading EasyDNS. Start with the installation guide. Every
+Step-by-step guides for installing and upgrading EasyDNS, and the contract for the EasyOpen5GS core that owns it. Start with the installation guide. Every
 setting these guides mention is also documented inside the GUI.
 
 | Guide | What it covers |
 |---|---|
 | [Installation](installation.md) | Requirements, building the release, `install.sh` and its options, what gets installed, the first sign-in with the setup token, the appliance CA, first setup, upgrades, file locations, backups, removal and troubleshooting. |
 | [Upgrade and roll back](upgrading.md) | Updating to a new release: backup first, what the upgrade restarts (and what it leaves running), how to roll back, and how operating system updates are handled. |
+| [EasyOpen5GS ownership](easyopen5gs-ownership.md) | The API contract for a core that owns EasyDNS: the owner code, the claim and its proof, the owner token and the owned areas, the calls the core makes and in what order (network, HA pair, source registration, deploy, handover, release), and the owner token of an EasyDNS HA pair. |
 
 More reading:
 
