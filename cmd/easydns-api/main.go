@@ -37,6 +37,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
@@ -169,6 +170,10 @@ func run(cfgPath string) error {
 	dnsProv.SetChecks(srcSvc.Checks)
 	dnsProv.SetDraftHook(srcSvc.DraftHook)
 
+	// Ownership by EasyOpen5GS: the owner code, the claim, the owned areas.
+	ownerSvc := owner.New(owner.Options{DB: database, Box: box, Accounts: authSvc, Audit: auditLog, Instance: srcSvc.InstanceID,
+		Version: version.Version, Log: log})
+
 	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
 	for _, c := range engine.Components() {
 		for _, u := range c.Units {
@@ -235,6 +240,7 @@ func run(cfgPath string) error {
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Network: netSvc, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done, Logs: logSvc,
 		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv), Sources: srcSvc,
+		Owner: ownerSvc,
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()

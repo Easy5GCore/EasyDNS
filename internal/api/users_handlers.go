@@ -91,6 +91,9 @@ func (s *Server) registerUsers() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			u, err := s.d.Auth.UpdateUser(ctx, in.ID, auth.UserUpdate{DisplayName: in.Body.DisplayName, Roles: in.Body.Roles, Disabled: in.Body.Disabled, Unlock: in.Body.Unlock})
 			if err != nil {
 				return nil, s.authErr(err)
@@ -127,6 +130,9 @@ func (s *Server) registerUsers() {
 			}
 			if p.UserID == in.ID {
 				return nil, huma.Error409Conflict("you can't delete your own account")
+			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
 			}
 			u, err := s.d.Auth.GetUser(ctx, in.ID)
 			if err != nil {
@@ -267,6 +273,9 @@ func (s *Server) registerUsers() {
 		func(ctx context.Context, in *idPath) (*struct{}, error) {
 			p, err := require(ctx, "")
 			if err != nil {
+				return nil, err
+			}
+			if err := s.ownerTokenGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			uid := p.UserID
