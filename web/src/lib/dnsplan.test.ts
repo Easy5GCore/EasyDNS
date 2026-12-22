@@ -6,6 +6,8 @@ import {
   canon,
   fqdnProblem,
   isLocked,
+  isNodeLoopback,
+  listenerAddressText,
   newZone,
   originKind,
   ownerProblem,
@@ -130,6 +132,15 @@ test("problems by field path", () => {
   assert.equal(problemPlace(plan, "server.extra[2].value").tab, "options");
   assert.equal(problemPlace(plan, "views[0].name").tab, "views");
   assert.equal(problemPlace(plan, "dnssec_policies[0].keys").to, "/dnssec");
+  assert.equal(problemPlace(plan, "server.listeners[2].node").tab, "listeners");
+});
+
+test("node-loopback listeners have no address", () => {
+  assert.ok(isNodeLoopback({ node: "loopback" }));
+  assert.ok(!isNodeLoopback({ node: "floating" }));
+  assert.ok(!isNodeLoopback({}));
+  assert.equal(listenerAddressText(""), "this node's loopback");
+  assert.equal(listenerAddressText("192.0.2.53"), "192.0.2.53");
 });
 
 test("canon ignores what the API omits", () => {

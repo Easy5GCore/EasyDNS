@@ -149,9 +149,11 @@ export interface LookupServer {
 }
 
 /** lookupServers are the listeners of the plan in force (loopback first),
- * each "address:port (role)". */
+ * each "address:port (role)". A node-loopback listener of an HA pair has
+ * no address in the plan: it is left out (127.0.0.1 or any address can be
+ * typed). */
 export function lookupServers(applied: Plan | null | undefined): LookupServer[] {
-  const ls = applied?.server?.listeners ?? [];
+  const ls = (applied?.server?.listeners ?? []).filter((l) => l.address);
   const out = ls.map((l) => ({
     address: l.address,
     port: l.port || 53,

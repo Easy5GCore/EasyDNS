@@ -13,6 +13,7 @@ import {
   firstZones,
   hostAddresses,
   isLinkLocal,
+  isKeptListener,
   isLoopback,
   listenerPicks,
   resolverAnswers,
@@ -104,6 +105,24 @@ test("listeners: applied on the default plan, loopback kept, each address once",
   assert.equal(s.server.listeners.length, 3);
   assert.equal(s.server.listeners[2].service, "dns-auth");
   assert.equal(s.server.listeners[2].role, "both");
+});
+
+test("listeners: an HA pair's node-loopback listener and nodes are kept", () => {
+  const p = defaultPlan();
+  p.server.listeners = [
+    { address: "127.0.0.1", port: 53, role: "both" },
+    { address: "", role: "auth", node: "loopback" },
+    { address: "192.0.2.53", port: 53, role: "auth", node: "floating", service: "dns-auth" },
+  ];
+  assert.ok(isKeptListener(p.server.listeners[1]));
+  assert.deepEqual(listenerPicks(p), [{ address: "192.0.2.53", role: "auth" }]);
+  const q = setListener(p, "198.51.100.53", "recursive");
+  assert.deepEqual(q.server.listeners, [
+    { address: "127.0.0.1", port: 53, role: "both" },
+    { address: "", role: "auth", node: "loopback" },
+    { address: "192.0.2.53", port: 53, role: "auth", node: "floating", service: "dns-auth" },
+    { address: "198.51.100.53", port: 53, role: "recursive" },
+  ]);
 });
 
 test("resolver: answers read from and written to the plan", () => {

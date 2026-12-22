@@ -1,10 +1,10 @@
 // The explain database of the DNS plan's own words: every zone type, record
-// type, origin, scope, listener role and setting value the DNS pages show
-// gets a sentence here, shown in a tooltip or a hint beside it. Pure; the
-// coverage test (dnsterms.test.ts) fails on a word without an explanation.
-// Page-specific words live beside their page's logic (dnsrecords,
-// dnsserver, dnsreview, dnswizard, dnslookup) with their own coverage
-// tests.
+// type, origin, scope, listener role, listener HA node and setting value
+// the DNS pages show gets a sentence here, shown in a tooltip or a hint
+// beside it. Pure; the coverage test (dnsterms.test.ts) fails on a word
+// without an explanation. Page-specific words live beside their page's
+// logic (dnsrecords, dnsserver, dnsreview, dnswizard, dnslookup) with
+// their own coverage tests.
 import { ORIGIN_KINDS, ZONE_TYPES } from "./dnsplan.ts";
 
 export interface Term {
@@ -61,6 +61,19 @@ export const LISTENER_ROLE_TERMS: Record<string, Term> = {
   auth: { label: "Authoritative", help: "Answers for the zones this server holds; recursion and cached answers are refused on this address." },
   recursive: { label: "Recursive", help: "The resolver address: clients send any question and BIND looks the answer up (or forwards it)." },
   both: { label: "Both", help: "Answers for its own zones and resolves anything else for the clients allowed to recurse." },
+};
+
+/** Where a listener lives in an HA pair (Listener.node; "" = both
+ * nodes). A standalone server takes "" and floating only. */
+export const LISTENER_NODES = ["", "a", "b", "floating", "loopback"] as const;
+export type ListenerNode = (typeof LISTENER_NODES)[number];
+
+export const LISTENER_NODE_TERMS: Record<ListenerNode, Term> = {
+  "": { label: "Both nodes", help: "Every node of an HA pair listens on it (a standalone server too); where the plan holds the peer's loopback or HA link address, each node puts its own." },
+  a: { label: "Node a", help: "Only node a of the HA pair listens on it: one of node a's own addresses. A standalone server refuses it." },
+  b: { label: "Node b", help: "Only node b of the HA pair listens on it: one of node b's own addresses. A standalone server refuses it." },
+  floating: { label: "Floating", help: "A service address only the active node holds: named listens on it on both nodes and picks it up when it arrives at a promotion." },
+  loopback: { label: "Node loopback", help: "Each node's own loopback, filled in per node: the listener has no address and no service. HA pair only." },
 };
 
 export const VALUE_TERMS: Record<string, Record<string, Term>> = {
@@ -123,12 +136,13 @@ export const TSIG_TERMS: Record<(typeof TSIG_ALGORITHMS)[number], Term> = {
 
 /** term explains a word of a list ("zone type", "record type", ...);
  * undefined when the database has none. */
-export function term(kind: "zone" | "record" | "origin" | "role" | "acl" | "policy" | "tsig" | "misc", word: string): Term | undefined {
+export function term(kind: "zone" | "record" | "origin" | "role" | "node" | "acl" | "policy" | "tsig" | "misc", word: string): Term | undefined {
   const db: Record<string, Record<string, Term>> = {
     zone: ZONE_TYPE_TERMS,
     record: RECORD_TYPE_TERMS,
     origin: ORIGIN_TERMS,
     role: LISTENER_ROLE_TERMS,
+    node: LISTENER_NODE_TERMS,
     acl: ACL_TERMS,
     policy: POLICY_TERMS,
     tsig: TSIG_TERMS,

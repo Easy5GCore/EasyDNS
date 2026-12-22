@@ -1,14 +1,15 @@
 // The wizard's Listeners step: the host's addresses (GET /network, needs
 // network.read; otherwise typed in), each listened on with a role on port
-// 53. The loopback listeners stay, for the host itself.
+// 53. The loopback listeners stay, for the host itself (and, in an HA
+// pair, the node's own loopback).
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Callout, Card, CardHeader, ErrorBox, Input, Select, Spinner, Table, Td, Th } from "@/components/ui";
 import { Explained, FieldError } from "@/components/dns/parts";
-import { problemText, type Plan, type PlanProblem } from "@/lib/dnsplan";
-import { LISTENER_ROLE_TERMS } from "@/lib/dnsterms";
-import { ROLES, addressProblem, isLoopback, listenerPicks, setListener, type HostAddress, type Role } from "@/lib/dnswizard";
+import { isNodeLoopback, listenerAddressText, problemText, type Plan, type PlanProblem } from "@/lib/dnsplan";
+import { LISTENER_NODE_TERMS, LISTENER_ROLE_TERMS } from "@/lib/dnsterms";
+import { ROLES, addressProblem, isKeptListener, listenerPicks, setListener, type HostAddress, type Role } from "@/lib/dnswizard";
 
 function RoleSelect({ value, onChange, disabled }: { value: Role; onChange: (r: Role) => void; disabled?: boolean }) {
   return (
@@ -43,7 +44,7 @@ export function ListenersStep({
 }) {
   const [typed, setTyped] = useState("");
   const picks = listenerPicks(plan);
-  const loop = (plan.server.listeners ?? []).filter((l) => isLoopback(l.address));
+  const loop = (plan.server.listeners ?? []).filter(isKeptListener);
   const hostSet = new Set((hosts ?? []).map((h) => h.address));
   const others = picks.filter((p) => !hostSet.has(p.address));
   const typedProblem = typed ? addressProblem(typed.trim()) : "";
@@ -77,13 +78,21 @@ export function ListenersStep({
           </tr>
         </thead>
         <tbody>
-          {loop.map((l) => (
-            <tr key={l.address}>
+          {loop.map((l, i) => (
+            <tr key={`${l.address}#${l.port || 53}#${i}`}>
               <Td>
-                <input type="checkbox" checked disabled aria-label={`Listen on ${l.address}`} />
+                <input type="checkbox" checked disabled aria-label={`Listen on ${listenerAddressText(l.address)}`} />
               </Td>
-              <Td className="mono text-[12.5px]">{l.address}</Td>
-              <Td className="text-[12.5px] text-fg-muted">loopback: this host's own lookups, always kept</Td>
+              <Td className="mono text-[12.5px]">{listenerAddressText(l.address)}</Td>
+              <Td className="text-[12.5px] text-fg-muted">
+                {isNodeLoopback(l) ? (
+                  <>
+                    <Explained term={LISTENER_NODE_TERMS.loopback} raw="loopback" badge={false} />: always kept
+                  </>
+                ) : (
+                  "loopback: this host's own lookups, always kept"
+                )}
+              </Td>
               <Td>
                 <Explained term={LISTENER_ROLE_TERMS[l.role]} raw={l.role} />
               </Td>

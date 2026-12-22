@@ -30,6 +30,7 @@ import {
   renameAcl,
   renameView,
   serveEverywhere,
+  setListenerNode,
   severityParts,
   severityText,
   tsigNameProblem,
@@ -39,10 +40,18 @@ import {
   zonesWithoutViews,
   type TsigStatus,
 } from "./dnsserver.ts";
-import { LISTENER_ROLE_TERMS, VALUE_TERMS } from "./dnsterms.ts";
+import { LISTENER_NODES, LISTENER_NODE_TERMS, LISTENER_ROLE_TERMS, VALUE_TERMS } from "./dnsterms.ts";
 import type { Plan } from "./dnsplan.ts";
 
 const validateGo = readFileSync(new URL("../../../internal/dnsplan/validate.go", import.meta.url), "utf8");
+const nodeGo = readFileSync(new URL("../../../internal/dnsplan/node.go", import.meta.url), "utf8");
+
+/** goConst reads a Go string constant of node.go. */
+function goConst(name: string): string {
+  const m = new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`).exec(nodeGo);
+  assert.ok(m, `${name} in node.go`);
+  return m[1];
+}
 
 /** goStrings reads a Go []string literal of validate.go. */
 function goStrings(name: string): string[] {
@@ -77,6 +86,9 @@ test("the lists match the plan's validation", () => {
   const sev = /reSeverity\s*=\s*regexp\.MustCompile\(`\^\(([^`]*)\)\$`\)/.exec(validateGo)![1];
   assert.deepEqual(sev.replace(/\(.*$/, "").split("|").filter(Boolean), [...LOG_SEVERITIES]);
   for (const d of LOG_DESTINATIONS) assert.ok(validateGo.includes(`case "${d}"`) || validateGo.includes(`"${d}":`) || validateGo.includes(`, "${d}"`), d);
+  // A listener's node: "" (both nodes), a, b, floating, loopback.
+  const nodes = ["", goConst("NodeA"), goConst("NodeB"), goConst("NodeFloating"), goConst("NodeLoopback")];
+  assert.deepEqual([...LISTENER_NODES].sort(), nodes.sort());
 });
 
 test("every word the page shows is explained", () => {
@@ -87,8 +99,9 @@ test("every word the page shows is explained", () => {
   explained(BUILTIN_CHANNEL_TERMS, BUILTIN_CHANNELS, "built-in channel");
   explained(LOG_FIELD_TERMS, Object.keys(LOG_FIELD_TERMS), "logging field");
   explained(STATISTICS_TERMS, Object.keys(STATISTICS_TERMS), "statistics field");
-  explained(LISTENER_FIELD_TERMS, ["address", "port", "role", "service"], "listener field");
+  explained(LISTENER_FIELD_TERMS, ["address", "port", "role", "node", "service"], "listener field");
   explained(LISTENER_ROLE_TERMS, ["auth", "recursive", "both"], "listener role");
+  explained(LISTENER_NODE_TERMS, LISTENER_NODES, "listener node");
   const statuses: TsigStatus[] = ["in_draft", "in_force", "pending", "unused", "no_secret", "added", "removed"];
   explained(TSIG_STATUS_TERMS, statuses, "TSIG key state");
   explained(VIEW_TERMS, Object.keys(VIEW_TERMS), "view field");
@@ -122,6 +135,14 @@ test("host addresses for listeners", () => {
     { address: "2001:db8::53", link: "ens18" },
   ]);
   assert.deepEqual(hostAddresses(undefined), []);
+});
+
+test("a listener's node in an HA pair", () => {
+  const l = { address: "192.0.2.53", port: 53, role: "auth", service: "dns-auth" };
+  assert.deepEqual(setListenerNode(l, "floating"), { ...l, node: "floating" });
+  assert.deepEqual(setListenerNode({ ...l, node: "a" }, ""), l, "both nodes: the plan omits the node");
+  assert.deepEqual(setListenerNode(l, "loopback"), { address: "", port: 53, role: "auth", node: "loopback" }, "the node loopback has no address and no service");
+  assert.deepEqual(setListenerNode({ address: "", role: "both", node: "loopback" }, "b"), { address: "", role: "both", node: "b" });
 });
 
 test("TSIG key states", () => {

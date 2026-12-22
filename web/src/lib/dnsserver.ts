@@ -1,12 +1,13 @@
 // The DNS server page's own words and logic: logging (destinations,
 // severities, syslog facilities, categories, BIND's built-in channels), the
 // statistics channel, TSIG key states, listener and view fields, the host
-// addresses a listener can take, and the references an ACL or a view has
-// (renamed or removed with it). Pure; the coverage test (dnsserver.test.ts)
-// fails on a word the page shows without an explanation, and checks the
-// lists against internal/dnsplan's validation.
-import type { Plan, PlanOption } from "./dnsplan.ts";
-import type { Term } from "./dnsterms.ts";
+// addresses a listener can take, a listener's node in an HA pair, and
+// the references an ACL or a view has (renamed or removed with it). Pure;
+// the coverage test (dnsserver.test.ts) fails on a word the page shows
+// without an explanation, and checks the lists against internal/dnsplan's
+// validation.
+import { NODE_LOOPBACK, type Listener, type Plan, type PlanOption } from "./dnsplan.ts";
+import type { ListenerNode, Term } from "./dnsterms.ts";
 
 /* ---------- Logging ---------- */
 
@@ -170,12 +171,25 @@ export const STATISTICS_TERMS: Record<"enabled" | "address" | "port" | "allow" |
 
 /* ---------- Listeners ---------- */
 
-export const LISTENER_FIELD_TERMS: Record<"address" | "port" | "role" | "service", Term> = {
+export const LISTENER_FIELD_TERMS: Record<"address" | "port" | "role" | "node" | "service", Term> = {
   address: { label: "Address", help: "An IPv4 or IPv6 address of this host. listen-on and listen-on-v6 list exactly these; a family without any gets none." },
   port: { label: "Port", help: "UDP and TCP port; empty = 53." },
   role: { label: "Role", help: "What the address is for: authoritative answers, recursion, or both." },
+  node: { label: "Node", help: "Where the listener lives in an HA pair: both nodes, node a or b only, a floating service address, or each node's own loopback. A standalone server takes both nodes and floating only." },
   service: { label: "Service", help: "The service /32 the address lives on (a network dummy announced into OSPF), e.g. dns-auth; empty for a host address." },
 };
+
+/** setListenerNode gives a listener its node in an HA pair ("" = both
+ * nodes, which the plan omits). The node loopback takes no address and
+ * no service: both are cleared. */
+export function setListenerNode(l: Listener, node: ListenerNode | string): Listener {
+  const { node: _n, ...rest } = l;
+  void _n;
+  if (node !== NODE_LOOPBACK) return node ? { ...rest, node } : rest;
+  const { service: _s, ...bare } = rest;
+  void _s;
+  return { ...bare, address: "", node };
+}
 
 export interface HostAddress {
   address: string;

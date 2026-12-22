@@ -11,7 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play, RefreshCw } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import type { PlanProblem } from "@/lib/dnsplan";
-import { LISTENER_ROLE_TERMS } from "@/lib/dnsterms";
+import { LISTENER_NODE_TERMS, LISTENER_ROLE_TERMS } from "@/lib/dnsterms";
 import {
   CHECK_RESULT_TERMS,
   LISTENER_CHANGE_TERMS,
@@ -225,7 +225,9 @@ export function Review({
                 <tbody>
                   {pv.listeners.map((l) => (
                     <tr key={`${l.address}#${l.port}`}>
-                      <Td className="mono text-[12.5px]">{l.address}</Td>
+                      <Td className="mono text-[12.5px]">
+                        {l.address || <Explained term={LISTENER_NODE_TERMS.loopback} raw="loopback" badge={false} />}
+                      </Td>
                       <Td className="mono text-[12.5px] text-fg-muted">{l.port}</Td>
                       <Td>
                         <TermBadge t={LISTENER_CHANGE_TERMS[l.status]} />
