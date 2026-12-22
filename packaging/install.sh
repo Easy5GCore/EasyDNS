@@ -17,7 +17,9 @@
 #
 # Running it again upgrades EasyDNS in place: configuration, the database,
 # the encryption key and the deployed DNS configuration are kept. Only the
-# EasyDNS API and agent restart; a running named is not touched.
+# EasyDNS API and agent restart; a running named is not touched. On a node of
+# an HA pair the pair is in maintenance mode for the upgrade (roles frozen),
+# and the HA controller restarts only when its binary or unit changed.
 #
 # OS updates: Ubuntu keeps installing security updates by itself, but the
 # installer makes needrestart list instead of restart and stops unattended-
@@ -149,6 +151,48 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
 fi
 
+# ------------------------------------------------------------- HA pair
+
+# A node of an HA pair (it has a node identity): freeze the pair's roles for
+# the upgrade, through the HA controller's control socket. The mode reaches
+# the peer with the next heartbeat and is lifted at the end. If the
+# controller is not running there is nothing to freeze. A pair the operator
+# had already put in maintenance mode stays in it: the upgrade lifts only
+# the mode it set.
+HA_NODE=/etc/easydns/node.yaml
+HA_SOCK=/run/easydns/ha/control.sock
+HA_MAINT=0
+ha_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" -X POST -H 'Content-Type: application/json' \
+		-d "{\"on\": $1}" http://ha/maintenance >>"$LOG" 2>&1
+}
+# ha_in_maintenance: the pair is in maintenance mode already (the operator's).
+ha_in_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" http://ha/status 2>>"$LOG" | grep -q '"maintenance": *true'
+}
+ha_note_on_exit() {
+	local rc=$?
+	if [ "$rc" -ne 0 ] && [ "$HA_MAINT" -eq 1 ]; then
+		echo "install: the HA pair is still in maintenance mode (no automatic failover)." >&2
+		echo "  Take it out when done: System > High availability, or" >&2
+		echo "  curl --unix-socket $HA_SOCK -X POST -d '{\"on\": false}' http://ha/maintenance" >&2
+	fi
+}
+trap ha_note_on_exit EXIT
+if [ -f "$HA_NODE" ] && [ -S "$HA_SOCK" ]; then
+	if ha_in_maintenance; then
+		step "HA pair: already in maintenance mode (it stays on after the upgrade)"
+	else
+		step "HA pair: maintenance mode for the upgrade (roles frozen)"
+		ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easydns-ha) or stop easydns-ha.service first"
+		HA_MAINT=1
+	fi
+fi
+# The controller runs the agent binary: restart it only when that or its
+# unit changes (a restart is harmless, but there is no reason for one).
+ha_fingerprint() { { cat /usr/bin/easydns-agent /etc/systemd/system/easydns-ha.service 2>/dev/null || true; } | sha256sum | cut -d' ' -f1; }
+HA_BEFORE=$(ha_fingerprint)
+
 # ------------------------------------------------------------- OS update policy
 
 # Ubuntu's automatic updates keep installing security fixes, but nothing may
@@ -171,7 +215,8 @@ run install -m 0644 "$HERE/packaging/etc/apt-easydns-os-updates" /etc/apt/apt.co
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 # sqlite3: full backups copy Grafana's database with SQLite's online backup (ADR-0032).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3)
+# wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
+HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 wireguard-tools)
 
 step "Installing host services (MariaDB, chrony, nftables)"
 run apt-get -q -o DPkg::Lock::Timeout=900 update
@@ -199,7 +244,7 @@ getent group easydns >/dev/null || run groupadd --system easydns
 getent passwd easydns >/dev/null ||
 	run useradd --system --gid easydns --home-dir /var/lib/easydns --shell /usr/sbin/nologin easydns
 run install -m 0755 "$HERE"/bin/easydns-api "$HERE"/bin/easydns-agent "$HERE"/bin/easydnsctl /usr/bin/
-run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
+run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easydns /etc/easydns
 run install -d -m 0700 /etc/easydns/credentials
 run install -d -m 0750 -o easydns -g easydns /var/lib/easydns
@@ -218,7 +263,12 @@ if [ ! -f /etc/easydns/credentials/easydns-kek.cred ]; then
 	unset kek
 fi
 chmod 0600 /etc/easydns/credentials/easydns-kek.cred
-run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
+# Without a binlog entry: the database and its local account are created on
+# each node by its own install. On the standby of an HA pair a logged write
+# (root is not held back by read_only) is an errant GTID under this node's
+# server_id, and the next replicated event stops replication (strict GTID
+# mode): every upgrade of the standby would end in an archive and a re-seed.
+run sh -c "mariadb --init-command='SET SESSION sql_log_bin=0' < '$HERE/packaging/sql/bootstrap.sql'"
 
 # Monitoring (Prometheus, the exporters, Grafana and the dashboards) goes in
 # before EasyDNS (re)starts: it adds the easydns account to the
@@ -226,15 +276,34 @@ run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
 step "Installing Prometheus and Grafana (dashboards)"
 run bash "$HERE/packaging/observability/install-observability.sh"
 run systemctl daemon-reload
-run systemctl enable easydns-net-guard.service easydns-firewall.service easydns-agent.service easydns-api.service
+run systemctl enable easydns-net-guard.service easydns-firewall.service easydns-agent.service easydns-api.service easydns-ha.service
 run systemctl restart easydns-agent.service
 run systemctl restart easydns-api.service
+# The HA controller (only on a node of a pair: the unit's condition) keeps
+# running through an upgrade unless its binary or unit changed.
+if [ -f "$HA_NODE" ]; then
+	if ! systemctl is-active --quiet easydns-ha.service; then
+		run systemctl start easydns-ha.service
+	elif [ "$(ha_fingerprint)" != "$HA_BEFORE" ]; then
+		run systemctl restart easydns-ha.service
+	else
+		note "HA controller unchanged: left running"
+	fi
+	# The standby keeps its files rendered from the replicated data (the
+	# service skips itself on the active node).
+	run systemctl enable --now easydns-ha-render.timer
+fi
 
 # ------------------------------------------------------------------- finish
 
+# A node of an HA pair may be the standby, whose API runs in standby mode and
+# answers 503 on everything but the standby page, /healthz and /api/v1/ha/*:
+# there /api/v1/ha/role (served in both modes, no sign-in) says it is up.
+ready_path=/api/v1/setup/status
+[ -f "$HA_NODE" ] && ready_path=/api/v1/ha/role
 step "Waiting for the web UI"
 for _ in $(seq 1 60); do
-	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen/api/v1/setup/status" 2>/dev/null | grep -q '^200$'; then
+	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen$ready_path" 2>/dev/null | grep -q '^200$'; then
 		ready=1
 		break
 	fi
@@ -242,11 +311,29 @@ for _ in $(seq 1 60); do
 done
 [ "${ready:-0}" -eq 1 ] || die "the web UI did not come up: journalctl -u easydns-api -u easydns-agent"
 
+# Lift the HA pair's maintenance mode (the controller may have restarted:
+# wait for its socket).
+if [ "$HA_MAINT" -eq 1 ]; then
+	step "HA pair: leaving maintenance mode"
+	for _ in $(seq 1 30); do
+		[ -S "$HA_SOCK" ] && ha_maintenance false && {
+			HA_MAINT=0
+			break
+		}
+		sleep 1
+	done
+	[ "$HA_MAINT" -eq 0 ] || die "could not take the HA pair out of maintenance mode"
+fi
+
 echo
 echo "${bold}EasyDNS is installed.${reset}"
 echo "  Web UI:  $url"
 token=/var/lib/easydns/setup-token
-if [ -s "$token" ]; then
+if [ -e "$HA_NODE" ]; then
+	# A node of an HA pair: its users are the pair's (replicated from the
+	# active node), and a standby's setup token is stale. Never print it.
+	echo "  This node is part of an HA pair: sign in with the pair's users."
+elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"
 	echo "  It is also in $token and is removed once the administrator exists."
