@@ -479,7 +479,10 @@ func pairPlan() Plan {
 		Extra:         []Option{{Name: "update-policy", Value: "{ grant ddns-update zonesub ANY; }"}},
 		Records:       []RRSet{set("@", "NS", "ns1.example.net."), set("host", "A", "192.0.2.151")},
 	}
-	p.Zones = []Zone{static, reverse, signed, dyn, upd}
+	// A secondary signed here (inline): one signer too.
+	sec := Zone{Name: "sec.example.org", Type: ZoneSecondary, Primaries: []Remote{{Address: "198.51.100.7"}},
+		DNSSEC: &ZoneDNSSEC{Policy: "csk", InlineSigning: "yes"}}
+	p.Zones = []Zone{static, reverse, signed, dyn, upd, sec}
 	return p
 }
 

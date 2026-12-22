@@ -100,7 +100,14 @@ func TestSingleWriter(t *testing.T) {
 			z.Views = []string{"a", "b"}
 		}, true},
 		{"secondary", func(p *Plan, z *Zone) {
-			*z = Zone{Name: "example.net", Type: ZoneSecondary, Primaries: []Remote{{Address: "192.0.2.1"}}, DNSSEC: &ZoneDNSSEC{Policy: "default"}}
+			*z = Zone{Name: "example.net", Type: ZoneSecondary, Primaries: []Remote{{Address: "192.0.2.1"}}}
+		}, false},
+		{"signed secondary", func(p *Plan, z *Zone) {
+			*z = Zone{Name: "example.net", Type: ZoneSecondary, Primaries: []Remote{{Address: "192.0.2.1"}}, DNSSEC: &ZoneDNSSEC{Policy: "default", InlineSigning: "yes"}}
+		}, true},
+		{"forward", func(p *Plan, z *Zone) {
+			p.Server.Extra = []Option{{Name: "dnssec-policy", Value: "default"}}
+			*z = Zone{Name: "example.net", Type: ZoneForward, Forwarders: []Remote{{Address: "192.0.2.1"}}}
 		}, false},
 	}
 	for _, c := range cases {
@@ -175,8 +182,17 @@ func TestPairNodes(t *testing.T) {
 				t.Errorf("%s differs between the nodes", zf.Path)
 			}
 		}
-		if len(a.Zones) != len(b.Zones)+len(b.Secondaries) || len(a.Secondaries) != 0 {
-			t.Errorf("zones: active %d, standby %d + %d secondaries", len(a.Zones), len(b.Zones), len(b.Secondaries))
+		held := map[string]bool{}
+		for _, z := range append(slices.Clone(b.Zones), b.Secondaries...) {
+			held[z.Zone+"/"+z.View] = true
+		}
+		for _, z := range a.Zones {
+			if !held[z.Zone+"/"+z.View] {
+				t.Errorf("the standby does not hold %s/%s", z.Zone, z.View)
+			}
+		}
+		if len(a.Secondaries) != 0 {
+			t.Errorf("the active holds secondaries of itself: %+v", a.Secondaries)
 		}
 		for _, s := range b.Secondaries {
 			if !strings.HasPrefix(s.Path, StandbyDir+"/") || b.Files[s.Path] != "" {

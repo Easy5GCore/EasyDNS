@@ -213,11 +213,11 @@ func zoneFileName(zone, view string) string {
 // zones with records) in ZoneDir, transferred data in CacheDir, "" for
 // zones without data (forward, static-stub).
 func zoneFilePath(z *Zone, view string) string {
+	if z.hold == holdStandby {
+		return StandbyDir + "/" + zoneFileName(z.Name, view)
+	}
 	switch z.Type {
 	case ZonePrimary:
-		if z.hold == holdStandby {
-			return StandbyDir + "/" + zoneFileName(z.Name, view)
-		}
 		return ZoneDir + "/" + zoneFileName(z.Name, view)
 	case ZoneRedirect:
 		n := zoneFileName("root-redirect", view)

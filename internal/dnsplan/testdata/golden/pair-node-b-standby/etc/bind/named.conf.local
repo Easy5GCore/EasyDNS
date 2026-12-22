@@ -35,3 +35,10 @@ zone "example.org" {
 	notify no;
 	zone-statistics full;
 };
+
+zone "sec.example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/standby/db.sec.example.org";
+	primaries { 203.0.113.251 key "easydns-ha"; };
+	notify no;
+};

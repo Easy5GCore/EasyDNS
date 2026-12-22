@@ -301,16 +301,17 @@ func inheritedPolicy(p *Plan, view string) string {
 	return strings.Trim(v, `"`)
 }
 
-// singleWriter reports whether only one node of a pair may hold z as a
-// primary: a primary zone that is signed (a dnssec-policy other than
-// none, its own or inherited from a view or the server options) or takes
-// dynamic updates (an allow-update other than none, its own or inherited,
-// or an update-policy) in any of its views.
+// singleWriter reports whether only one node of a pair may hold z as it
+// is planned: a primary or secondary zone that is signed (a dnssec-policy
+// other than none, its own or inherited from a view or the server
+// options; both nodes signing would fight over the one key directory), or
+// a primary zone that takes dynamic updates (an allow-update other than
+// none, its own or inherited, or an update-policy), in any of its views.
 func singleWriter(p *Plan, z *Zone) bool {
-	if z.Type != ZonePrimary {
+	if z.Type != ZonePrimary && z.Type != ZoneSecondary {
 		return false
 	}
-	if _, ok := optionValue(z.Extra, "update-policy"); ok {
+	if _, ok := optionValue(z.Extra, "update-policy"); ok && z.Type == ZonePrimary {
 		return true
 	}
 	views := z.Views
@@ -324,6 +325,9 @@ func singleWriter(p *Plan, z *Zone) bool {
 		}
 		if policy != "" && policy != "none" {
 			return true
+		}
+		if z.Type != ZonePrimary {
+			continue
 		}
 		if len(z.AllowUpdate) > 0 {
 			if slices.ContainsFunc(z.AllowUpdate, func(e string) bool { return strings.TrimSpace(e) != "none" }) {
@@ -486,11 +490,11 @@ func localize(p Plan, n Node) Plan {
 		z := p.Zones[i]
 		if z.Type == ZonePrimary {
 			pairRecords(&p, n, &z)
-			if singleWriter(&p, &p.Zones[i]) {
-				z.hold = holdActive
-				if n.Role == NodeStandby {
-					z.hold = holdStandby
-				}
+		}
+		if singleWriter(&p, &p.Zones[i]) {
+			z.hold = holdActive
+			if n.Role == NodeStandby {
+				z.hold = holdStandby
 			}
 		}
 		q.Zones[i] = z

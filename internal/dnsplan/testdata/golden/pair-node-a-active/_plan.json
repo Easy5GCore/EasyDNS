@@ -337,6 +337,19 @@
           }
         }
       ]
+    },
+    {
+      "name": "sec.example.org",
+      "type": "secondary",
+      "primaries": [
+        {
+          "address": "198.51.100.7"
+        }
+      ],
+      "dnssec": {
+        "policy": "csk",
+        "inline_signing": "yes"
+      }
     }
   ],
   "dnssec_policies": [

@@ -43,3 +43,14 @@ zone "example.org" {
 	dnssec-policy "csk";
 	zone-statistics full;
 };
+
+zone "sec.example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/db.sec.example.org";
+	primaries { 198.51.100.7; };
+	allow-query { key "easydns-ha"; clients; };
+	allow-transfer { key "easydns-ha"; };
+	also-notify { 203.0.113.252 key "easydns-ha"; };
+	dnssec-policy "csk";
+	inline-signing yes;
+};
