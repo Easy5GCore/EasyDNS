@@ -1,6 +1,6 @@
-// The wizard's first step: what this appliance is for. Informational for
-// now: the plan has no mode, and pairing with EasyOpen5GS and EasyIMS comes
-// in a later release, so both set up a standalone server.
+// The wizard's first step: what this appliance is for. The plan has no
+// mode: Integrated adds the Appliances step (pairing with EasyOpen5GS
+// cores); both set up the listeners, the resolver and zones.
 import { Network, Server } from "lucide-react";
 import { Callout, Card, CardHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export function ModeStep({ mode, setMode, deployed }: { mode: Mode; setMode: (m:
         </Callout>
       )}
       <Card>
-        <CardHeader title="What is this DNS server for?" description="The choice only explains the steps for now: both set up a standalone server." />
+        <CardHeader title="What is this DNS server for?" description="Both set up the listeners, the resolver and zones; Integrated adds a step to pair your EasyOpen5GS cores." />
         <div className="grid gap-3 p-4 md:grid-cols-2" role="radiogroup">
           {MODES.map((m) => {
             const Icon = icons[m];
@@ -47,8 +47,9 @@ export function ModeStep({ mode, setMode, deployed }: { mode: Mode; setMode: (m:
         </div>
         {mode === "integrated" && (
           <div className="border-t border-line px-4 py-3 text-[12.5px] text-fg-muted">
-            Pairing with EasyOpen5GS and EasyIMS, and taking over their local DNS, comes in a later release. Until then this server
-            works standalone: set up its listeners, resolver and zones now; pairing later keeps them.
+            Have a pairing link ready from each core (IMS & voice → Pair → EasyDNS); the Appliances step takes them, and you can also skip it and
+            pair later in Integrations → Appliances. The cores keep their own BIND for now: EasyDNS serves their names in parallel, and taking over
+            their local DNS comes in a later release.
           </div>
         )}
       </Card>

@@ -30,8 +30,10 @@ import {
   ServerCog,
   Rocket,
   LockKeyhole,
+  RadioTower,
+  Cable,
 } from "lucide-react";
-import { DNS_READ } from "@/lib/permissions";
+import { DNS_READ, SOURCES_READ } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -135,9 +137,8 @@ const isActive = (item: NavItem, path: string) =>
 /** The sidebar's sections, in order; items are listed by path. An item no
  * section lists still shows, in a section of its own at the end. */
 // The groups of the architecture's UI plan: Monitoring, DNS, Integrations,
-// System, Administration. Telecom DNS and Integrations (appliances,
-// handover) join when their pages exist; Components follow System
-// (ComponentNav).
+// System, Administration. Handover joins Integrations when its page
+// exists; Components follow System (ComponentNav).
 const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "monitoring",
@@ -147,7 +148,12 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "dns",
     title: "DNS",
-    items: ["/zones", "/server", "/dnssec", "/deployments"],
+    items: ["/zones", "/telecom", "/server", "/dnssec", "/deployments"],
+  },
+  {
+    key: "integrations",
+    title: "Integrations",
+    items: ["/integrations"],
   },
   {
     key: "system",
@@ -406,6 +412,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Zones",
       icon: <Globe className="size-4" />,
       perm: DNS_READ,
+    },
+    {
+      to: "/telecom",
+      label: "Telecom DNS",
+      icon: <RadioTower className="size-4" />,
+      perm: SOURCES_READ,
+    },
+    {
+      to: "/integrations",
+      label: "Appliances",
+      icon: <Cable className="size-4" />,
+      perm: SOURCES_READ,
     },
     {
       to: "/server",

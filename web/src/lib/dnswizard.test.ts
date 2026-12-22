@@ -19,6 +19,7 @@ import {
   reverseOf,
   setListener,
   stepOfField,
+  wizardSteps,
   zoneAnswersOK,
   zoneDefaults,
   zoneProblems,
@@ -53,10 +54,13 @@ const links = [
 ];
 
 test("the steps, their titles and the modes", () => {
-  assert.deepEqual([...WIZARD_STEPS], ["mode", "listeners", "resolver", "zone", "review", "deploy"]);
+  // Standalone is unchanged; Integrated pairs appliances after the resolver.
+  assert.deepEqual(wizardSteps("standalone"), ["mode", "listeners", "resolver", "zone", "review", "deploy"]);
+  assert.deepEqual(wizardSteps("integrated"), ["mode", "listeners", "resolver", "appliances", "zone", "review", "deploy"]);
   for (const s of WIZARD_STEPS) assert.ok(WIZARD_STEP_TITLES[s]);
   for (const m of MODES) assert.ok(MODE_TERMS[m].label && MODE_TERMS[m].help);
-  assert.match(MODE_TERMS.integrated.help, /later release/);
+  assert.match(MODE_TERMS.integrated.help, /pair/);
+  assert.doesNotMatch(MODE_TERMS.integrated.help, /Pairing comes in a later release/);
 });
 
 test("host addresses: no loopback, no link-local, each once, IPv4 first", () => {

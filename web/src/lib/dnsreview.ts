@@ -176,6 +176,10 @@ export const DEPLOY_STATUS_TERMS: Record<DeployRecord["status"], ToneTerm> = {
 export const DEPLOY_SOURCE_TERMS: Record<string, Term> = {
   dns_deploy: { label: "deployment", help: "A deployment of the saved draft (Review & deploy, the API, or a redeploy after a restore)." },
   rollback: { label: "rollback", help: "A rollback to an earlier version from the history." },
+  telecom: {
+    label: "telecom",
+    help: "A deployment the telecom sync made: a paired appliance's accepted change (auto policy, an approval or a resolved conflict); its reason comes first in the version's summary.",
+  },
 };
 
 /** systemd's active states of named.service. */

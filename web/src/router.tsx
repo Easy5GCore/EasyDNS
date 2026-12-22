@@ -19,10 +19,12 @@ import {
   validateDashboardsSearch,
   validateDeploymentsSearch,
   validateDnssecSearch,
+  validateIntegrationsSearch,
   validateLogsSearch,
   validateLookupSearch,
   validateServerSearch,
   validateSystemSearch,
+  validateTelecomSearch,
   validateZoneSearch,
 } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
@@ -56,6 +58,8 @@ const DnssecPage = page(() => import("@/routes/dnssec"), (m) => m.DnssecPage);
 const DeploymentsPage = page(() => import("@/routes/deployments"), (m) => m.DeploymentsPage);
 const LookupPage = page(() => import("@/routes/lookup"), (m) => m.LookupPage);
 const DnsSetupPage = page(() => import("@/routes/dns-setup"), (m) => m.DnsSetupPage);
+const TelecomPage = page(() => import("@/routes/telecom"), (m) => m.TelecomPage);
+const IntegrationsPage = page(() => import("@/routes/integrations"), (m) => m.IntegrationsPage);
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -170,6 +174,18 @@ export function makeRouter(qc: QueryClient) {
         path: "/zones/$zone",
         component: () => <ZonePage />,
         validateSearch: validateZoneSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/telecom",
+        component: () => <TelecomPage />,
+        validateSearch: validateTelecomSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/integrations",
+        component: () => <IntegrationsPage />,
+        validateSearch: validateIntegrationsSearch,
       }),
       createRoute({
         getParentRoute: () => app,

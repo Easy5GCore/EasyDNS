@@ -101,3 +101,19 @@ export type DnssecTab = (typeof DNSSEC_TABS)[number]
 export function validateDnssecSearch(s: Record<string, unknown>): { tab?: DnssecTab } {
   return typeof s.tab === 'string' && (DNSSEC_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as DnssecTab } : {}
 }
+
+/* ---------- Integrations ---------- */
+
+export const TELECOM_TABS = ['records', 'conflicts', 'held', 'overrides'] as const
+export type TelecomTab = (typeof TELECOM_TABS)[number]
+
+/** validateTelecomSearch keeps the Telecom DNS page's tab (/telecom?tab=conflicts). */
+export function validateTelecomSearch(s: Record<string, unknown>): { tab?: TelecomTab } {
+  return typeof s.tab === 'string' && (TELECOM_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as TelecomTab } : {}
+}
+
+/** validateIntegrationsSearch keeps the appliance whose details are open
+ * (/integrations?source=src_1a2b3c4d5e6f). */
+export function validateIntegrationsSearch(s: Record<string, unknown>): { source?: string } {
+  return typeof s.source === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s.source) ? { source: s.source } : {}
+}

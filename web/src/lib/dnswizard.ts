@@ -1,6 +1,6 @@
 // The first-run DNS setup wizard (/dns-setup), pure (tested in
-// dnswizard.test.ts): its steps, the step where a problem of the saved
-// draft is fixed, the host's addresses a listener can use (GET /network),
+// dnswizard.test.ts): its steps (Integrated adds Appliances, the pairing
+// step), the step where a problem of the saved draft is fixed, the host's addresses a listener can use (GET /network),
 // and each step's answers applied to the plan: the listeners, the
 // resolver, and an optional first zone (with its reverse zone).
 import {
@@ -21,20 +21,23 @@ import type { Term } from "./dnsterms.ts";
 
 /* ---------- Steps ---------- */
 
-export const WIZARD_STEPS = ["mode", "listeners", "resolver", "zone", "review", "deploy"] as const;
+/** Every step, in order; the Appliances step is Integrated mode's only
+ * (wizardSteps). */
+export const WIZARD_STEPS = ["mode", "listeners", "resolver", "appliances", "zone", "review", "deploy"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
 export const WIZARD_STEP_TITLES: Record<WizardStep, string> = {
   mode: "Mode",
   listeners: "Listeners",
   resolver: "Resolver",
+  appliances: "Appliances",
   zone: "First zone",
   review: "Review",
   deploy: "Deploy",
 };
 
-/** The setup's modes. The plan has no mode yet: integrated pairing comes
- * in a later release, so both set up a standalone server for now. */
+/** The setup's modes. The plan has no mode: Integrated adds the
+ * Appliances step, where paired EasyOpen5GS cores bring their zones. */
 export const MODES = ["standalone", "integrated"] as const;
 export type Mode = (typeof MODES)[number];
 
@@ -45,9 +48,15 @@ export const MODE_TERMS: Record<Mode, Term> = {
   },
   integrated: {
     label: "Easy5GCore DNS (integrated)",
-    help: "The central telecom DNS of paired EasyOpen5GS and EasyIMS appliances, which hand their local DNS over to it. Pairing comes in a later release: for now this sets up a standalone server, and you pair later without starting again.",
+    help: "The central telecom DNS of your EasyOpen5GS cores: pair each one with a link made on it, and EasyDNS serves the zones and records it brings, kept up to date by sync. The cores keep their own BIND for now (served in parallel); handing their DNS over comes in a later release.",
   },
 };
+
+/** wizardSteps are the steps of a mode: Integrated pairs appliances
+ * after the resolver. */
+export function wizardSteps(mode: Mode): WizardStep[] {
+  return WIZARD_STEPS.filter((s) => s !== "appliances" || mode === "integrated");
+}
 
 /** stepOfField says which step fixes a problem of the plan at field: ""
  * when the wizard doesn't edit it (it is fixed on its page). Zone

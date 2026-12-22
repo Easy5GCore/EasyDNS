@@ -13,6 +13,7 @@ const versionSources: Record<string, SourceInfo> = {
   // A DNS plan deployment (the engine's name for it is still core_deploy).
   core_deploy: { label: 'DNS deploy', tone: 'info' },
   dns_deploy: { label: 'DNS deploy', tone: 'info' },
+  telecom: { label: 'Telecom deploy', tone: 'info' },
   rollback: { label: 'Rollback', tone: 'neutral' },
   external: { label: 'Changed outside EasyDNS', tone: 'warn' },
   initial: { label: 'First seen', tone: 'neutral' },
@@ -107,6 +108,7 @@ const settingsSources: Record<string, SourceInfo> = {
   apply: { label: 'Applied', tone: 'accent' },
   rollback: { label: 'Rollback', tone: 'neutral' },
   dns_deploy: { label: 'DNS deploy', tone: 'info' },
+  telecom: { label: 'Telecom deploy', tone: 'info' },
   api: { label: 'API deploy', tone: 'info' },
   live_snapshot: { label: 'In force before a change', tone: 'neutral' },
   auto_rollback: { label: 'Automatic rollback', tone: 'warn' },

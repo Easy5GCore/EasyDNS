@@ -1,13 +1,15 @@
 // The zones of the working copy as a table: type, views, record sets,
 // DNSSEC policy, what named serves (serials, loaded, errors) and how the
 // draft compares with the zone in force; zones the draft removes are listed
-// too. Add zone and Delete edit the working copy.
+// too, and zones a paired appliance brings are marked generated. Add zone
+// and Delete edit the working copy.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Globe, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Badge, Button, Card, CardHeader, Confirm, Dot, Empty, Table, Td, Th, Tip } from "@/components/ui";
 import { POLICY_TERMS } from "@/lib/dnsterms";
+import { generatedZoneTerm } from "@/lib/telecom";
 import { problemsAt, zoneFields, type DnsState, type DnsStatus, type Plan, type Zone } from "@/lib/dnsplan";
 import { fmtRelative } from "@/lib/utils";
 import { DRAFT_STATE_TERMS, LIVE_STATE_TERMS, draftState, liveState, setCount, unsavedZone, zoneParam, zoneStatuses, type LiveState } from "@/lib/dnszones";
@@ -74,6 +76,7 @@ export function ZoneList({
                 {z.name === "." ? ". (root)" : z.name}
               </Link>
             )}
+            {z.origin?.kind === "generated" && <Explained term={generatedZoneTerm(z.origin.reason)} raw="generated" tone="violet" />}
             {ps.length > 0 && (
               <Tip content={[...new Set(ps.map((p) => p.message))].join(" ")}>
                 <TriangleAlert className={ps.some((p) => p.severity === "error") ? "size-3.5 text-err" : "size-3.5 text-warn"} aria-label="Problems" />

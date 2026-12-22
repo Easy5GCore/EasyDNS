@@ -2,7 +2,9 @@
 // review with BIND's checks and Deploy (Review), the deployment as it runs
 // (Deploy, ?job=), and what named serves now (Status). History, top right,
 // lists every deployed version and rolls back to one. Every DNS page's
-// Review & deploy saves its draft and lands on the Review tab.
+// Review & deploy saves its draft and lands on the Review tab. Held
+// telecom changes and the conflicts that hold deployment wait here too
+// (TelecomWaitingCard), with Approve.
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Activity, FileDiff, ListChecks, Play, Rocket } from "lucide-react";
 import type { DeploymentTab } from "@/lib/routesearch";
@@ -17,6 +19,7 @@ import { DeployStep } from "@/components/dns/review/DeployStep";
 import { PendingPanel } from "@/components/dns/review/Pending";
 import { StatusPanel } from "@/components/dns/review/Status";
 import { TermBadge } from "@/components/dns/review/parts";
+import { TelecomWaitingCard } from "@/components/telecom/DeploymentsCard";
 
 const tabs: { value: DeploymentTab; label: React.ReactNode }[] = [
   { value: "pending", label: <TabLabel icon={<ListChecks />} text="Pending changes" /> },
@@ -57,6 +60,8 @@ export function DeploymentsPage() {
           </button>
         </Callout>
       )}
+
+      {access.read && <TelecomWaitingCard onJob={(j) => go("deploy", j)} />}
 
       <div className="mb-4 flex justify-center">
         <Segmented<DeploymentTab> value={tab} onChange={(t) => go(t, t === "deploy" ? search.job : undefined)} options={tabs} />

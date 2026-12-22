@@ -1,21 +1,22 @@
 // The first-run DNS setup (/dns-setup), as the siblings' core setup: numbered
-// steps Mode, Listeners, Resolver, First zone, Review and Deploy, Back and
-// Next, and the bottom bar (Save draft, Discard, Review & deploy). Each step
-// edits the DNS draft (useDnsDraft); Review saves it first, previews it and
-// deploys it, Deploy follows the job. Running it again on a deployed server
-// changes the draft the same way.
+// steps Mode, Listeners, Resolver, (Appliances, in Integrated mode), First
+// zone, Review and Deploy, Back and Next, and the bottom bar (Save draft,
+// Discard, Review & deploy). Each step edits the DNS draft (useDnsDraft);
+// Appliances pairs EasyOpen5GS cores, whose zones the server merges into
+// the draft (saved first, read again after). Review saves it first,
+// previews it and deploys it, Deploy follows the job. Running it again on a
+// deployed server changes the draft the same way.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, FileDiff, Globe, Network, Play, Save, Server, Signpost, Undo2, Waypoints } from "lucide-react";
+import { Cable, ChevronLeft, ChevronRight, FileDiff, Globe, Network, Play, Save, Server, Signpost, Undo2, Waypoints } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative } from "@/lib/utils";
 import { draftProblemsTitle, type Plan } from "@/lib/dnsplan";
 import { STATE_TERMS } from "@/lib/dnsreview";
 import {
-  WIZARD_STEPS,
   WIZARD_STEP_TITLES,
   applyFirstZone,
   firstAddress,
@@ -23,6 +24,7 @@ import {
   zoneDefaults,
   type Mode,
   type WizardStep,
+  wizardSteps,
   type ZoneAnswers,
 } from "@/lib/dnswizard";
 import { Page } from "@/components/layout/AppShell";
@@ -37,12 +39,14 @@ import { ModeStep } from "@/components/dns/wizard/ModeStep";
 import { ListenersStep } from "@/components/dns/wizard/ListenersStep";
 import { ResolverStep } from "@/components/dns/wizard/ResolverStep";
 import { ZoneStep } from "@/components/dns/wizard/ZoneStep";
+import { AppliancesStep } from "@/components/dns/wizard/AppliancesStep";
 import { WizardProblems } from "@/components/dns/wizard/WizardProblems";
 
 const icons: Record<WizardStep, typeof Server> = {
   mode: Server,
   listeners: Network,
   resolver: Waypoints,
+  appliances: Cable,
   zone: Globe,
   review: FileDiff,
   deploy: Play,
@@ -127,7 +131,10 @@ export function DnsSetupPage() {
       setZoneOn(!(saved.zones ?? []).length);
     }
   };
-  const idx = WIZARD_STEPS.indexOf(step);
+  const steps = wizardSteps(mode);
+  const idx = steps.indexOf(step);
+  // The steps before Review have Back and Next; the last of them, Review.
+  const reviewIdx = steps.indexOf("review");
 
   return (
     <Page>
@@ -156,7 +163,7 @@ export function DnsSetupPage() {
         <Segmented<WizardStep>
           value={step}
           onChange={go}
-          options={WIZARD_STEPS.map((s, i) => {
+          options={steps.map((s, i) => {
             const Icon = icons[s];
             return {
               value: s,
@@ -208,6 +215,17 @@ export function DnsSetupPage() {
           />
         )}
       </fieldset>
+      {step === "appliances" && (
+        <AppliancesStep
+          deployed={state.deployed}
+          before={saveFirst}
+          onPaired={() => {
+            // The appliance brings zones: the first zone is no longer
+            // needed unless this run added one already.
+            if (!own.length) setZoneOn(false);
+          }}
+        />
+      )}
       {step === "review" && (
         <Review
           onDeployed={(j) => {
@@ -242,13 +260,13 @@ export function DnsSetupPage() {
         />
       )}
 
-      {idx < 4 && (
+      {idx < reviewIdx && (
         <div className="mt-4 flex justify-between">
-          <Button variant="ghost" disabled={idx === 0} onClick={() => go(WIZARD_STEPS[idx - 1])}>
+          <Button variant="ghost" disabled={idx === 0} onClick={() => go(steps[idx - 1])}>
             <ChevronLeft className="size-4" /> Back
           </Button>
-          <Button variant="primary" loading={idx === 3 && toReview} onClick={() => go(WIZARD_STEPS[idx + 1])}>
-            {idx === 3 ? "Review" : "Next"} <ChevronRight className="size-4" />
+          <Button variant="primary" loading={idx === reviewIdx - 1 && toReview} onClick={() => go(steps[idx + 1])}>
+            {idx === reviewIdx - 1 ? "Review" : step === "appliances" ? "Next (or skip)" : "Next"} <ChevronRight className="size-4" />
           </Button>
         </div>
       )}

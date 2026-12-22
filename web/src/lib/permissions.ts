@@ -12,6 +12,15 @@ export const DNS_DEPLOY = "dns.deploy";
 
 export const DNS_PERMISSIONS = [DNS_READ, DNS_WRITE, DNS_DEPLOY] as const;
 
+/** See the paired appliances and the telecom records, conflicts and held
+ * changes they bring. */
+export const SOURCES_READ = "sources.read";
+/** Pair and unpair appliances, sync them now, rotate their link tokens and
+ * set their deploy policy. */
+export const SOURCES_WRITE = "sources.write";
+
+export const SOURCES_PERMISSIONS = [SOURCES_READ, SOURCES_WRITE] as const;
+
 /** What a user may do with DNS. */
 export interface DnsAccess {
   /** See the DNS pages. */
@@ -30,8 +39,33 @@ export function dnsAccess(perms: readonly string[] | null | undefined): DnsAcces
   return { read, write: read && has(DNS_WRITE), deploy: read && has(DNS_DEPLOY) };
 }
 
-/** The permission each DNS page needs (the sidebar hides the others). */
+/** What a user may do with the paired appliances. */
+export interface SourcesAccess {
+  /** See Integrations and Telecom DNS. */
+  read: boolean;
+  /** Pair, unpair, sync, rotate tokens, set the policy. */
+  write: boolean;
+}
+
+/** sourcesAccess reads a user's permissions; writing without reading is
+ * nothing (every action starts from the list). */
+export function sourcesAccess(perms: readonly string[] | null | undefined): SourcesAccess {
+  const read = !!perms?.includes(SOURCES_READ);
+  return { read, write: read && !!perms?.includes(SOURCES_WRITE) };
+}
+
+/** Why a control of the appliances is off: "" when the user may use it. */
+export function sourcesBlocked(a: SourcesAccess): string {
+  if (!a.read) return "Needs the sources.read permission.";
+  if (!a.write) return "Read-only: pairing and changing appliances needs the sources.write permission.";
+  return "";
+}
+
+/** The permission each DNS and integration page needs (the sidebar hides
+ * the others). */
 export const DNS_PAGE_PERMS: Record<string, string> = {
+  "/telecom": SOURCES_READ,
+  "/integrations": SOURCES_READ,
   "/zones": DNS_READ,
   "/server": DNS_READ,
   "/dnssec": DNS_READ,
@@ -40,8 +74,8 @@ export const DNS_PAGE_PERMS: Record<string, string> = {
   "/dns-setup": DNS_READ,
 };
 
-/** pagePermission is what a DNS page (or a page below one, /zones/x)
- * needs; "" for pages outside DNS. */
+/** pagePermission is what a DNS or integration page (or a page below
+ * one, /zones/x) needs; "" for the other pages. */
 export function pagePermission(path: string): string {
   for (const [p, perm] of Object.entries(DNS_PAGE_PERMS)) {
     if (path === p || path.startsWith(p + "/")) return perm;

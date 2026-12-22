@@ -1,7 +1,7 @@
 // Run: npm --prefix web test. DNS permission gating.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DNS_PERMISSIONS, dnsAccess, deployBlocked, editBlocked, pagePermission } from "./permissions.ts";
+import { DNS_PERMISSIONS, SOURCES_PERMISSIONS, dnsAccess, deployBlocked, editBlocked, pagePermission, sourcesAccess, sourcesBlocked } from "./permissions.ts";
 
 test("dns access follows the role's permissions", () => {
   assert.deepEqual(dnsAccess(undefined), { read: false, write: false, deploy: false });
@@ -27,6 +27,8 @@ test("every DNS page needs dns.read", () => {
     assert.equal(pagePermission(p), "dns.read", p);
   }
   assert.equal(pagePermission("/network"), "");
+  assert.equal(pagePermission("/telecom"), "sources.read");
+  assert.equal(pagePermission("/integrations"), "sources.read");
   assert.equal(pagePermission("/zonesx"), "");
 });
 
@@ -37,4 +39,27 @@ test("the sidebar hides DNS pages without dns.read", async () => {
     const item = new RegExp(`to: "${p}",[^}]*perm: DNS_READ`, "s");
     assert.match(shell, item, `${p} is gated by dns.read in the sidebar`);
   }
+});
+
+test("appliance access follows sources.read and sources.write", () => {
+  assert.deepEqual([...SOURCES_PERMISSIONS], ["sources.read", "sources.write"]);
+  assert.deepEqual(sourcesAccess(undefined), { read: false, write: false });
+  assert.deepEqual(sourcesAccess(["sources.read"]), { read: true, write: false });
+  assert.deepEqual(sourcesAccess(["sources.read", "sources.write"]), { read: true, write: true });
+  // Writing without reading the list is nothing.
+  assert.deepEqual(sourcesAccess(["sources.write"]), { read: false, write: false });
+  assert.equal(sourcesBlocked(sourcesAccess(["sources.read", "sources.write"])), "");
+  assert.match(sourcesBlocked(sourcesAccess(["sources.read"])), /sources\.write/);
+  assert.match(sourcesBlocked(sourcesAccess([])), /sources\.read/);
+});
+
+test("the sidebar hides Telecom DNS and Appliances without sources.read", async () => {
+  const { readFileSync } = await import("node:fs");
+  const shell = readFileSync(new URL("../components/layout/AppShell.tsx", import.meta.url), "utf8");
+  for (const p of ["/telecom", "/integrations"]) {
+    assert.match(shell, new RegExp(`to: "${p}",[^}]*perm: SOURCES_READ`, "s"), `${p} is gated by sources.read in the sidebar`);
+  }
+  // Telecom DNS sits in the DNS group after Zones; Appliances in Integrations.
+  assert.match(shell, /items: \["\/zones", "\/telecom",/);
+  assert.match(shell, /title: "Integrations",\s*items: \["\/integrations"\]/);
 });

@@ -9,6 +9,8 @@ test('version and revision sources', () => {
   assert.equal(versionSource('upgrade').label, 'Package upgrade')
   assert.equal(settingsSource('dns_deploy').label, 'DNS deploy')
   assert.equal(settingsSource('api').label, 'API deploy')
+  assert.equal(settingsSource('telecom').label, 'Telecom deploy')
+  assert.equal(versionSource('telecom').label, 'Telecom deploy')
   assert.equal(versionSource('external').tone, 'warn')
   assert.equal(versionSource('external').label, 'Changed outside EasyDNS')
   assert.equal(versionSource('something-new').label, 'something-new')

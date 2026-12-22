@@ -1,14 +1,16 @@
 // The review's record changes: per zone, the record sets added, changed and
 // removed (before and after, TTL, where each comes from), unchanged zones
-// folded; and the serial each changed zone goes to.
+// folded; and the serial each changed zone goes to. ZoneChanges is the same
+// list without its card, for the telecom changes that wait (Telecom DNS,
+// Deployments).
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Card, CardHeader, Table, Td, Th } from "@/components/ui";
 import { Explained } from "@/components/dns/parts";
 import { cn } from "@/lib/utils";
-import type { SerialBump } from "@/lib/dnsplan";
+import type { SerialBump, ZoneDiff } from "@/lib/dnsplan";
 import { MISC_TERMS, ORIGIN_TERMS, RECORD_TYPE_TERMS, ZONE_TYPE_TERMS } from "@/lib/dnsterms";
-import { SET_CHANGE_TERMS, STATE_TERMS, ZONE_DIFF_TERMS, type SetRow, type ZoneRow } from "@/lib/dnsreview";
+import { SET_CHANGE_TERMS, STATE_TERMS, ZONE_DIFF_TERMS, zoneRow, type SetRow, type ZoneRow } from "@/lib/dnsreview";
 import { Serial, ShowMore, TermBadge } from "./parts";
 
 function Ttl({ v }: { v?: number }) {
@@ -114,6 +116,24 @@ function ZoneBlock({ z, open, onToggle }: { z: ZoneRow; open: boolean; onToggle:
         </div>
       )}
     </li>
+  );
+}
+
+/** ZoneChanges lists ZoneDiffs (a held or waiting telecom change) zone by
+ * zone, each folding open to its record sets; small ones start open. */
+export function ZoneChanges({ zones }: { zones: readonly ZoneDiff[] }) {
+  const rows = zones.map(zoneRow).filter((z) => z.status !== "unchanged");
+  const [open, setOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(rows.map((z) => [z.zone + "/" + z.views.join(","), z.sets.length > 0 && z.sets.length <= 8 && rows.length <= 3])),
+  );
+  if (!rows.length) return <p className="px-4 py-3 text-[12.5px] text-fg-muted">No zone changes.</p>;
+  return (
+    <ul>
+      {rows.map((z) => {
+        const k = z.zone + "/" + z.views.join(",");
+        return <ZoneBlock key={k} z={z} open={!!open[k]} onToggle={() => setOpen((o) => ({ ...o, [k]: !o[k] }))} />;
+      })}
+    </ul>
   );
 }
 
