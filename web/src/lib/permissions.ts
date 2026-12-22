@@ -21,6 +21,15 @@ export const SOURCES_WRITE = "sources.write";
 
 export const SOURCES_PERMISSIONS = [SOURCES_READ, SOURCES_WRITE] as const;
 
+/** See the High availability page: the pair, its settings, history and
+ * pairing state. */
+export const HA_READ = "ha.read";
+/** Act on the pair: switchover, maintenance, re-seed, bring the standby up
+ * to date, settings, pairing, dissolve, leave. */
+export const HA_WRITE = "ha.write";
+
+export const HA_PERMISSIONS = [HA_READ, HA_WRITE] as const;
+
 /** What a user may do with DNS. */
 export interface DnsAccess {
   /** See the DNS pages. */

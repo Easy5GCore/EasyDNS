@@ -15,6 +15,7 @@ import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { validateNetworkSearch } from "@/lib/networktabs";
+import { validateHASearch } from "@/lib/hapage";
 import {
   validateDashboardsSearch,
   validateDeploymentsSearch,
@@ -50,6 +51,7 @@ const ProfilePage = page(() => import("@/routes/profile"), (m) => m.ProfilePage)
 const SecretsPage = page(() => import("@/routes/secrets"), (m) => m.SecretsPage);
 const NetworkPage = page(() => import("@/routes/network"), (m) => m.NetworkPage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
+const HAPage = page(() => import("@/routes/ha"), (m) => m.HAPage);
 const DashboardsPage = page(() => import("@/routes/dashboards"), (m) => m.DashboardsPage);
 const ZonesPage = page(() => import("@/routes/zones"), (m) => m.ZonesPage);
 const ZonePage = page(() => import("@/routes/zones"), (m) => m.ZonePage);
@@ -223,6 +225,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/system",
         component: () => <SystemPage />,
         validateSearch: validateSystemSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ha",
+        component: () => <HAPage />,
+        validateSearch: validateHASearch,
       }),
       route("/config", () => <ConfigIndexPage />),
       route("/config/$component", () => <ComponentPage />),

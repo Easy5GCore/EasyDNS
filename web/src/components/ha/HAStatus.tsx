@@ -1,0 +1,254 @@
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { Info } from "lucide-react";
+import type { Schemas } from "@/lib/api";
+import { fmtTime } from "@/lib/utils";
+import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
+import { SystemTabStack } from "@/components/system/SystemTabStack";
+import { useHASettings } from "@/components/ha/shared";
+import { PairDiagram } from "@/components/ha/PairDiagram";
+import { DegradedBanner, PairDeployCard } from "@/components/ha/PairDeploy";
+import {
+  ageText,
+  alertTone,
+  healthText,
+  heartbeatTone,
+  holdersText,
+  positionText,
+  replicationText,
+  roleView,
+  routingText,
+  termText,
+  transitionText,
+  watchdogText,
+  type HAStatusLike,
+  type Tone,
+} from "@/lib/ha";
+import { alertHelp, fieldHelp, nameServerOf, ruleHelp, takeoverView, type PairStateLike } from "@/lib/hapage";
+
+export type HAStatusBody = Schemas["HAStatusBody"];
+
+/** useNow re-renders every second so the ages stay current. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** HelpLabel is a field's label with its explanation on hover or focus. */
+export function HelpLabel({ label, help }: { label: ReactNode; help?: string }) {
+  const text = help ? fieldHelp(help) || help : "";
+  if (!text) return <>{label}</>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      {label}
+      <Tip content={<span className="block max-w-xs">{text}</span>}>
+        <button type="button" className="text-fg-subtle hover:text-fg" aria-label={`About ${typeof label === "string" ? label : "this field"}`}>
+          <Info className="size-3" />
+        </button>
+      </Tip>
+    </span>
+  );
+}
+
+/** A row: label, value, and the key of its explanation. */
+export type Row = [string, ReactNode, string?];
+
+export function Rows({ rows, labelWidth = "9.5rem" }: { rows: Row[]; labelWidth?: string }) {
+  return (
+    <dl className="divide-y divide-line/70">
+      {rows.map(([k, v, help]) => (
+        <div key={k} className="grid gap-x-3 gap-y-0.5 px-4 py-2 text-[13px] sm:grid-cols-[var(--lw)_1fr]" style={{ "--lw": labelWidth } as CSSProperties}>
+          <dt className="text-fg-muted">
+            <HelpLabel label={k} help={help} />
+          </dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const yesNo = (ok: boolean, yes: string, no: string) => <Badge tone={ok ? "ok" : "err"}>{ok ? yes : no}</Badge>;
+const toned = (v: { text: string; tone: Tone }) => <Badge tone={v.tone}>{v.text}</Badge>;
+const mono = (v: ReactNode) => <span className="mono text-[12px]">{v}</span>;
+
+/** NodePanel is one node's column in the Nodes card. */
+function NodePanel({ title, role, rows, self }: { title: string; role: string; rows: Row[]; self?: boolean }) {
+  const v = roleView(role);
+  return (
+    <div className="min-w-0 rounded-lg border border-line">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
+        <div className="text-[13px] font-semibold">
+          {title} <span className="font-normal text-fg-muted">{self ? "· this node" : "· the peer, as last heard"}</span>
+        </div>
+        <Badge tone={v.tone}>{v.word}</Badge>
+      </div>
+      <Rows rows={rows} labelWidth="8.5rem" />
+    </div>
+  );
+}
+
+/** ReasonText is a reason with the explanation of the rule it names (D1-D5). */
+function ReasonText({ text }: { text: string }) {
+  const rule = ruleHelp(text);
+  return (
+    <>
+      {text}
+      {rule && <span className="block text-[12px] text-fg-muted">{rule}</span>}
+    </>
+  );
+}
+
+/**
+ * HAStatusView is the pair's state as this node reads it: a picture of who
+ * holds the floating service addresses, the pair deploy (on the active
+ * node), the two nodes side by side with their own name server addresses,
+ * the OSPF reading, the heartbeats, the replication, whether the standby can
+ * take over, and the alerts with what they mean. Read-only apart from Bring
+ * the standby up to date: the High availability page's Overview and the
+ * standby page (standby: no settings, no pair deploy) both use it. Its cards
+ * stack in one column.
+ */
+export function HAStatusView({ body, maintenanceReason, standby }: { body: HAStatusBody; maintenanceReason?: string; standby?: boolean }) {
+  const now = useNow();
+  const settings = useHASettings(!standby);
+  const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
+  const s = body.status as unknown as HAStatusLike;
+  const pair = (body.pair ?? null) as PairStateLike | null;
+  const peerName = s.peer.node || (s.node === "a" ? "b" : "a");
+  const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
+  const take = takeoverView(s, now);
+  const own = (id: string) => idents?.find((i) => i.id === id)?.loopback ?? "";
+  const nsRow = (id: string): Row => ["Name server", mono(`${nameServerOf(id) || "?"}${own(id) ? ` · ${own(id)}` : ""}`), "node.name_server"];
+  const selfRows: Row[] = [
+    nsRow(s.node),
+    ["Term", termText(s.term, s.cost), "status.term"],
+    ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
+    ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
+    ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
+    ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
+    ["Doing", s.action ? <ReasonText text={`${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})`} /> : s.detail || "nothing in progress", "status.action"],
+  ];
+  if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
+  if (s.max_stall_s !== undefined) selfRows.push(["Longest stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
+  const peerRows: Row[] = [
+    nsRow(peerName),
+    ["Term", s.peer.term, "status.term"],
+    ["Data term", s.peer.data_term, "status.data_term"],
+    ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
+    ["Attached (its view)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
+    ["Same pair settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Management", mono(s.peer.management || "—"), "identity.management"],
+  ];
+  const self = <NodePanel key="self" title={`Node ${s.node || "?"}`} role={s.role} rows={selfRows} self />;
+  const peer = <NodePanel key="peer" title={`Node ${peerName}`} role={s.peer.role} rows={peerRows} />;
+  return (
+    <SystemTabStack>
+      {body.stale && (
+        <Callout tone="warn">
+          {body.detail || "The HA controller is not answering; these figures may be old."} Last update {ageText(s.updated, now)}.
+        </Callout>
+      )}
+      {(s.alerts ?? []).map((a) => (
+        <Callout key={a.key} tone={alertTone(a.level)}>
+          <div className="font-medium">
+            {a.text} <span className="font-normal text-fg-muted">(since {ageText(a.since, now)})</span>
+          </div>
+          {alertHelp(a.key) && <div className="mt-1 text-[12px] text-fg-muted">{alertHelp(a.key)}</div>}
+        </Callout>
+      ))}
+      {pair?.degraded && <DegradedBanner pair={pair} />}
+      <Card>
+        <CardHeader
+          title="The pair at a glance"
+          description="The upstream router, the two nodes with their own name server addresses and figures, the node that announces the floating service addresses, and the pair link, heartbeat, replication and pair deploy between them, as this node reads it."
+        />
+        <div className="p-4">
+          <PairDiagram status={s} now={now} identities={idents} pair={pair} />
+        </div>
+      </Card>
+      {!standby && <PairDeployCard pair={pair} active={s.role === "active"} />}
+      <Card>
+        <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
+        <div className="border-b border-line px-4 py-3 text-[13px] text-fg-muted">
+          <p>
+            <HelpLabel label="named runs on both nodes" help="node.name_server" />: each answers on its own address (ns1 on node a, ns2 on node b) whatever
+            the roles. <HelpLabel label="The floating service addresses" help="node.floating" /> are on the active node only, with the control plane (API,
+            deploys, appliance sync).
+          </p>
+          <p className="mt-1">
+            <HelpLabel label="Signed and dynamic zones" help="node.secondaries" />: the standby serves them as secondaries of the active node over the pair link;
+            the DNSSEC key directory is copied to it, so a promoted node signs with the same keys.
+          </p>
+        </div>
+        <div className="grid items-start gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Can the standby take over?"
+          description="All of it must hold for a failover or a switchover; the controller checks again before it acts."
+          actions={<Badge tone={take.ok ? "ok" : s.maintenance ? "warn" : "err"}>{take.ok ? "Yes" : "No"}</Badge>}
+        />
+        <div className="px-4 py-3 text-[13px]">
+          <p>{take.text}</p>
+          {take.reasons.length > 0 && (
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-fg-muted">
+              {take.reasons.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Routing (OSPF)" description="This node's reading of the routers' link-state database: the walk from the upstream router." />
+        <Rows
+          rows={[
+            ["Attached", toned(routingText(r)), "status.routing.attached"],
+            ["Upstream router", mono(r.upstream || "—"), "upstream_rid"],
+            ["Designated router", r.dr ? mono(r.dr) : "—", "status.routing.dr"],
+            ["Service addresses", toned(holdersText(s)), "status.routing.holders"],
+            ["This node's cost", r.own_cost ? mono(r.own_cost) : "not announcing", "status.cost"],
+            ["Peer's cost", r.peer_holds ? mono(r.peer_cost ?? "?") : r.known ? (r.peer_routed ? "routed, not announcing" : "not routed") : "unknown", "status.cost"],
+            ["Exclusive", r.exclusive ? "yes: no other holder" : "no", "status.routing.exclusive"],
+            ...(r.foreign && r.foreign.length > 0 ? ([["Outside the pair", <Badge tone="err">{r.foreign.join(", ")}</Badge>]] as Row[]) : []),
+          ]}
+        />
+      </Card>
+      <Card>
+        <CardHeader title="Heartbeats" description="The last valid heartbeat from the peer on each path." />
+        <Rows
+          rows={[
+            ["Pair link (ha0)", <Badge tone={heartbeatTone(s.peer.seen_link, now)}>{ageText(s.peer.seen_link, now)}</Badge>, "heartbeat.link"],
+            ["Management", <Badge tone={heartbeatTone(s.peer.seen_mgmt, now)}>{ageText(s.peer.seen_mgmt, now)}</Badge>, "heartbeat.management"],
+            ["Authentication", s.peer.bad_mac ? <Badge tone="err">Heartbeats arrive but fail authentication</Badge> : "accepted", "heartbeat.port"],
+          ]}
+        />
+      </Card>
+      <Card>
+        <CardHeader title="Replication" description="Where each node's MariaDB is; the standby follows the active node and renders DNS from its copy." />
+        <Rows
+          rows={[
+            [`Node ${s.node || "?"} (this node)`, mono(positionText(s.position)), "status.replication"],
+            [`Node ${peerName}`, mono(positionText(s.peer.position)), "status.replication"],
+            ["Lag", replicationText(s.position, s.peer.position), "status.replication"],
+            ["Caught up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The standby is caught up", "The standby is behind")],
+            ["Newest served term", s.served_term, "status.term"],
+          ]}
+        />
+      </Card>
+      <Card>
+        <CardHeader title="Last role change" />
+        <Rows
+          rows={[
+            ["Change", <ReasonText text={transitionText(s.last_transition, now)} />, "status.role"],
+            ["Status updated", s.updated ? `${fmtTime(s.updated)} (${ageText(s.updated, now)})` : "—"],
+          ]}
+        />
+      </Card>
+    </SystemTabStack>
+  );
+}

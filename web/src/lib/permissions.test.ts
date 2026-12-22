@@ -1,7 +1,8 @@
 // Run: npm --prefix web test. DNS permission gating.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DNS_PERMISSIONS, SOURCES_PERMISSIONS, dnsAccess, deployBlocked, editBlocked, pagePermission, sourcesAccess, sourcesBlocked } from "./permissions.ts";
+import { readFileSync } from "node:fs";
+import { DNS_PERMISSIONS, HA_PERMISSIONS, SOURCES_PERMISSIONS, dnsAccess, deployBlocked, editBlocked, pagePermission, sourcesAccess, sourcesBlocked } from "./permissions.ts";
 
 test("dns access follows the role's permissions", () => {
   assert.deepEqual(dnsAccess(undefined), { read: false, write: false, deploy: false });
@@ -62,4 +63,10 @@ test("the sidebar hides Telecom DNS and Appliances without sources.read", async 
   // Telecom DNS sits in the DNS group after Zones; Appliances in Integrations.
   assert.match(shell, /items: \["\/zones", "\/telecom",/);
   assert.match(shell, /title: "Integrations",\s*items: \["\/integrations"\]/);
+});
+
+test("the HA permissions are the server's", () => {
+  const rbac = readFileSync(new URL("../../../internal/auth/rbac.go", import.meta.url), "utf8");
+  assert.deepEqual([...HA_PERMISSIONS], ["ha.read", "ha.write"]);
+  for (const p of HA_PERMISSIONS) assert.ok(rbac.includes(`"${p}"`), p);
 });

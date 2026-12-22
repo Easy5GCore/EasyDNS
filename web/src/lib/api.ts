@@ -38,10 +38,13 @@ export function setCsrf(token: string | undefined) {
 export class ApiError extends Error {
   status: number
   detail: string
-  constructor(status: number, detail: string) {
+  /** The problem's code (ProblemDetails.code, e.g. ha.standby); "" when none. */
+  code: string
+  constructor(status: number, detail: string, code = '') {
     super(detail)
     this.status = status
     this.detail = detail
+    this.code = code
   }
 }
 
@@ -68,7 +71,7 @@ type Result<T> = { data?: T; error?: unknown; response: Response }
 export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
   const { data, error, response } = await p
   if (!response.ok) {
-    const e = error as { detail?: string; title?: string; errors?: { message?: string; location?: string }[] } | undefined
+    const e = error as { detail?: string; title?: string; code?: string; errors?: { message?: string; location?: string }[] } | undefined
     let msg = e?.detail || e?.title || response.statusText || `HTTP ${response.status}`
     if (e?.errors?.length) {
       msg += ': ' + e.errors.map((x) => [x.location, x.message].filter(Boolean).join(' ')).join('; ')
@@ -76,7 +79,11 @@ export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
     if (response.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
       window.dispatchEvent(new CustomEvent('easydns:unauthorized'))
     }
-    throw new ApiError(response.status, msg)
+    // This node became the standby of a pair: the app shows the standby page.
+    if (response.status === 503 && e?.code === 'ha.standby') {
+      window.dispatchEvent(new CustomEvent('easydns:standby'))
+    }
+    throw new ApiError(response.status, msg, e?.code ?? '')
   }
   return data as T
 }

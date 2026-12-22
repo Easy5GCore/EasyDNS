@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sun,
   UserCircle,
+  Layers,
   Network,
   Settings2,
   X,
@@ -33,7 +34,7 @@ import {
   RadioTower,
   Cable,
 } from "lucide-react";
-import { DNS_READ, SOURCES_READ } from "@/lib/permissions";
+import { DNS_READ, HA_READ, SOURCES_READ } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -158,7 +159,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "system",
     title: "System",
-    items: ["/network", "/services", "/system"],
+    items: ["/network", "/services", "/system", "/ha"],
   },
   {
     key: "admin",
@@ -472,6 +473,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "System",
       icon: <Settings2 className="size-4" />,
       perm: "system.read",
+    },
+    {
+      to: "/ha",
+      label: "High availability",
+      icon: <Layers className="size-4" />,
+      perm: HA_READ,
     },
     {
       to: "/users",
