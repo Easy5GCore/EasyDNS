@@ -96,10 +96,11 @@ func TestBINDAcceptsGoldenPlans(t *testing.T) {
 	for _, c := range goldenCases {
 		t.Run(c.name, func(t *testing.T) {
 			p := c.make()
-			out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow})
+			out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow, Node: c.node})
 			if err != nil {
 				t.Fatal(err)
 			}
+			lp := localize(p, c.node)
 			stage := stageOutput(t, out)
 			o, err := run("named-checkconf", "-z", stage+"/etc/bind/named.conf")
 			if err != nil {
@@ -124,7 +125,7 @@ func TestBINDAcceptsGoldenPlans(t *testing.T) {
 					t.Errorf("ParseCanonical(named-compilezone %s): %v", zf.Path, err)
 					continue
 				}
-				compareSets(t, c.name+" "+zf.Path, findZone(&p, zf.Zone, zf.View), zf.View, got, zf.Serial)
+				compareSets(t, c.name+" "+zf.Path, findZone(&lp, zf.Zone, zf.View), zf.View, got, zf.Serial)
 			}
 		})
 	}

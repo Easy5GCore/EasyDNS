@@ -1,0 +1,15 @@
+; Zone example.net in view internal: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Edit the records in EasyDNS:
+; the next DNS deployment replaces changes made to this file.
+$TTL 3600
+example.net.                            3600    IN SOA    ns1.example.net. hostmaster.example.net. 2026122101 3600 900 1209600 300
+example.net.                            3600    IN NS     ns.example.org.
+example.net.                            3600    IN NS     ns1.example.net.
+example.net.                            3600    IN NS     ns2.example.net.
+example.net.                            3600    IN MX     10 mail.example.net.
+ftp.example.net.                        3600    IN CNAME  www.example.net.
+intranet.example.net.                   3600    IN A      192.0.2.90
+mail.example.net.                       3600    IN A      192.0.2.25
+ns1.example.net.                        3600    IN A      192.0.2.11
+ns2.example.net.                        3600    IN A      192.0.2.12
+www.example.net.                        300     IN A      192.0.2.80

@@ -1,0 +1,8 @@
+; Zone dyn.example.net in view internal: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Edit the records in EasyDNS:
+; the next DNS deployment replaces changes made to this file.
+$TTL 3600
+dyn.example.net.                        3600    IN SOA    ns1.example.net. hostmaster.dyn.example.net. 2026122101 3600 900 1209600 300
+dyn.example.net.                        3600    IN NS     ns1.example.net.
+dyn.example.net.                        3600    IN NS     ns2.example.net.
+printer.dyn.example.net.                3600    IN A      192.0.2.150

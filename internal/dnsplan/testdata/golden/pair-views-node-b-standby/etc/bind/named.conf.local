@@ -1,0 +1,54 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+view "internal" {
+	match-clients { key "easydns-ha-internal"; !key "easydns-ha-external"; clients; };
+	recursion yes;
+
+	zone "2.0.192.in-addr.arpa" {
+		type primary;
+		file "/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa.internal";
+	};
+
+	zone "example.net" {
+		type primary;
+		file "/var/lib/bind/easydns/zones/db.example.net.internal";
+	};
+
+	zone "dyn.example.net" {
+		type secondary;
+		file "/var/cache/bind/easydns/standby/db.dyn.example.net.internal";
+		primaries { 203.0.113.251 key "easydns-ha-internal"; };
+		notify no;
+		max-journal-size 10m;
+	};
+};
+
+view "external" {
+	match-clients { key "easydns-ha-external"; !key "easydns-ha-internal"; any; };
+	match-destinations { 203.0.113.252; 192.0.2.30; };
+	recursion no;
+	allow-transfer { 198.51.100.2; };
+
+	zone "2.0.192.in-addr.arpa" {
+		in-view "internal";
+	};
+
+	zone "example.net" {
+		type primary;
+		file "/var/lib/bind/easydns/zones/db.example.net.external";
+	};
+
+	zone "dyn.example.net" {
+		in-view "internal";
+	};
+
+	zone "example.org" {
+		type secondary;
+		file "/var/cache/bind/easydns/standby/db.example.org.external";
+		primaries { 203.0.113.251 key "easydns-ha-external"; };
+		notify no;
+		zone-statistics full;
+	};
+};

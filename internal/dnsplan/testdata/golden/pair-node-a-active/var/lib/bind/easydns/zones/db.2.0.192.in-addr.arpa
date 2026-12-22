@@ -1,0 +1,10 @@
+; Zone 2.0.192.in-addr.arpa: primary zone.
+; Managed by EasyDNS: rendered from the DNS plan. Edit the records in EasyDNS:
+; the next DNS deployment replaces changes made to this file.
+$TTL 3600
+2.0.192.in-addr.arpa.                   3600    IN SOA    ns1.example.net. hostmaster.example.net. 2026122101 3600 900 1209600 300
+2.0.192.in-addr.arpa.                   3600    IN NS     ns1.example.net.
+2.0.192.in-addr.arpa.                   3600    IN NS     ns2.example.net.
+25.2.0.192.in-addr.arpa.                3600    IN PTR    mail.example.net.
+30.2.0.192.in-addr.arpa.                3600    IN PTR    ns1.example.net.
+80.2.0.192.in-addr.arpa.                3600    IN PTR    www.example.net.

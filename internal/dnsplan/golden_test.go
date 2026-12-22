@@ -16,9 +16,9 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata/go
 
 // goldenSet is everything a case renders, keyed by path under the case dir:
 // the files (without the leading "/"), the zone files' serials, the plan.
-func goldenSet(t *testing.T, p Plan) map[string]string {
+func goldenSet(t *testing.T, p Plan, n Node) map[string]string {
 	t.Helper()
-	out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow})
+	out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow, Node: n})
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -38,7 +38,17 @@ func goldenSet(t *testing.T, p Plan) map[string]string {
 	for _, z := range out.Zones {
 		fmt.Fprintf(&zs, "%s view=%q serial=%d changed=%v %s\n", z.Path, z.View, z.Serial, z.Changed, z.Hash)
 	}
+	for _, z := range out.Secondaries {
+		fmt.Fprintf(&zs, "%s view=%q secondary of the active\n", z.Path, z.View)
+	}
 	set["_zones.txt"] = zs.String()
+	if n.Paired() {
+		j, err := json.MarshalIndent(n, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		set["_node.json"] = string(j) + "\n"
+	}
 	j, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -51,10 +61,10 @@ func TestGolden(t *testing.T) {
 	for _, c := range goldenCases {
 		t.Run(c.name, func(t *testing.T) {
 			p := c.make()
-			if ps := Validate(p, testCatalog); len(ps) > 0 {
+			if ps := ValidateNode(p, testCatalog, c.node); len(ps) > 0 {
 				t.Fatalf("fixture has problems: %+v", ps)
 			}
-			got := goldenSet(t, p)
+			got := goldenSet(t, p, c.node)
 			dir := filepath.Join("testdata", "golden", c.name)
 			if *update {
 				if err := os.RemoveAll(dir); err != nil {

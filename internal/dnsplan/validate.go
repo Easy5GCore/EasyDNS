@@ -20,6 +20,8 @@ type checker struct {
 	keys     map[string]bool
 	policies map[string]bool
 	views    map[string]int
+	// node is the node the plan is checked for (zero: standalone).
+	node Node
 }
 
 func (c *checker) add(sev, field, format string, a ...any) {
@@ -35,20 +37,33 @@ func (c *checker) add(sev, field, format string, a ...any) {
 func (c *checker) err(field, format string, a ...any)  { c.add(SeverityError, field, format, a...) }
 func (c *checker) warn(field, format string, a ...any) { c.add(SeverityWarning, field, format, a...) }
 
-// Validate checks a plan and returns its problems, each with the JSON path
-// of the offending value. cat types the Extra options; with a nil catalog
-// only their syntax is checked. BIND's tools have the final word when the
-// agent stages the rendered files.
-func Validate(p Plan, cat Catalog) []Problem {
-	c := &checker{seen: map[string]bool{}, cat: cat, p: &p, acls: map[string]int{}, keys: map[string]bool{}, policies: map[string]bool{}, views: map[string]int{}}
+// Validate checks a plan for a standalone server and returns its
+// problems, each with the JSON path of the offending value. cat types the
+// Extra options; with a nil catalog only their syntax is checked. BIND's
+// tools have the final word when the agent stages the rendered files.
+// It is ValidateNode with the zero (standalone) node.
+func Validate(p Plan, cat Catalog) []Problem { return ValidateNode(p, cat, Node{}) }
+
+// ValidateNode checks a plan as node n renders it. On a standalone node
+// the pair's constructs (node a, node b and node-loopback listeners, name
+// servers) are errors; on a node of a pair the pair's mistakes are found
+// too (name servers, listeners on the nodes' own addresses, zones whose
+// name servers only float). Both nodes of a pair find the same problems,
+// except where the node's own addresses are compared. The node itself is
+// not checked here (Node.Check; Render does both).
+func ValidateNode(p Plan, cat Catalog, n Node) []Problem {
+	c := &checker{seen: map[string]bool{}, cat: cat, p: &p, acls: map[string]int{}, keys: map[string]bool{}, policies: map[string]bool{}, views: map[string]int{}, node: n}
 	if p.Schema != SchemaVersion {
 		c.err("schema", "The plan is schema %d; this EasyDNS reads schema %d.", p.Schema, SchemaVersion)
 	}
 	c.declarations()
 	c.server()
+	c.nameServers()
+	c.pairServer()
 	c.viewList()
 	c.policyList()
 	c.zones()
+	c.pairZones()
 	return c.ps
 }
 
@@ -75,11 +90,14 @@ func (c *checker) declarations() {
 			c.acls[a.Name] = i
 		}
 	}
+	haKey := c.node.key().Name
 	for i, k := range s.Keys {
 		f := fmt.Sprintf("server.keys[%d].name", i)
 		switch {
 		case !reKeyName.MatchString(k.Name):
 			c.err(f, "Key names are lower-case letters, digits, dots, hyphens and underscores, like a domain name.")
+		case k.Name == haKey || strings.HasPrefix(k.Name, haKey+"-"):
+			c.err(f, "%q is reserved for the internal keys of an HA pair (%s, and %s-<view> with views).", k.Name, haKey, haKey)
 		case c.keys[k.Name]:
 			c.err(f, "There is already a key named %q.", k.Name)
 		default:
@@ -235,12 +253,22 @@ func (c *checker) server() {
 	seen := map[string]bool{}
 	for i, l := range s.Listeners {
 		f := fmt.Sprintf("server.listeners[%d]", i)
-		a, err := netip.ParseAddr(l.Address)
-		switch {
-		case err != nil || a.Zone() != "":
-			c.err(f+".address", "%q is not an IPv4 or IPv6 address.", l.Address)
-		case a.IsUnspecified():
-			c.err(f+".address", "List the addresses BIND answers on instead of %s.", l.Address)
+		addr := l.Address
+		if l.Node == NodeLoopback {
+			addr = "the node loopback"
+			if l.Address != "" {
+				c.err(f+".address", "A node-loopback listener takes no address: each node of the pair answers on its own loopback.")
+			}
+		} else {
+			a, err := netip.ParseAddr(l.Address)
+			switch {
+			case err != nil || a.Zone() != "":
+				c.err(f+".address", "%q is not an IPv4 or IPv6 address.", l.Address)
+			case a.IsUnspecified():
+				c.err(f+".address", "List the addresses BIND answers on instead of %s.", l.Address)
+			default:
+				c.listenerNode(f, l, a)
+			}
 		}
 		if l.Port < 0 || l.Port > 65535 {
 			c.err(f+".port", "Ports are 1 to 65535 (0 = 53).")
@@ -249,10 +277,26 @@ func (c *checker) server() {
 		if port == 0 {
 			port = 53
 		}
-		if k := l.Address + " " + strconv.Itoa(port); seen[k] {
-			c.err(f+".address", "%s port %d is listed twice.", l.Address, port)
+		if k := addr + " " + strconv.Itoa(port); seen[k] {
+			c.err(f+".address", "%s port %d is listed twice.", addr, port)
 		} else {
 			seen[k] = true
+		}
+		switch l.Node {
+		case "", NodeFloating:
+		case NodeA, NodeB:
+			if !c.node.Paired() {
+				c.err(f+".node", "This server is not part of an HA pair: a listener of node %s only is never rendered. Make it a listener of both nodes or remove it.", l.Node)
+			}
+		case NodeLoopback:
+			if !c.node.Paired() {
+				c.err(f+".node", "This server is not part of an HA pair: it has no node loopback. Give the listener an address instead.")
+			}
+			if l.Service != "" {
+				c.err(f+".service", "A node's loopback is not a service address: leave the service empty.")
+			}
+		default:
+			c.err(f+".node", "The node is empty (both nodes), a, b, floating or loopback.")
 		}
 		if !slices.Contains(listeningRoles, l.Role) {
 			c.err(f+".role", "The role is auth, recursive or both.")
@@ -261,6 +305,13 @@ func (c *checker) server() {
 		}
 		if l.Service != "" && !reService.MatchString(l.Service) {
 			c.err(f+".service", "Service names are lower-case letters, digits and hyphens (32 at most).")
+		}
+	}
+	if c.node.Paired() && len(s.Listeners) > 0 {
+		for _, id := range []string{NodeA, NodeB} {
+			if !slices.ContainsFunc(s.Listeners, func(l Listener) bool { return l.Node == "" || l.Node == id || l.Node == NodeLoopback }) {
+				c.warn("server.listeners", "Node %s has no listener of its own (both nodes, node %s only or the node loopback): while it is standby it answers on its HA link only.", id, id)
+			}
 		}
 	}
 	r := &s.Recursion
@@ -1014,7 +1065,7 @@ func (c *checker) projection(f string, z *Zone, sets []visible) {
 			c.err(fmt.Sprintf("%s.records[%d]", f, j), "%s has a CNAME and other records: a CNAME stands alone.", o)
 		}
 	}
-	if !hasType(sets, "@", "NS") {
+	if !hasType(sets, "@", "NS") && !c.pairNS(z) {
 		c.err(f+".records", "The zone needs NS records at its apex (\"@\").")
 	}
 	// Delegations: owners below the apex with NS records.
@@ -1060,7 +1111,7 @@ func (c *checker) projection(f string, z *Zone, sets []visible) {
 			df := fmt.Sprintf("%s.data[%d]", sf, k)
 			switch s.Type {
 			case "NS":
-				if !addr(t) {
+				if !addr(t) && !(c.pairNS(z) && c.isPairName(t)) {
 					c.err(df, "The name server %s is inside the zone but has no A or AAAA record (glue).", t)
 				}
 				if isCNAME(t) {

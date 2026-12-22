@@ -1,0 +1,7 @@
+/etc/bind/easydns/keys.conf 0640 secret=true
+/etc/bind/easydns/policies.conf 0644 secret=false
+/etc/bind/named.conf.local 0644 secret=false
+/etc/bind/named.conf.options 0644 secret=false
+/etc/bind/named.conf.root-hints 0644 secret=false
+/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa 0644 secret=false
+/var/lib/bind/easydns/zones/db.example.net 0644 secret=false

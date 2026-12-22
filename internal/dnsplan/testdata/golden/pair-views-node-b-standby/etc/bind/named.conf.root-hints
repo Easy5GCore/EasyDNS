@@ -1,0 +1,3 @@
+// Root hints. Managed by EasyDNS: the plan has views, and BIND refuses a zone
+// outside them, so the hint zone is left out; recursive views use BIND's
+// built-in root hints. Without views this file is Ubuntu's again.

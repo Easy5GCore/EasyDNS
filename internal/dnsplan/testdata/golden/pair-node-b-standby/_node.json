@@ -1,0 +1,8 @@
+{
+  "self": "b",
+  "role": "standby",
+  "loopback": "192.0.2.12",
+  "peer_loopback": "192.0.2.11",
+  "link": "203.0.113.252",
+  "peer_link": "203.0.113.251"
+}

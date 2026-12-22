@@ -1,0 +1,5 @@
+/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa view="" serial=2026122101 changed=true sha256:23e7f9d52ab36f5e6f4fcd590f0ede8b9469a719e325362861cfd87901e2e957
+/var/lib/bind/easydns/zones/db.example.net view="" serial=2026122101 changed=true sha256:66df9bbd24e1a6b752065b5b302013712802059ead6dc99ac5457fbca76e12cf
+/var/cache/bind/easydns/standby/db.dyn.example.net view="" secondary of the active
+/var/cache/bind/easydns/standby/db.example.org view="" secondary of the active
+/var/cache/bind/easydns/standby/db.upd.example.net view="" secondary of the active
