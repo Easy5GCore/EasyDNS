@@ -420,6 +420,8 @@ func TestOwnedAreas(t *testing.T) {
 		{"POST", "/network/transactions/20261222t100000-abcdef/confirm"},
 		{"POST", "/network/transactions/20261222t100000-abcdef/revert"},
 		{"DELETE", "/network/restored"},
+		{"POST", "/history/network/versions/1/preview"},
+		{"POST", "/history/network/versions/1/rollback"},
 		{"POST", "/sources/pair"},
 		{"DELETE", "/sources/core-1"},
 		{"POST", "/sources/core-1/rotate"},
@@ -477,6 +479,8 @@ func bodyFor(path string, e *ownerEnv) any {
 		return map[string]any{"model": map[string]any{"interfaces": []any{}, "routes": []any{}}}
 	case path == "/sources/pair":
 		return map[string]any{"link": "not-a-link"}
+	case strings.HasSuffix(path, "/rollback"):
+		return map[string]any{"expect": "x"}
 	case strings.HasSuffix(path, "/policy"):
 		return map[string]any{"policy": "hold"}
 	case path == "/telecom/conflicts/resolve":

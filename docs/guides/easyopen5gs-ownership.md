@@ -182,7 +182,7 @@ enforced in the API:
 
 | Area | Operations |
 |---|---|
-| `network` | `POST /network/apply`, `POST /network/transactions/{id}/confirm` and `/revert`, `DELETE /network/restored` |
+| `network` | `POST /network/apply`, `POST /network/transactions/{id}/confirm` and `/revert`, `DELETE /network/restored`, `POST /history/network/versions/{id}/preview` and `/rollback` (the network history's `can_rollback` is false for anyone else) |
 | `ha` | every `ha.write` operation *(per feat/ha)* |
 | `sources` | `POST /sources/pair`, `DELETE /sources/{id}`, `POST /sources/{id}/rotate`, `PUT /sources/{id}/policy`, `POST /telecom/held/{id}/approve`, `POST /telecom/conflicts/resolve` |
 | `handover` | reserved for EasyDNS-side handover operations (none yet) |
