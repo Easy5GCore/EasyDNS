@@ -1,0 +1,166 @@
+package hanet
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Easy5GCore/EasyCore-HA/ha"
+)
+
+// A clock the test moves.
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+func TestHealthWindowSpansCalls(t *testing.T) {
+	h, n := newHost(t)
+	c := &clock{time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	n.now = c.now
+	win := 60 * time.Second
+	check := func(want bool, failing int, detail string) {
+		t.Helper()
+		got, err := n.Health(t.Context(), ha.RoleActive, win)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.OK != want || len(got.Failing) != failing || (detail != "" && !strings.Contains(got.Detail, detail)) {
+			t.Fatalf("at %s: %+v, want ok=%v failing=%d %q", c.t.Format("15:04:05"), got, want, failing, detail)
+		}
+	}
+	check(true, 0, "")
+	// named stops answering on the node's loopback.
+	h.namedDown = true
+	check(false, 0, "named does not answer on 203.0.113.30 port 53")
+	c.t = c.t.Add(30 * time.Second)
+	check(false, 0, "")
+	c.t = c.t.Add(30 * time.Second) // exactly the window: not yet longer than it
+	check(false, 0, "")
+	c.t = c.t.Add(time.Second)
+	check(false, 1, "")
+	// It comes back: the clock starts again the next time it is down.
+	h.namedDown = false
+	check(true, 0, "")
+	h.namedDown = true
+	c.t = c.t.Add(time.Hour)
+	check(false, 0, "")
+	c.t = c.t.Add(61 * time.Second)
+	got, _ := n.Health(t.Context(), ha.RoleActive, win)
+	if len(got.Failing) != 1 || got.Failing[0] != "named" {
+		t.Fatalf("%+v", got)
+	}
+	// The probe: non-recursive, one try of a second, on the loopback.
+	if !slices.Contains(h.events, "dig +norec +time=1 +tries=1 -p 53 @203.0.113.30 . SOA") {
+		t.Fatalf("probe: %q", h.events)
+	}
+}
+
+func TestHealthOnAStandbyChecksNamedAndForgets(t *testing.T) {
+	h, n := newHost(t)
+	c := &clock{time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	n.now = c.now
+	got, err := n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if err != nil || !got.OK || len(got.Failing) != 0 {
+		t.Fatalf("named answering on a standby: %+v %v", got, err)
+	}
+	h.namedDown = true
+	n.Health(t.Context(), ha.RoleActive, time.Minute)
+	c.t = c.t.Add(time.Hour)
+	got, _ = n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "does not answer") {
+		t.Fatalf("a standby whose named does not answer is not ready, never failing: %+v", got)
+	}
+	if len(n.since) != 0 {
+		t.Fatal("the failure clock must not run through a standby period")
+	}
+}
+
+// A node where named was never deployed is healthy, with a detail: a fresh
+// pair is not stuck on a DNS server nobody configured yet.
+func TestHealthNamedNotDeployed(t *testing.T) {
+	for name, undeploy := range map[string]func(h *host){
+		"disabled": func(h *host) { h.namedDisabled = true },
+		"no files": func(h *host) { _ = os.Remove(h.paths.BindConfig) },
+	} {
+		h, n := newHost(t)
+		h.namedDown = true
+		undeploy(h)
+		for _, r := range []ha.Role{ha.RoleActive, ha.RoleStandby} {
+			got, err := n.Health(t.Context(), r, 0)
+			if err != nil || !got.OK || len(got.Failing) != 0 || !strings.Contains(got.Detail, "not deployed") {
+				t.Fatalf("%s, %s: %+v %v", name, r, got, err)
+			}
+		}
+	}
+}
+
+// A BindRole failure never fails a role change; it is logged once and shown
+// in the detail until it succeeds.
+func TestBindRoleFailureIsReportedNotFatal(t *testing.T) {
+	h, n := newHost(t)
+	h.failBind = errors.New("named-checkconf: secondary zone needs a primary")
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatalf("a BindRole failure failed the activation: %v", err)
+	}
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	if c := strings.Count(h.logs.String(), "named does not match the role"); c != 1 {
+		t.Fatalf("logged %d times:\n%s", c, h.logs.String())
+	}
+	got, _ := n.Health(t.Context(), ha.RoleActive, time.Minute)
+	if !got.OK || !strings.Contains(got.Detail, "named does not match the role: named-checkconf") {
+		t.Fatalf("health: %+v", got)
+	}
+	h.failBind = nil
+	if err := n.Standby(t.Context(), ha.RoleStandby); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); got.Detail != "" {
+		t.Fatalf("detail after the recovery: %+v", got)
+	}
+	if !strings.Contains(h.logs.String(), "named matches the role again") {
+		t.Error("the recovery is not logged")
+	}
+}
+
+// The HA invariants: no OSPF graceful restart; the guard matching the role.
+func TestHealthInvariants(t *testing.T) {
+	h, n := newHost(t)
+	got, err := n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Guard != "off" || len(got.Invariants) != 1 || !strings.Contains(got.Invariants[0], "egress guard is off") {
+		t.Fatalf("standby without the guard: %+v", got)
+	}
+	if err := n.Guard(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	h.out["vtysh -c show running-config"] = "frr version 10.5.1\nrouter ospf\n ospf router-id 198.51.100.231\n graceful-restart grace-period 120\nexit\n!\n"
+	got, _ = n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if got.Guard != "on" || len(got.Invariants) != 1 || !strings.Contains(got.Invariants[0], "graceful-restart") {
+		t.Fatalf("graceful restart: %+v", got)
+	}
+	got, _ = n.Health(t.Context(), ha.RoleActive, time.Minute)
+	if len(got.Invariants) != 2 || !strings.Contains(got.Invariants[1], "guard is on on a node that holds") {
+		t.Fatalf("active with the guard: %+v", got)
+	}
+}
+
+func TestGracefulRestartOn(t *testing.T) {
+	for cfg, want := range map[string]bool{
+		"router ospf\n graceful-restart\nexit\n":                            true,
+		"router ospf6\n graceful-restart grace-period 60\nexit\n":           true,
+		"router bgp 65001\n bgp graceful-restart\nexit\n":                   false,
+		"router ospf\n ospf router-id 1.1.1.1\nexit\n!\ngraceful-restart\n": false,
+		"": false,
+	} {
+		if got := GracefulRestartOn(cfg); got != want {
+			t.Errorf("%q: %t, want %t", cfg, got, want)
+		}
+	}
+}
