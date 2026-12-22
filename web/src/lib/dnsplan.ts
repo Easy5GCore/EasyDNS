@@ -9,6 +9,7 @@ export type Plan = Schemas["Plan"];
 export type DnsState = Schemas["State"];
 export type Server = Schemas["Server"];
 export type Listener = Schemas["Listener"];
+export type NameServer = Schemas["NameServer"];
 export type Recursion = Schemas["Recursion"];
 export type Remote = Schemas["Remote"];
 export type ACL = Schemas["ACL"];
@@ -153,6 +154,27 @@ export function shortName(name: string, zone: string): string {
   return r === name ? name : r;
 }
 
+/* ---------- Listeners in an HA pair ---------- */
+
+/** The node role of a listener on each node's own loopback: it holds no
+ * address (each node of the pair fills in its own). */
+export const NODE_LOOPBACK = "loopback";
+
+/** What the pages show where a node-loopback listener's address would be. */
+export const NODE_LOOPBACK_TEXT = "this node's loopback";
+
+/** isNodeLoopback: a listener on the HA node's own loopback (no address). */
+export function isNodeLoopback(l: Pick<Listener, "node">): boolean {
+  return l.node === NODE_LOOPBACK;
+}
+
+/** listenerAddressText is a listener's address as shown: a listener
+ * without one is the node-loopback kind (the only one the plan accepts
+ * without an address). */
+export function listenerAddressText(address: string): string {
+  return address || NODE_LOOPBACK_TEXT;
+}
+
 /* ---------- Origins ---------- */
 
 export const ORIGIN_KINDS = ["admin", "generated", "imported"] as const;
@@ -223,6 +245,7 @@ export interface ProblemPlace {
 
 const serverTabOf: [RegExp, string, string][] = [
   [/^server\.listeners/, "listeners", "Listeners"],
+  [/^server\.name_servers/, "listeners", "Name servers"],
   [/^server\.(recursion|allow_query)/, "recursion", "Recursion & forwarders"],
   [/^server\.(acls|allow_transfer|notify|also_notify)/, "access", "Access (ACLs)"],
   [/^server\.keys/, "tsig", "TSIG keys"],

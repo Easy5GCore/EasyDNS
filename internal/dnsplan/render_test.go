@@ -231,7 +231,7 @@ func TestViewsOnlyWhenPlanned(t *testing.T) {
 func TestRenderIsDeterministic(t *testing.T) {
 	for _, c := range goldenCases {
 		p := c.make()
-		a, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow})
+		a, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow, Node: c.node})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestRenderIsDeterministic(t *testing.T) {
 		for i := range p.Zones {
 			slices.Reverse(p.Zones[i].Records)
 		}
-		b, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow})
+		b, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow, Node: c.node})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -259,12 +259,13 @@ func TestRenderIsDeterministic(t *testing.T) {
 func TestRenderedZonesParseBack(t *testing.T) {
 	for _, c := range goldenCases {
 		p := c.make()
-		out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow})
+		out, err := Render(p, RenderInput{Secrets: testSecrets, Now: fixedNow, Node: c.node})
 		if err != nil {
 			t.Fatal(err)
 		}
+		lp := localize(p, c.node)
 		for _, zf := range out.Zones {
-			z := findZone(&p, zf.Zone, zf.View)
+			z := findZone(&lp, zf.Zone, zf.View)
 			got, err := ParseCanonical(zf.Zone, out.Files[zf.Path])
 			if err != nil {
 				t.Fatalf("%s %s: %v", c.name, zf.Path, err)

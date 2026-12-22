@@ -78,8 +78,8 @@ test("the request is checked and built", () => {
   assert.ok(!isIP("2001:db8::1::2"));
 });
 
-test("servers are the deployed listeners, loopback first", () => {
-  const plan = { server: { listeners: [{ address: "192.0.2.53", role: "auth" }, { address: "127.0.0.1", port: 53, role: "both" }, { address: "2001:db8::53", port: 5353, role: "recursive" }] } } as unknown as Plan;
+test("servers are the deployed listeners, loopback first, node loopback left out", () => {
+  const plan = { server: { listeners: [{ address: "192.0.2.53", role: "auth" }, { address: "127.0.0.1", port: 53, role: "both" }, { address: "2001:db8::53", port: 5353, role: "recursive" }, { address: "", role: "both", node: "loopback" }] } } as unknown as Plan;
   assert.deepEqual(lookupServers(plan).map((s) => s.label), ["127.0.0.1:53 (both)", "192.0.2.53:53 (auth)", "[2001:db8::53]:5353 (recursive)"]);
   assert.deepEqual(lookupServers(undefined), []);
 });

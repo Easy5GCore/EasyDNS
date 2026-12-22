@@ -1,18 +1,21 @@
 // Listeners: the addresses BIND answers on (listen-on, listen-on-v6), each
-// with a port, a role (authoritative, recursive or both) and the service
-// /32 it lives on. New ones come from the host's addresses (GET /network,
-// with network.read) or are typed.
+// with a port, a role (authoritative, recursive or both), its node in an
+// HA pair (both nodes, node a or b, floating, or the node's own loopback,
+// which holds no address) and the service /32 it lives on. New ones come
+// from the host's addresses (GET /network, with network.read) or are
+// typed.
 import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { Button, Callout, Input, Menu, MenuItem, MenuSeparator, Select, Table, Td, Th, Tip } from "@/components/ui";
-import { problemText, type Listener } from "@/lib/dnsplan";
-import { LISTENER_ROLE_TERMS } from "@/lib/dnsterms";
-import { LISTENER_FIELD_TERMS, hostAddresses } from "@/lib/dnsserver";
+import { NODE_LOOPBACK, NODE_LOOPBACK_TEXT, isNodeLoopback, problemText, type Listener } from "@/lib/dnsplan";
+import { LISTENER_NODES, LISTENER_NODE_TERMS, LISTENER_ROLE_TERMS, type Term } from "@/lib/dnsterms";
+import { LISTENER_FIELD_TERMS, hostAddresses, setListenerNode } from "@/lib/dnsserver";
 import { FieldError } from "../parts";
 import { Section, TermList, type TabProps } from "./common";
+import { NameServersCard } from "./NameServersCard";
 
 const ROLES = ["both", "auth", "recursive"] as const;
 
@@ -31,8 +34,14 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
   const host = hostAddresses(net.data?.links);
   const free = host.filter((a) => !listeners.some((l) => l.address === a.address));
   const put = (i: number, l: Listener) => set((p) => void (p.server.listeners[i] = l));
-  const add = (address: string) =>
-    set((p) => void (p.server.listeners = [...(p.server.listeners ?? []), { address, role: p.server.recursion.enabled ? "both" : "auth" }]));
+  const add = (address: string, node?: string) =>
+    set(
+      (p) =>
+        void (p.server.listeners = [
+          ...(p.server.listeners ?? []),
+          { address, role: p.server.recursion.enabled ? "both" : "auth", ...(node ? { node } : {}) },
+        ]),
+    );
   const authOnly = listeners.some((l) => l.role === "auth") && recursion;
 
   return (
@@ -57,6 +66,7 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
               ))}
               {free.length > 0 && <MenuSeparator />}
               <MenuItem onSelect={() => add("")}>Type an address</MenuItem>
+              <MenuItem onSelect={() => add("", NODE_LOOPBACK)}>The node's own loopback (HA pair)</MenuItem>
             </Menu>
           )
         }
@@ -75,6 +85,11 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
               <Th>
                 <Tip content={LISTENER_FIELD_TERMS.address.help}>
                   <span className="cursor-help">Address</span>
+                </Tip>
+              </Th>
+              <Th>
+                <Tip content={LISTENER_FIELD_TERMS.node.help}>
+                  <span className="cursor-help">Node</span>
                 </Tip>
               </Th>
               <Th>
@@ -99,19 +114,40 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
             {listeners.map((l, i) => {
               const err = problemText(problems, `server.listeners[${i}]`, false);
               const term = LISTENER_ROLE_TERMS[l.role];
+              const node = l.node ?? "";
+              const nodeTerm = (LISTENER_NODE_TERMS as Record<string, Term | undefined>)[node];
+              const loop = isNodeLoopback(l);
               return (
                 <tr key={i} className="align-top">
                   <Td>
                     <Input
                       className="mono w-56 text-[12.5px]"
-                      value={l.address}
+                      value={loop ? "" : l.address}
                       list={listId}
-                      placeholder="192.0.2.53"
+                      placeholder={loop ? NODE_LOOPBACK_TEXT : "192.0.2.53"}
+                      title={loop ? LISTENER_NODE_TERMS.loopback.help : undefined}
                       aria-label="Address"
-                      disabled={ro}
+                      disabled={ro || loop}
                       onChange={(e) => put(i, { ...l, address: e.target.value.trim() })}
                     />
                     <FieldError text={err} className="mt-1 max-w-md" />
+                  </Td>
+                  <Td>
+                    <Select
+                      className="w-36"
+                      value={node}
+                      aria-label="Node"
+                      title={nodeTerm?.help}
+                      disabled={ro}
+                      onChange={(e) => put(i, setListenerNode(l, e.target.value))}
+                    >
+                      {!nodeTerm && <option value={node}>{node}</option>}
+                      {LISTENER_NODES.map((n) => (
+                        <option key={n || "both"} value={n}>
+                          {LISTENER_NODE_TERMS[n].label}
+                        </option>
+                      ))}
+                    </Select>
                   </Td>
                   <Td>
                     <Input
@@ -153,9 +189,9 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
                     <Input
                       className="mono w-36 text-[12.5px]"
                       value={l.service ?? ""}
-                      placeholder="host address"
+                      placeholder={loop ? "none" : "host address"}
                       aria-label="Service"
-                      disabled={ro}
+                      disabled={ro || loop}
                       onChange={(e) => {
                         const v = e.target.value.trim();
                         const { service: _s, ...rest } = l;
@@ -180,7 +216,7 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
             })}
             {listeners.length === 0 && (
               <tr>
-                <Td colSpan={5} className="text-center text-fg-muted">
+                <Td colSpan={6} className="text-center text-fg-muted">
                   No listener: BIND would answer on every address. Add the addresses it should answer on.
                 </Td>
               </tr>
@@ -194,7 +230,14 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
               The host's addresses are offered with the network.read permission; type the address otherwise.
             </p>
           )}
-          <TermList terms={LISTENER_ROLE_TERMS} words={ROLES} />
+          <div>
+            <p className="mb-1 text-xs font-medium text-fg-muted">{LISTENER_FIELD_TERMS.role.label}</p>
+            <TermList terms={LISTENER_ROLE_TERMS} words={ROLES} />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-medium text-fg-muted">{LISTENER_FIELD_TERMS.node.label} (HA pair)</p>
+            <TermList terms={LISTENER_NODE_TERMS} words={LISTENER_NODES} />
+          </div>
         </div>
       </Section>
       <Callout tone="info" title="Authoritative-only listeners refuse recursion">
@@ -203,6 +246,7 @@ export function ListenersTab({ plan, set, ro, problems }: TabProps) {
         authoritative addresses, which answer only for the zones this server holds.
         {authOnly ? " This draft has such listeners." : ""}
       </Callout>
+      <NameServersCard plan={plan} set={set} ro={ro} problems={problems} />
     </>
   );
 }

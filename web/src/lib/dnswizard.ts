@@ -5,6 +5,7 @@
 // resolver, and an optional first zone (with its reverse zone).
 import {
   absName,
+  isNodeLoopback,
   newZone,
   ownerProblem,
   qualify,
@@ -169,22 +170,31 @@ export interface ListenerPick {
   port?: number;
 }
 
-/** listenerPicks are the plan's listeners other than loopback. */
+/** kept: a loopback listener, the host's own or (in an HA pair) the
+ * node's own; the wizard keeps them as they are. */
+export function isKeptListener(l: Listener): boolean {
+  return isLoopback(l.address) || isNodeLoopback(l);
+}
+
+/** listenerPicks are the plan's listeners other than loopback (the
+ * host's or the HA node's own). */
 export function listenerPicks(plan: Plan): ListenerPick[] {
   return (plan.server.listeners ?? [])
-    .filter((l) => !isLoopback(l.address))
+    .filter((l) => !isKeptListener(l))
     .map((l) => ({ address: l.address, role: (l.role || "both") as Role, ...(l.port && l.port !== 53 ? { port: l.port } : {}) }));
 }
 
 /** applyListeners makes the plan's listeners its loopback ones (the
- * defaults when it has none) and the picks, each address and port once
- * (port 53 unless given). A pick keeps what the plan's listener on the
- * same address had beyond its role (its service address). */
+ * defaults when it has none), its node-loopback ones (HA pair) and the
+ * picks, each address and port once (port 53 unless given). A pick keeps
+ * what the plan's listener on the same address had beyond its role (its
+ * service address, its node). */
 export function applyListeners(plan: Plan, picks: readonly ListenerPick[]): Plan {
   const p = structuredClone(plan);
   const old = p.server.listeners ?? [];
   const loop = old.filter((l) => isLoopback(l.address));
-  const out: Listener[] = loop.length ? loop : structuredClone(LOOPBACK_LISTENERS);
+  const nodeLoop = old.filter((l) => isNodeLoopback(l) && !isLoopback(l.address));
+  const out: Listener[] = [...(loop.length ? loop : structuredClone(LOOPBACK_LISTENERS)), ...nodeLoop];
   const seen = new Set(out.map((l) => `${l.address}#${l.port || 53}`));
   for (const pk of picks) {
     const port = pk.port || 53;

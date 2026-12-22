@@ -2,6 +2,7 @@ package dnsplan
 
 import (
 	"errors"
+	"net/netip"
 	"time"
 )
 
@@ -25,6 +26,7 @@ func (f fakeSecrets) TSIGSecret(ref string) (string, error) {
 var testSecrets = fakeSecrets{
 	"tsig/xfr-example": "dGVzdC1vbmx5LXRzaWctc2VjcmV0LW5vdC1yZWFs",
 	"tsig/ddns-update": "dGVzdC1vbmx5LWRkbnMtc2VjcmV0LW5vdC1yZWFsLWVpdGhlcg==",
+	HAKeySecretRef:     "dGVzdC1vbmx5LWhhLXBhaXItc2VjcmV0LW5vdC1yZWFs",
 }
 
 // stubCatalog knows the options the fixtures and tests use, typed as the
@@ -51,12 +53,16 @@ var testCatalog = stubCatalog{
 	"options:disable-empty-zone": {Type: "string", Multi: true},
 	"options:check-names": {Type: "enum", Multi: true,
 		Values: []string{"primary", "master", "secondary", "slave", "response ) ( fail", "warn"}},
-	"zone:zone-statistics":      {Type: "string"},
-	"zone:max-journal-size":     {Type: "string"},
-	"zone:notify-delay":         {Type: "int"},
-	"zone:check-names":          {Type: "enum", Values: []string{"fail", "warn", "ignore"}},
-	"zone:serial-update-method": {Type: "enum", Values: []string{"date", "increment", "unixtime"}},
-	"top:server":                {Type: "string", Multi: true},
+	"zone:zone-statistics":             {Type: "string"},
+	"zone:max-journal-size":            {Type: "string"},
+	"zone:notify-delay":                {Type: "int"},
+	"zone:check-names":                 {Type: "enum", Values: []string{"fail", "warn", "ignore"}},
+	"zone:serial-update-method":        {Type: "enum", Values: []string{"date", "increment", "unixtime"}},
+	"zone:update-policy":               {Type: "string"},
+	"options:allow-transfer":           {Type: "string"},
+	"options:automatic-interface-scan": {Type: "enum", Values: []string{"yes", "no"}},
+	"options:dnssec-policy":            {Type: "string"},
+	"top:server":                       {Type: "string", Multi: true},
 }
 
 func set(owner, typ string, data ...string) RRSet {
@@ -112,16 +118,22 @@ func reverseZone() Zone {
 type goldenCase struct {
 	name string
 	make func() Plan
+	// node renders the case (zero: standalone).
+	node Node
 }
 
 var goldenCases = []goldenCase{
-	{"standalone-minimal", minimalPlan},
-	{"resolver", resolverPlan},
-	{"views-host-local", viewsPlan},
-	{"secondary-forward-stub", delegationPlan},
-	{"dnssec-policy", dnssecPlan},
-	{"tsig-transfer", tsigPlan},
-	{"telecom", telecomPlan},
+	{"standalone-minimal", minimalPlan, Node{}},
+	{"resolver", resolverPlan, Node{}},
+	{"views-host-local", viewsPlan, Node{}},
+	{"secondary-forward-stub", delegationPlan, Node{}},
+	{"dnssec-policy", dnssecPlan, Node{}},
+	{"tsig-transfer", tsigPlan, Node{}},
+	{"telecom", telecomPlan, Node{}},
+	{"pair-node-a-active", pairPlan, nodeAActive},
+	{"pair-node-b-standby", pairPlan, nodeBStandby},
+	{"pair-views-node-a-active", pairViewsPlan, nodeAActive},
+	{"pair-views-node-b-standby", pairViewsPlan, nodeBStandby},
 }
 
 // minimalPlan is the default plan with one zone and its reverse zone.
@@ -396,5 +408,104 @@ func telecomPlan() Plan {
 			imsg("epdg", "ePDG for Wi-Fi calling (TS 23.003 §19.4.2.9)", set("epdg", "A", "203.0.113.40")),
 		),
 	}
+	return p
+}
+
+// The pair: node loopbacks 192.0.2.11 (a, ns1) and 192.0.2.12 (b, ns2),
+// HA link 203.0.113.251 (a) and 203.0.113.252 (b), floating service
+// addresses .30 (authoritative) and .31 (recursive).
+var (
+	loopA, loopB = netip.MustParseAddr("192.0.2.11"), netip.MustParseAddr("192.0.2.12")
+	linkA, linkB = netip.MustParseAddr("203.0.113.251"), netip.MustParseAddr("203.0.113.252")
+	nodeAActive  = Node{Self: NodeA, Role: NodeActive, Loopback: loopA, PeerLoopback: loopB, Link: linkA, PeerLink: linkB}
+	nodeBStandby = Node{Self: NodeB, Role: NodeStandby, Loopback: loopB, PeerLoopback: loopA, Link: linkB, PeerLink: linkA}
+)
+
+// pairPlan is an HA pair's plan: listeners on both nodes, on each node's
+// loopback, floating service addresses and a node-a-only address; the
+// pair's name servers; a static zone and its reverse zone (primaries on
+// both nodes), a signed zone and two dynamic zones (the active's; the
+// standby's secondaries).
+func pairPlan() Plan {
+	p := Default()
+	s := &p.Server
+	s.Listeners = []Listener{
+		{Address: "127.0.0.1", Port: 53, Role: RoleBoth},
+		{Address: "::1", Port: 53, Role: RoleBoth},
+		{Node: NodeLoopback, Role: RoleBoth},
+		{Address: "192.0.2.30", Port: 53, Role: RoleAuth, Service: "dns-auth", Node: NodeFloating},
+		{Address: "192.0.2.31", Port: 53, Role: RoleRecursive, Service: "dns-rec", Node: NodeFloating},
+		{Address: "2001:db8::a53", Port: 53, Role: RoleAuth, Node: NodeA},
+	}
+	s.NameServers = []NameServer{{Name: "ns1.example.net.", Node: NodeA}, {Name: "ns2.example.net.", Node: NodeB}}
+	s.ACLs = []ACL{{Name: "clients", Elements: []string{"localhost", "192.0.2.0/24", "198.51.100.0/24"}}}
+	s.AllowQuery = []string{"clients"}
+	s.Recursion.AllowRecursion = []string{"clients"}
+	s.Keys = []TSIGKey{{Name: "ddns-update", Algorithm: "hmac-sha512", SecretRef: "tsig/ddns-update"}}
+	p.DNSSECPolicies = []DNSSECPolicy{{Name: "csk", Keys: []PolicyKey{{Role: "csk", Algorithm: "ecdsap256sha256"}}}}
+	static := Zone{
+		Name: "example.net", Type: ZonePrimary, SOA: soa("example.net"),
+		Records: []RRSet{
+			// The zone's own NS: kept beside the pair's.
+			set("@", "NS", "ns.example.org."),
+			set("@", "MX", "10 mail.example.net."),
+			set("mail", "A", "192.0.2.25"),
+			withTTL(set("www", "A", "192.0.2.80"), 300),
+			set("ftp", "CNAME", "www.example.net."),
+		},
+	}
+	reverse := reverseZone()
+	signed := Zone{
+		Name: "example.org", Type: ZonePrimary, SOA: soa("example.org"),
+		DNSSEC: &ZoneDNSSEC{Policy: "csk"},
+		Extra:  []Option{{Name: "zone-statistics", Value: "full"}},
+		Records: []RRSet{
+			set("@", "A", "192.0.2.80"),
+			set("ns", "A", "198.51.100.53"),
+		},
+	}
+	dyn := Zone{
+		Name: "dyn.example.net", Type: ZonePrimary, SOA: soa("dyn.example.net"),
+		AllowUpdate: []string{"key ddns-update"},
+		Notify:      "explicit",
+		AlsoNotify:  []Remote{{Address: "198.51.100.2"}},
+		Extra:       []Option{{Name: "max-journal-size", Value: "10m"}, {Name: "serial-update-method", Value: "increment"}},
+		Records:     []RRSet{set("printer", "A", "192.0.2.150")},
+	}
+	upd := Zone{
+		Name: "upd.example.net", Type: ZonePrimary, SOA: soa("upd.example.net"),
+		AllowTransfer: []string{"198.51.100.2"},
+		Notify:        "no",
+		Extra:         []Option{{Name: "update-policy", Value: "{ grant ddns-update zonesub ANY; }"}},
+		Records:       []RRSet{set("@", "NS", "ns1.example.net."), set("host", "A", "192.0.2.151")},
+	}
+	// A secondary signed here (inline): one signer too.
+	sec := Zone{Name: "sec.example.org", Type: ZoneSecondary, Primaries: []Remote{{Address: "198.51.100.7"}},
+		DNSSEC: &ZoneDNSSEC{Policy: "csk", InlineSigning: "yes"}}
+	p.Zones = []Zone{static, reverse, signed, dyn, upd, sec}
+	return p
+}
+
+// pairViewsPlan is a pair with views: a static zone split per view, a
+// dynamic zone shared by both views, and a signed zone in the external
+// view, whose transfers the view's options open to a secondary.
+func pairViewsPlan() Plan {
+	p := pairPlan()
+	p.Views = []View{
+		{Name: "internal", MatchClients: []string{"clients"}, Recursion: "yes"},
+		{Name: "external", MatchDestinations: []string{"192.0.2.30"}, Recursion: "no",
+			Extra: []Option{{Name: "allow-transfer", Value: "{ 198.51.100.2; }"}}},
+	}
+	both := []string{"internal", "external"}
+	static := p.Zones[0]
+	static.Views = both
+	static.Records = append(static.Records, hostLocal(set("intranet", "A", "192.0.2.90"), "internal"))
+	reverse := p.Zones[1]
+	reverse.Views = both
+	signed := p.Zones[2]
+	signed.Views = []string{"external"}
+	dyn := p.Zones[3]
+	dyn.Views = both
+	p.Zones = []Zone{static, reverse, signed, dyn}
 	return p
 }

@@ -5772,6 +5772,7 @@ export interface components {
         };
         Listener: {
             address: string;
+            node?: string;
             /** Format: int64 */
             port?: number;
             role: string;
@@ -6101,6 +6102,10 @@ export interface components {
             optout?: boolean;
             /** Format: int64 */
             salt_length?: number;
+        };
+        NameServer: {
+            name: string;
+            node: string;
         };
         NamedStatus: {
             active: boolean;
@@ -8034,6 +8039,7 @@ export interface components {
             keys?: components["schemas"]["TSIGKey"][];
             listeners: components["schemas"]["Listener"][];
             logging: components["schemas"]["Logging"];
+            name_servers?: components["schemas"]["NameServer"][];
             notify?: string;
             recursion: components["schemas"]["Recursion"];
             statements?: components["schemas"]["Option"][];

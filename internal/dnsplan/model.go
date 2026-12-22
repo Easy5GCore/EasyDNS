@@ -21,9 +21,17 @@ type Plan struct {
 // Server holds the server-wide settings (named.conf.options, keys.conf).
 type Server struct {
 	// Listeners are the addresses BIND answers on; listen-on and
-	// listen-on-v6 list exactly these (none of a family = "none").
+	// listen-on-v6 list exactly these (none of a family = "none"). On a
+	// node of an HA pair each node renders the ones its node role gives
+	// it (Listener.Node), plus its own HA link address.
 	Listeners []Listener `json:"listeners"`
-	Recursion Recursion  `json:"recursion"`
+	// NameServers are the name servers of an HA pair, one or more per
+	// node. In a pair every primary zone's apex NS set lists them besides
+	// its own NS records, each name inside a zone of the plan gets an
+	// address record at its node's loopback, and every SOA names the
+	// first node a name server as the zone's primary (MNAME). Pair only.
+	NameServers []NameServer `json:"name_servers,omitempty"`
+	Recursion   Recursion    `json:"recursion"`
 	// AllowQuery, AllowTransfer: address match lists (see Validate for the
 	// element forms). Empty = BIND's default.
 	AllowQuery    []string `json:"allow_query,omitempty"`
@@ -57,7 +65,8 @@ const (
 
 // Listener is one address BIND answers on.
 type Listener struct {
-	// Address is an IPv4 or IPv6 address.
+	// Address is an IPv4 or IPv6 address; empty for a node-loopback
+	// listener (Node "loopback"), which each node fills in with its own.
 	Address string `json:"address"`
 	// Port is the UDP/TCP port; 0 = 53.
 	Port int `json:"port,omitempty"`
@@ -68,6 +77,22 @@ type Listener struct {
 	// Service names the service /32 (network dummy) the address lives on,
 	// e.g. "dns-auth", for the network layer; "" for a host address.
 	Service string `json:"service,omitempty"`
+	// Node is where the listener lives in an HA pair: "" both nodes (a
+	// node puts its own loopback or HA link address where the plan holds
+	// the peer's), "a" or "b" one node only, "floating" a service address
+	// that moves with the active node (rendered on both nodes: BIND picks
+	// it up when it arrives), "loopback" the node's own loopback (no
+	// address). A standalone server takes "" and "floating" only.
+	Node string `json:"node,omitempty"`
+}
+
+// NameServer is one name server of an HA pair.
+type NameServer struct {
+	// Name is fully qualified, with the trailing dot ("ns1.example.net.").
+	Name string `json:"name"`
+	// Node is the node it runs on: a or b. Its address is the node's
+	// loopback.
+	Node string `json:"node"`
 }
 
 // Recursion is the resolver half of the server.
@@ -224,6 +249,9 @@ type Zone struct {
 	// when no appliance serves it any more and nothing else is left in
 	// it; nil = the administrator's.
 	Origin *Origin `json:"origin,omitempty" required:"false" doc:"Who created the zone; absent = the administrator"`
+
+	// hold is how this node of a pair holds the zone (set by localize).
+	hold hold
 }
 
 // SOA holds the zone's SOA fields; the serial is the renderer's

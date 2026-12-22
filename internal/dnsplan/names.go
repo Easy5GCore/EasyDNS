@@ -45,6 +45,7 @@ var Directories = []Dir{
 	{Path: ZoneDir, Mode: 0o775, User: "root", Group: "bind"},
 	{Path: KeyDir, Mode: 0o750, User: "bind", Group: "bind"},
 	{Path: CacheDir, Mode: 0o775, User: "root", Group: "bind"},
+	{Path: StandbyDir, Mode: 0o775, User: "root", Group: "bind"},
 }
 
 // FileMode is the mode of a rendered file: keys.conf is root:bind 0640,
@@ -212,6 +213,9 @@ func zoneFileName(zone, view string) string {
 // zones with records) in ZoneDir, transferred data in CacheDir, "" for
 // zones without data (forward, static-stub).
 func zoneFilePath(z *Zone, view string) string {
+	if z.hold == holdStandby {
+		return StandbyDir + "/" + zoneFileName(z.Name, view)
+	}
 	switch z.Type {
 	case ZonePrimary:
 		return ZoneDir + "/" + zoneFileName(z.Name, view)
@@ -227,9 +231,10 @@ func zoneFilePath(z *Zone, view string) string {
 	return ""
 }
 
-// hasSource reports whether the zone's data is rendered from the plan.
+// hasSource reports whether the zone's data is rendered from the plan (a
+// standby node's copy of a single-writer zone is transferred instead).
 func hasSource(z *Zone) bool {
-	return z.Type == ZonePrimary || (z.Type == ZoneRedirect && len(z.Primaries) == 0)
+	return (z.Type == ZonePrimary && z.hold != holdStandby) || (z.Type == ZoneRedirect && len(z.Primaries) == 0)
 }
 
 // instance is one zone statement: a zone in one view (or without views).

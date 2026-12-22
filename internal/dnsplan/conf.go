@@ -379,8 +379,8 @@ func sortedZones(p *Plan) []*Zone {
 }
 
 // renderLocal renders named.conf.local: the zones, inside views when the
-// plan has any.
-func renderLocal(p *Plan) string {
+// plan has any, as node n holds them.
+func renderLocal(p *Plan, n *Node) string {
 	w := &confWriter{}
 	w.line("// Zones and views.")
 	w.b.WriteString(managed)
@@ -388,7 +388,7 @@ func renderLocal(p *Plan) string {
 	if len(p.Views) == 0 {
 		for _, z := range zones {
 			w.blank()
-			writeZone(w, z, zoneInstances(p, z)[0])
+			writeZone(w, p, n, z, zoneInstances(p, z)[0])
 		}
 		return w.b.String()
 	}
@@ -409,7 +409,7 @@ func renderLocal(p *Plan) string {
 			for _, in := range zoneInstances(p, z) {
 				if in.view == v.Name {
 					w.blank()
-					writeZone(w, z, in)
+					writeZone(w, p, n, z, in)
 				}
 			}
 		}
@@ -418,11 +418,15 @@ func renderLocal(p *Plan) string {
 	return w.b.String()
 }
 
-func writeZone(w *confWriter, z *Zone, in instance) {
+func writeZone(w *confWriter, p *Plan, n *Node, z *Zone, in instance) {
 	w.open("zone %s", q(z.Name))
 	defer w.close()
 	if !in.define {
 		w.line("in-view %s;", q(in.inView))
+		return
+	}
+	if z.hold == holdStandby {
+		writeStandby(w, p, n, z, in)
 		return
 	}
 	w.line("type %s;", z.Type)
@@ -448,20 +452,37 @@ func writeZone(w *confWriter, z *Zone, in instance) {
 		}
 		w.line("server-names { %s; };", strings.Join(names, "; "))
 	}
-	if len(z.AllowQuery) > 0 {
-		w.line("allow-query %s;", amlText(z.AllowQuery))
-	}
-	if len(z.AllowTransfer) > 0 {
-		w.line("allow-transfer %s;", amlText(z.AllowTransfer))
+	if z.hold == holdActive {
+		// The standby queries and transfers the zone with the internal key.
+		key := n.keyName(in.view)
+		if s, ok := pairACL(p, in.view, "allow-query", z.AllowQuery, p.Server.AllowQuery, key); ok {
+			w.line("allow-query %s;", s)
+		}
+		s, ok := pairACL(p, in.view, "allow-transfer", z.AllowTransfer, p.Server.AllowTransfer, key)
+		if !ok {
+			s = amlText([]string{"key " + key})
+		}
+		w.line("allow-transfer %s;", s)
+	} else {
+		if len(z.AllowQuery) > 0 {
+			w.line("allow-query %s;", amlText(z.AllowQuery))
+		}
+		if len(z.AllowTransfer) > 0 {
+			w.line("allow-transfer %s;", amlText(z.AllowTransfer))
+		}
 	}
 	if len(z.AllowUpdate) > 0 {
 		w.line("allow-update %s;", amlText(z.AllowUpdate))
 	}
-	if z.Notify != "" {
-		w.line("notify %s;", z.Notify)
-	}
-	if len(z.AlsoNotify) > 0 {
-		w.line("also-notify %s;", remotesText(z.AlsoNotify))
+	if z.hold == holdActive {
+		writePairNotify(w, p, n, z, in.view)
+	} else {
+		if z.Notify != "" {
+			w.line("notify %s;", z.Notify)
+		}
+		if len(z.AlsoNotify) > 0 {
+			w.line("also-notify %s;", remotesText(z.AlsoNotify))
+		}
 	}
 	if d := z.DNSSEC; d != nil {
 		w.line("dnssec-policy %s;", q(d.Policy))

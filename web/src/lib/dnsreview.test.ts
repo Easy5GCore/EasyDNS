@@ -304,6 +304,10 @@ test("the pending diff of the saved draft against the plan in force", () => {
   assert.equal(first.deployed, false);
   assert.deepEqual(first.zones, [{ name: "example.net", status: "added", detail: "1 record set", type: "primary" }]);
   assert.ok(first.server.some((s) => s.field === "server.listeners"), "nothing deployed: every setting is new");
+
+  const paired = structuredClone(applied);
+  paired.server.name_servers = [{ name: "ns1.example.net.", node: "a" }];
+  assert.deepEqual(pendingDiff(paired, applied).server, [{ field: "server.name_servers", label: "Name servers (HA pair)", tab: "listeners" }]);
 });
 
 test("served serials against deployed ones, and helpers", () => {

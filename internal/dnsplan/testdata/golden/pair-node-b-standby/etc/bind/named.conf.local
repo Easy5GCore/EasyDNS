@@ -1,0 +1,44 @@
+// Zones and views.
+// Managed by EasyDNS: rendered from the DNS plan. Your edits are kept: the next
+// DNS deployment merges them into its new rendering.
+
+zone "2.0.192.in-addr.arpa" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.2.0.192.in-addr.arpa";
+};
+
+zone "example.net" {
+	type primary;
+	file "/var/lib/bind/easydns/zones/db.example.net";
+};
+
+zone "dyn.example.net" {
+	type secondary;
+	file "/var/cache/bind/easydns/standby/db.dyn.example.net";
+	primaries { 203.0.113.251 key "easydns-ha"; };
+	notify no;
+	max-journal-size 10m;
+};
+
+zone "upd.example.net" {
+	type secondary;
+	file "/var/cache/bind/easydns/standby/db.upd.example.net";
+	primaries { 203.0.113.251 key "easydns-ha"; };
+	allow-transfer { 198.51.100.2; };
+	notify no;
+};
+
+zone "example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/standby/db.example.org";
+	primaries { 203.0.113.251 key "easydns-ha"; };
+	notify no;
+	zone-statistics full;
+};
+
+zone "sec.example.org" {
+	type secondary;
+	file "/var/cache/bind/easydns/standby/db.sec.example.org";
+	primaries { 203.0.113.251 key "easydns-ha"; };
+	notify no;
+};

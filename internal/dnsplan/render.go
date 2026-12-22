@@ -26,6 +26,10 @@ type RenderInput struct {
 	Floor map[string]uint32
 	// Now dates new serials (YYYYMMDDnn); zero = the current time.
 	Now time.Time
+	// Node is the node rendering: the zero value is a standalone server.
+	// Both nodes of a pair render the same plan, Prior and Floor (the
+	// serial state is replicated), each with its own Node.
+	Node Node
 }
 
 // ZoneState is the deployed state of a zone file.
@@ -55,15 +59,24 @@ func (z ZoneFile) State() ZoneState { return ZoneState{Serial: z.Serial, Hash: z
 type Output struct {
 	Files map[string]string `json:"files"`
 	Zones []ZoneFile        `json:"zones"`
+	// Secondaries are the zones a standby node of a pair holds as
+	// secondaries of the active (its signed and dynamic zones): nothing
+	// is rendered for them; named transfers them over the HA link into
+	// Path (StandbyDir). Serial and Hash are unset.
+	Secondaries []ZoneFile `json:"secondaries,omitempty"`
 }
 
 // Render renders the plan into BIND's files: named.conf.options,
 // easydns/keys.conf, easydns/policies.conf, named.conf.local,
 // named.conf.root-hints and one zone file per primary (and redirect) zone
-// and view. The output is deterministic for a plan, input and date. A plan
-// with validation errors is refused. Secrets appear in keys.conf only.
+// and view, as in.Node holds them. The output is deterministic for a
+// plan, input and date. A plan with validation errors (ValidateNode) is
+// refused, as is an invalid node. Secrets appear in keys.conf only.
 func Render(p Plan, in RenderInput) (*Output, error) {
-	if ps := Validate(p, nil); HasErrors(ps) {
+	if err := in.Node.Check(); err != nil {
+		return nil, fmt.Errorf("the HA node: %w", err)
+	}
+	if ps := ValidateNode(p, nil, in.Node); HasErrors(ps) {
 		var msgs []string
 		for _, pr := range ps {
 			if pr.Severity == SeverityError {
@@ -79,6 +92,7 @@ func Render(p Plan, in RenderInput) (*Output, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
+	p = localize(p, in.Node)
 	keys, err := renderKeys(&p, in.Secrets)
 	if err != nil {
 		return nil, err
@@ -87,10 +101,18 @@ func Render(p Plan, in RenderInput) (*Output, error) {
 		OptionsPath:   renderOptions(&p),
 		KeysPath:      keys,
 		PoliciesPath:  renderPolicies(&p),
-		LocalPath:     renderLocal(&p),
+		LocalPath:     renderLocal(&p, &in.Node),
 		RootHintsPath: renderRootHints(&p),
 	}}
 	for _, z := range sortedZones(&p) {
+		if z.hold == holdStandby {
+			for _, inst := range zoneInstances(&p, z) {
+				if inst.define {
+					out.Secondaries = append(out.Secondaries, ZoneFile{Zone: z.Name, View: inst.view, Path: inst.path})
+				}
+			}
+			continue
+		}
 		if !hasSource(z) {
 			continue
 		}
@@ -114,6 +136,7 @@ func Render(p Plan, in RenderInput) (*Output, error) {
 		}
 	}
 	sort.Slice(out.Zones, func(i, j int) bool { return out.Zones[i].Path < out.Zones[j].Path })
+	sort.Slice(out.Secondaries, func(i, j int) bool { return out.Secondaries[i].Path < out.Secondaries[j].Path })
 	return out, nil
 }
 
