@@ -15,6 +15,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 )
 
@@ -141,6 +142,59 @@ type plan struct {
 	// stage is the validated stage (when check was asked and BIND accepted
 	// it): the caller consumes or discards it.
 	stage string
+	// node is the node the plan was rendered for (zero: standalone).
+	node dnsplan.Node
+	// fresh are zone files taken over from elsewhere (a promotion).
+	fresh []string
+	// replace: the /etc/bind files are the rendering whole (their base is
+	// recorded even when unchanged).
+	replace bool
+}
+
+// planOptions say how plan renders.
+type planOptions struct {
+	// check has BIND check the staged result.
+	check bool
+	// overwrite lists /etc/bind files whose conflicting edits the
+	// rendering replaces.
+	overwrite []string
+	// node is the node rendering; nodeErr is why it could not be read
+	// (a problem then).
+	node    dnsplan.Node
+	nodeErr error
+	// replace: every /etc/bind file becomes the rendering (no merge): a
+	// node render, or a node whose files are its standby rendering.
+	replace bool
+	// takeover is a promotion's take-over of the standby copies.
+	takeover *takeover
+}
+
+// takeover is how a promoted node takes over the zones only one node of
+// a pair may write, by their file path in ZoneDir: a signed zone gets a
+// serial above its copy's (floor; it is left out of Prior, so it is
+// renumbered), a dynamic zone's file is its copy (the updates made on the
+// old active node stay) with the copy's serial.
+type takeover struct {
+	floor   map[string]uint32
+	dynamic map[string]agentapi.BindZoneCopy
+	// paths are every taken-over zone file (fresh: their stale journal and
+	// signed copies are removed).
+	paths []string
+}
+
+// optionsFor are the options of a deployment or a preview on this node:
+// its identity, and the files replaced whole when they are this node's
+// standby rendering (bind-role.json says so: the previous base revisions
+// are another view's).
+func (p *Provisioner) optionsFor(ctx context.Context, check bool, overwrite ...string) planOptions {
+	o := planOptions{check: check, overwrite: overwrite}
+	o.node, o.nodeErr = p.nodeOf(ctx)
+	if p.roleFile != "" {
+		if r, ok, _ := hapeer.ReadBindRole(p.roleFile); ok && r.Role == dnsplan.NodeStandby {
+			o.replace = true
+		}
+	}
+	return o
 }
 
 func sha(s string) string {
@@ -171,7 +225,7 @@ func (p *Provisioner) PreviewPlan(ctx context.Context, pl dnsplan.Plan, overwrit
 	if err != nil {
 		return nil, err
 	}
-	c, err := p.plan(ctx, normalize(pl), st, true, overwrite...)
+	c, err := p.plan(ctx, normalize(pl), st, p.optionsFor(ctx, true, overwrite...))
 	if err != nil {
 		return nil, err
 	}
@@ -189,16 +243,20 @@ func (p *Provisioner) discard(ctx context.Context, c *plan) {
 	}
 }
 
-// plan validates and renders target and works out what a deployment
-// changes. With check, BIND checks the staged result (the stage is kept
-// in c.stage when it passes).
-func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, check bool, overwrite ...string) (*plan, error) {
+// plan validates and renders target for o.node and works out what a
+// deployment changes. With o.check, BIND checks the staged result (the
+// stage is kept in c.stage when it passes).
+func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, o planOptions) (*plan, error) {
+	check, overwrite := o.check, o.overwrite
 	pv := &Preview{Files: []PreviewFile{}, Zones: []ZoneDiff{}, Serials: []SerialBump{}, Listeners: []ListenerChange{},
 		Checks: []agentapi.BindCheck{}, Problems: []dnsplan.Problem{}, Reload: ReloadNone}
-	c := &plan{target: target, applied: st.Applied, preview: pv, live: map[string]liveFile{}, rendered: map[string]string{}}
-	pv.Problems = append(pv.Problems, p.validate(ctx, target)...)
+	c := &plan{target: target, applied: st.Applied, preview: pv, live: map[string]liveFile{}, rendered: map[string]string{}, node: o.node, replace: o.replace}
+	pv.Problems = append(pv.Problems, p.validate(ctx, target, o.node)...)
+	if o.nodeErr != nil {
+		pv.Problems = append(pv.Problems, nodeProblem(o.nodeErr))
+	}
 	pv.Zones = zoneDiffs(st.Applied, target)
-	pv.Listeners = listenerChanges(st.Applied, target)
+	pv.Listeners = listenerChanges(st.Applied, target, o.node)
 	if us, err := p.agent.Units(ctx, []string{NamedUnit}); err == nil && len(us) == 1 {
 		pv.NamedActive = us[0].ActiveState == "active"
 	}
@@ -214,7 +272,10 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 	if err != nil {
 		return nil, err
 	}
-	in := dnsplan.RenderInput{Secrets: resolver{ctx, p.secrets}, Prior: map[string]dnsplan.ZoneState{}, Floor: floors, Now: p.now()}
+	if floors == nil {
+		floors = map[string]uint32{}
+	}
+	in := dnsplan.RenderInput{Secrets: resolver{ctx, p.secrets}, Prior: map[string]dnsplan.ZoneState{}, Floor: floors, Now: p.now(), Node: o.node}
 	priorFiles := map[string]string{}
 	priorSerial := map[string]uint32{}
 	if prior != nil {
@@ -226,10 +287,27 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 			priorFiles[f.Path] = f.SHA256
 		}
 	}
+	if tk := o.takeover; tk != nil {
+		for path, serial := range tk.floor {
+			delete(in.Prior, path)
+			if cur, ok := in.Floor[path]; !ok || int32(serial-cur) > 0 {
+				in.Floor[path] = serial
+			}
+		}
+	}
 	out, err := dnsplan.Render(target, in)
 	if err != nil {
 		pv.Problems = append(pv.Problems, dnsplan.Problem{Message: err.Error(), Severity: dnsplan.SeverityError})
 		return c, nil
+	}
+	if tk := o.takeover; tk != nil {
+		for i, z := range out.Zones {
+			if cp, ok := tk.dynamic[z.Path]; ok {
+				out.Files[z.Path] = cp.Text
+				out.Zones[i].Serial, out.Zones[i].Changed = cp.Serial, true
+			}
+		}
+		c.fresh = slices.Clone(tk.paths)
 	}
 	c.out = out
 
@@ -286,10 +364,17 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 				}
 			}
 			var err error
-			content, c.secrets, err = withPlaceholders(ctx, p.secrets, target, rendered)
+			content, c.secrets, err = withPlaceholders(ctx, p.secrets, target, o.node, rendered)
 			if err != nil {
 				pv.Problems = append(pv.Problems, dnsplan.Problem{Field: "server.keys", Message: err.Error(), Severity: dnsplan.SeverityError})
 				continue
+			}
+		case strings.HasPrefix(path, "/etc/bind/") && o.replace:
+			// This node's files are another view's (its standby rendering)
+			// or a node render: the rendering is the file, and the base.
+			c.rendered[path] = rendered
+			if lf.exists && lf.content != rendered {
+				pf.Notes = append(pf.Notes, path+" holds this node's standby configuration: the active one replaces it whole.")
 			}
 		case strings.HasPrefix(path, "/etc/bind/"):
 			e, err := p.mergeEdits(ctx, path, rendered, lf.content, lf.exists, slices.Contains(overwrite, path))
@@ -304,7 +389,7 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 					Message: fmt.Sprintf("Your edits in %s conflict with the new configuration (%s): fix the file, or choose to replace your edits (overwrite).", path, strings.Join(e.conflicts, "; "))})
 			}
 		default: // a zone file: the plan is its source
-			if want, ok := priorFiles[path]; ok && lf.exists && lf.sha != want {
+			if want, ok := priorFiles[path]; ok && lf.exists && lf.sha != want && !o.replace {
 				pf.Edits = EditsReplaced
 				pf.Notes = append(pf.Notes, path+" changed outside EasyDNS since the last deployment (a hand edit, or named writing a zone that takes dynamic updates): the rendering replaces it. Edit the records in EasyDNS.")
 			}
@@ -331,9 +416,12 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 		pv.Files = append(pv.Files, pf)
 		if z, ok := zoneOf[path]; ok {
 			zone := findZone(target, z.Zone)
+			taken := o.takeover != nil && slices.Contains(o.takeover.paths, path)
 			c.zones = append(c.zones, agentapi.BindZone{Zone: z.Zone, View: z.View, Path: z.Path, Serial: z.Serial,
 				Changed: pf.Status != StatusUnchanged, Dynamic: dynamicZone(zone), Redirect: zone != nil && zone.Type == dnsplan.ZoneRedirect,
-				Signed: signedZone(zone)})
+				// A taken-over zone may serve above its file's serial (named
+				// signs it, or takes updates, from the moment it loads).
+				Signed: signedZone(zone) || taken})
 			if z.Changed {
 				pv.Serials = append(pv.Serials, SerialBump{Zone: z.Zone, View: z.View, Path: z.Path, From: priorSerial[z.Path], To: z.Serial})
 			}
@@ -356,7 +444,7 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 	}
 	// BIND's word: the whole set staged, named-checkconf -z and
 	// named-checkzone on each changed zone.
-	sg, err := p.agent.BindStage(ctx, agentapi.BindStageRequest{Files: c.files, Remove: c.remove, Zones: c.zones, Secrets: c.secrets})
+	sg, err := p.agent.BindStage(ctx, agentapi.BindStageRequest{Files: c.files, Remove: c.remove, Fresh: c.fresh, Zones: c.zones, Secrets: c.secrets})
 	if err != nil {
 		return nil, fmt.Errorf("staging the configuration: %w", err)
 	}
@@ -468,8 +556,18 @@ func diffStats(d string) (added, removed int) {
 	return
 }
 
-// listenerChanges compares the listeners in force with the target's.
-func listenerChanges(applied *dnsplan.Plan, target dnsplan.Plan) []ListenerChange {
+// nodeListeners are the listeners named answers on when node n renders pl
+// (a standalone node's are the plan's).
+func nodeListeners(pl dnsplan.Plan, n dnsplan.Node) []dnsplan.Listener {
+	if !n.Paired() {
+		return pl.Server.Listeners
+	}
+	return dnsplan.ListenersFor(pl, n)
+}
+
+// listenerChanges compares the listeners in force with the target's, as
+// node n renders them.
+func listenerChanges(applied *dnsplan.Plan, target dnsplan.Plan, n dnsplan.Node) []ListenerChange {
 	key := func(l dnsplan.Listener) string {
 		port := l.Port
 		if port == 0 {
@@ -478,14 +576,16 @@ func listenerChanges(applied *dnsplan.Plan, target dnsplan.Plan) []ListenerChang
 		return fmt.Sprintf("%s#%d", l.Address, port)
 	}
 	before := map[string]dnsplan.Listener{}
+	var was []dnsplan.Listener
 	if applied != nil {
-		for _, l := range applied.Server.Listeners {
+		was = nodeListeners(*applied, n)
+		for _, l := range was {
 			before[key(l)] = l
 		}
 	}
 	out := []ListenerChange{}
 	seen := map[string]bool{}
-	for _, l := range target.Server.Listeners {
+	for _, l := range nodeListeners(target, n) {
 		k := key(l)
 		seen[k] = true
 		port := l.Port
@@ -501,7 +601,7 @@ func listenerChanges(applied *dnsplan.Plan, target dnsplan.Plan) []ListenerChang
 		}
 	}
 	if applied != nil {
-		for _, l := range applied.Server.Listeners {
+		for _, l := range was {
 			if k := key(l); !seen[k] {
 				port := l.Port
 				if port == 0 {

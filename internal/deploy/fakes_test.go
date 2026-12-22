@@ -187,6 +187,9 @@ type fakeAgent struct {
 	failVerify bool
 	// staged keeps every stage request (to look for secrets).
 	staged []agentapi.BindStageRequest
+	// copies are the standby copies of zones (by zone name) a node of a
+	// pair holds as secondaries.
+	copies map[string]agentapi.BindZoneCopy
 }
 
 func newFakeAgent() *fakeAgent {
@@ -356,6 +359,29 @@ func (a *fakeAgent) BindZoneStatus(_ context.Context, req agentapi.BindZoneStatu
 	return out, nil
 }
 
+func (a *fakeAgent) BindZoneCopy(_ context.Context, z agentapi.BindZoneRef) (*agentapi.BindZoneCopy, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.call("zonecopy " + z.Zone)
+	c, ok := a.copies[z.Zone]
+	if !ok {
+		return &agentapi.BindZoneCopy{Zone: z.Zone, View: z.View}, nil
+	}
+	c.Zone, c.View, c.Exists = z.Zone, z.View, true
+	return &c, nil
+}
+
+func (a *fakeAgent) BindRetransfer(_ context.Context, req agentapi.BindRetransferRequest) (*agentapi.BindRetransferResponse, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := &agentapi.BindRetransferResponse{Zones: []agentapi.BindRetransferResult{}}
+	for _, z := range req.Zones {
+		a.call("retransfer " + z.Zone)
+		out.Zones = append(out.Zones, agentapi.BindRetransferResult{Zone: z.Zone, View: z.View, OK: true})
+	}
+	return out, nil
+}
+
 // writes are the agent calls that change the host.
 func (a *fakeAgent) writes() []string {
 	a.mu.Lock()
@@ -373,6 +399,8 @@ func (a *fakeAgent) writes() []string {
 type fakeJobs struct {
 	mu   sync.Mutex
 	jobs map[uint64]*jobs.Job
+	// details are the steps' details, in order.
+	details []string
 }
 
 func (f *fakeJobs) Start(ctx context.Context, spec jobs.Spec) (uint64, error) {
@@ -383,7 +411,11 @@ func (f *fakeJobs) Start(ctx context.Context, spec jobs.Spec) (uint64, error) {
 	id := uint64(len(f.jobs) + 1)
 	f.jobs[id] = &jobs.Job{ID: id, Kind: spec.Kind, Title: spec.Title, Status: jobs.StatusRunning}
 	f.mu.Unlock()
-	sc := &jobs.StepContext{Context: ctx, JobID: id, Values: map[string]any{}, Detail: func(string) {}}
+	sc := &jobs.StepContext{Context: ctx, JobID: id, Values: map[string]any{}, Detail: func(d string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.details = append(f.details, d)
+	}}
 	var done []int
 	var failErr error
 	for i, s := range spec.Steps {

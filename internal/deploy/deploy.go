@@ -42,6 +42,11 @@ const (
 	// SourceTelecom: a change of the paired appliances' records (the
 	// telecom sync, or an administrator's approval of a held change).
 	SourceTelecom = "telecom"
+	// SourceHAPromotion: a node of an HA pair took the active role over
+	// (it serves the single-writer zones as their primary since).
+	SourceHAPromotion = "ha-promotion"
+	// JobHAPromotion is the promotion's job kind.
+	JobHAPromotion = "dns.ha_promotion"
 )
 
 // Deployment statuses (dns_deploys.status).
@@ -94,6 +99,14 @@ type Firewall interface {
 	RefreshFirewall(ctx context.Context, actor audit.Actor) (bool, error)
 }
 
+// PairSync brings the standby node of an HA pair to the version the active
+// node just deployed (internal/hasync). detail says what the standby
+// serves; an error says why it does not (the pair is degraded): it never
+// fails the deployment.
+type PairSync interface {
+	AfterDeploy(ctx context.Context, version uint64) (detail string, err error)
+}
+
 // Provisioner deploys the DNS plan.
 type Provisioner struct {
 	store    Store
@@ -108,6 +121,12 @@ type Provisioner struct {
 	now      func() time.Time
 	// verifyWait is how long verification waits for named (seconds).
 	verifyWait int
+	// node is this node of an HA pair (nil: a standalone server); pair
+	// brings the standby to each deployed version; roleFile is
+	// bind-role.json ("": not kept).
+	node     func(ctx context.Context) (dnsplan.Node, error)
+	pair     PairSync
+	roleFile string
 
 	mu sync.Mutex
 	// running is the deployment job in progress (0: none).
@@ -157,6 +176,15 @@ type Options struct {
 	Log     *slog.Logger
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Node is this node of an HA pair as the API renders it (the active
+	// node's view; nil or a zero node: a standalone server).
+	Node func(ctx context.Context) (dnsplan.Node, error)
+	// Pair brings the standby node to each version deployed here (nil:
+	// none).
+	Pair PairSync
+	// RoleFile is where the view named serves is recorded on a node of a
+	// pair (hapeer.RoleFile; "": not recorded).
+	RoleFile string
 }
 
 // New returns a provisioner.
@@ -168,7 +196,7 @@ func New(o Options) *Provisioner {
 		o.Now = time.Now
 	}
 	return &Provisioner{store: o.Store, agent: o.Agent, engine: o.Engine, secrets: o.Secrets, jobs: o.Jobs, audit: o.Audit,
-		firewall: o.Firewall, cat: o.Catalog, log: o.Log, now: o.Now, verifyWait: 30}
+		firewall: o.Firewall, cat: o.Catalog, log: o.Log, now: o.Now, verifyWait: 30, node: o.Node, pair: o.Pair, roleFile: o.RoleFile}
 }
 
 // Errors.
@@ -256,7 +284,11 @@ func (p *Provisioner) Load(ctx context.Context) (*State, error) {
 		out.Applied = &a
 	}
 	out.Pending = out.Applied == nil || !samePlan(out.Plan, *out.Applied)
-	out.Problems = p.validate(ctx, out.Plan)
+	node, err := p.nodeOf(ctx)
+	out.Problems = p.validate(ctx, out.Plan, node)
+	if err != nil {
+		out.Problems = append(out.Problems, nodeProblem(err))
+	}
 	return out, nil
 }
 
@@ -280,10 +312,32 @@ func (p *Provisioner) SaveDraft(ctx context.Context, pl dnsplan.Plan) (*State, e
 	return p.Load(ctx)
 }
 
-// validate is the pure validation plus the secret store: every TSIG key's
-// secret must exist.
-func (p *Provisioner) validate(ctx context.Context, pl dnsplan.Plan) []dnsplan.Problem {
-	ps := dnsplan.Validate(pl, p.cat)
+// nodeOf is this node as the API renders it (zero: a standalone server).
+func (p *Provisioner) nodeOf(ctx context.Context) (dnsplan.Node, error) {
+	if p.node == nil {
+		return dnsplan.Node{}, nil
+	}
+	return p.node(ctx)
+}
+
+// nodeProblem is a node identity that can't be read.
+func nodeProblem(err error) dnsplan.Problem {
+	return dnsplan.Problem{Field: "server", Severity: dnsplan.SeverityError,
+		Message: "This node's high-availability identity can't be read (node.yaml), so the plan can't be rendered for it: " + err.Error()}
+}
+
+// validate is the pure validation for node n plus the secret store: every
+// TSIG key's secret must exist (and on a node of a pair, the pair's
+// internal key's).
+func (p *Provisioner) validate(ctx context.Context, pl dnsplan.Plan, n dnsplan.Node) []dnsplan.Problem {
+	ps := dnsplan.ValidateNode(pl, p.cat, n)
+	if n.Paired() && p.secrets != nil {
+		ref := haKey(n).SecretRef
+		if _, err := p.secrets.Get(ctx, ref); err != nil {
+			ps = append(ps, dnsplan.Problem{Field: "server", Severity: dnsplan.SeverityError,
+				Message: fmt.Sprintf("The HA pair's internal TSIG key (secret %s) can't be read: the active node creates it when its API starts.", ref)})
+		}
+	}
 	for i, k := range pl.Server.Keys {
 		if k.SecretRef == "" || p.secrets == nil {
 			continue

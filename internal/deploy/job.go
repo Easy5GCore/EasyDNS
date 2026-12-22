@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 )
 
@@ -88,7 +90,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	if req.Source == SourceRollback {
 		pctx = withoutChecks(ctx)
 	}
-	c, err := p.plan(pctx, target, st, true, req.Overwrite...)
+	c, err := p.plan(pctx, target, st, p.optionsFor(ctx, true, req.Overwrite...))
 	if err != nil {
 		unreserve()
 		return 0, err
@@ -142,6 +144,8 @@ type run struct {
 	applied  *agentapi.BindApplyResult
 	restored bool
 	verified bool
+	// versionID is the version recorded.
+	versionID uint64
 }
 
 func (r *run) spec() jobs.Spec {
@@ -193,7 +197,7 @@ func (r *run) spec() jobs.Spec {
 				return err
 			}
 			r.applied = res
-			p.recordEngine(sc, c, res, r.req.Actor)
+			p.recordEngine(sc, c, res, r.req.Actor, "DNS deployment")
 			switch res.Reload {
 			case ReloadStart:
 				sc.Detail(fmt.Sprintf("%d files written; named enabled and started", len(res.Written)))
@@ -230,7 +234,7 @@ func (r *run) spec() jobs.Spec {
 					}
 				}
 			}
-			v, err := p.agent.BindVerify(sc, agentapi.BindVerifyRequest{Listeners: listenersOf(r.prev.Applied), Zones: zones, WaitSec: p.verifyWait})
+			v, err := p.agent.BindVerify(sc, agentapi.BindVerifyRequest{Listeners: listenersOf(r.prev.Applied, c.node), Zones: zones, WaitSec: p.verifyWait})
 			if err != nil {
 				return err
 			}
@@ -247,7 +251,7 @@ func (r *run) spec() jobs.Spec {
 					zones = append(zones, z)
 				}
 			}
-			v, err := p.agent.BindVerify(sc, agentapi.BindVerifyRequest{Listeners: listenersOf(&c.target), Zones: zones, WaitSec: p.verifyWait})
+			v, err := p.agent.BindVerify(sc, agentapi.BindVerifyRequest{Listeners: listenersOf(&c.target, c.node), Zones: zones, WaitSec: p.verifyWait})
 			if err != nil {
 				return err
 			}
@@ -305,7 +309,8 @@ func (r *run) spec() jobs.Spec {
 			if err := p.store.FinishDeploy(sc, r.deployID, DeployVerified, "", id); err != nil {
 				return err
 			}
-			r.verified = true
+			r.verified, r.versionID = true, id
+			p.recordRole(sc, c.node, id)
 			sc.Detail(fmt.Sprintf("version %d; the last known-good configuration", id))
 			return nil
 		}},
@@ -327,7 +332,39 @@ func (r *run) spec() jobs.Spec {
 			return nil
 		}},
 	}
+	if c.node.Paired() && p.pair != nil {
+		steps = append(steps, jobs.Step{Name: "Bring the standby node to this version", Do: func(sc *jobs.StepContext) error {
+			detail, err := p.pair.AfterDeploy(sc, r.versionID)
+			if err != nil {
+				// The active node serves the new version; the standby
+				// catches up later (the pair stays degraded until it does).
+				sc.Log.Warn("the standby node does not serve this version yet: " + err.Error())
+				sc.Detail("the pair is degraded: " + err.Error())
+				return nil
+			}
+			sc.Detail(detail)
+			return nil
+		}})
+	}
 	return jobs.Spec{Steps: steps}
+}
+
+// recordRole records what named on this node serves now (bind-role.json):
+// the node's view of version on a node of a pair; a single node keeps no
+// record (one left from a pair is removed).
+func (p *Provisioner) recordRole(sc *jobs.StepContext, n dnsplan.Node, version uint64) {
+	if p.roleFile == "" {
+		return
+	}
+	var err error
+	if n.Paired() {
+		err = hapeer.WriteBindRole(p.roleFile, hapeer.BindRole{Role: n.Role, Version: version, At: p.now().UTC()})
+	} else {
+		err = hapeer.RemoveBindRole(p.roleFile)
+	}
+	if err != nil {
+		sc.Log.Warn("recording the view named serves (" + p.roleFile + "): " + err.Error())
+	}
 }
 
 // finish waits for the job, then records its outcome, removes the stage,
@@ -377,32 +414,55 @@ func (r *run) finish(ctx context.Context, jobID uint64, kind string, release fun
 
 // recordEngine records the /etc/bind files the deployment wrote in the
 // dns component's history: the rendering as the next merge's base, and
-// the file as written when the administrator's edits were merged in.
-func (p *Provisioner) recordEngine(sc *jobs.StepContext, c *plan, res *agentapi.BindApplyResult, actor audit.Actor) {
+// the file as written when the administrator's edits were merged in. When
+// the rendering replaced the files whole (a node render, or files that
+// were this node's standby rendering), every file whose base is not this
+// rendering is recorded too, written or not: the base and the live state
+// are this node's own from then on (the history may hold the other
+// node's, which would read as hand edits).
+func (p *Provisioner) recordEngine(ctx context.Context, c *plan, res *agentapi.BindApplyResult, actor audit.Actor, reason string) {
 	if p.engine == nil {
 		return
+	}
+	warn := func(err error) {
+		if sc, ok := ctx.(*jobs.StepContext); ok {
+			sc.Log.Warn("configuration history: " + err.Error())
+			return
+		}
+		p.log.Warn("dns: configuration history", "err", err)
 	}
 	content := map[string]string{}
 	for _, f := range c.files {
 		content[f.Path] = f.Content
 	}
-	for _, path := range res.Written {
+	paths := slices.Clone(res.Written)
+	if c.replace {
+		for _, f := range c.files {
+			if slices.Contains(paths, f.Path) || !strings.HasPrefix(f.Path, "/etc/bind/") || dnsplan.IsSecretFile(f.Path) {
+				continue
+			}
+			if base, ok, err := p.engine.LastBase(ctx, Component, f.Path); err != nil || !ok || base != f.Content {
+				paths = append(paths, f.Path)
+			}
+		}
+	}
+	for _, path := range paths {
 		if !strings.HasPrefix(path, "/etc/bind/") || dnsplan.IsSecretFile(path) {
 			continue
 		}
 		f := content[path]
 		base, ok := c.rendered[path]
 		if !ok || base == f {
-			if err := p.engine.RecordWrite(sc, Component, path, f, sha(f), configengine.SourceBase, actor.Name, actor.ID, "DNS deployment"); err != nil {
-				sc.Log.Warn("configuration history: " + err.Error())
+			if err := p.engine.RecordWrite(ctx, Component, path, f, sha(f), configengine.SourceBase, actor.Name, actor.ID, reason); err != nil {
+				warn(err)
 			}
 			continue
 		}
-		if err := p.engine.RecordWrite(sc, Component, path, base, "", configengine.SourceBase, actor.Name, actor.ID, "DNS deployment (rendering)"); err != nil {
-			sc.Log.Warn("configuration history: " + err.Error())
+		if err := p.engine.RecordWrite(ctx, Component, path, base, "", configengine.SourceBase, actor.Name, actor.ID, reason+" (rendering)"); err != nil {
+			warn(err)
 		}
-		if err := p.engine.RecordWrite(sc, Component, path, f, sha(f), configengine.SourceEasyDNS, actor.Name, actor.ID, "DNS deployment, your edits kept"); err != nil {
-			sc.Log.Warn("configuration history: " + err.Error())
+		if err := p.engine.RecordWrite(ctx, Component, path, f, sha(f), configengine.SourceEasyDNS, actor.Name, actor.ID, reason+", your edits kept"); err != nil {
+			warn(err)
 		}
 	}
 }
@@ -423,13 +483,22 @@ func (p *Provisioner) recordEngineRestore(sc *jobs.StepContext, c *plan, res *ag
 	}
 }
 
-// listenersOf are the addresses a plan answers on (none for nil).
-func listenersOf(pl *dnsplan.Plan) []agentapi.BindListener {
+// listenersOf are the addresses a plan answers on when node n renders it
+// (none for nil): on a node of a pair its own (the node's loopback, its HA
+// link address, the both-nodes ones), and the floating ones only while it
+// is active (the standby does not hold them).
+func listenersOf(pl *dnsplan.Plan, n dnsplan.Node) []agentapi.BindListener {
 	out := []agentapi.BindListener{}
 	if pl == nil {
 		return out
 	}
-	for _, l := range pl.Server.Listeners {
+	for _, l := range nodeListeners(*pl, n) {
+		if n.Paired() && l.Node == dnsplan.NodeFloating && n.Role != dnsplan.NodeActive {
+			continue
+		}
+		if l.Address == "" {
+			continue
+		}
 		out = append(out, agentapi.BindListener{Address: l.Address, Port: l.Port})
 	}
 	return out

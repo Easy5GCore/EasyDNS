@@ -89,12 +89,34 @@ func (r resolver) TSIGSecret(ref string) (string, error) {
 // placeholderName is the agent placeholder of a key's secret.
 func placeholderName(key string) string { return "tsig." + key }
 
+// haKey is the HA pair's internal TSIG key as node n renders it (its
+// defaults filled in).
+func haKey(n dnsplan.Node) dnsplan.TSIGKey {
+	k := n.Key
+	if k.Name == "" {
+		k.Name = dnsplan.HAKeyName
+	}
+	if k.Algorithm == "" {
+		k.Algorithm = dnsplan.HAKeyAlgorithm
+	}
+	if k.SecretRef == "" {
+		k.SecretRef = dnsplan.HAKeySecretRef
+	}
+	return k
+}
+
 // withPlaceholders replaces each key's secret in keys.conf by its agent
 // placeholder and returns the values by placeholder name: keys.conf
-// travels to the agent (and into job logs) without the secrets.
-func withPlaceholders(ctx context.Context, s Secrets, pl dnsplan.Plan, keysConf string) (string, map[string]string, error) {
+// travels to the agent (and into job logs) without the secrets. On a node
+// of a pair the pair's internal key (one per view, one secret) is replaced
+// too.
+func withPlaceholders(ctx context.Context, s Secrets, pl dnsplan.Plan, n dnsplan.Node, keysConf string) (string, map[string]string, error) {
 	vals := map[string]string{}
-	for _, k := range pl.Server.Keys {
+	keys := slices.Clone(pl.Server.Keys)
+	if n.Paired() {
+		keys = append(keys, haKey(n))
+	}
+	for _, k := range keys {
 		v, err := s.Get(ctx, k.SecretRef)
 		if err != nil {
 			return "", nil, fmt.Errorf("TSIG key %s: its secret is unavailable", k.Name)
