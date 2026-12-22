@@ -34,7 +34,10 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/deploy"
 	"github.com/Easy5GCore/EasyDNS/internal/dnscatalog"
 	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
+	"github.com/Easy5GCore/EasyDNS/internal/hadns"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names, before anything reads them
+	"github.com/Easy5GCore/EasyDNS/internal/hasync"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
@@ -172,6 +175,15 @@ func run(cfgPath string) error {
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	store := secretstore.New(database, box)
+	// High availability, active node: the pair's internal TSIG key (zone
+	// transfers between the nodes) exists before any DNS deployment.
+	if mode.Paired {
+		if created, err := hasync.EnsureKey(ctx, store); err != nil {
+			log.Error("high availability: the pair's internal TSIG key", "err", err)
+		} else if created {
+			log.Info("high availability: created the pair's internal TSIG key", "secret", dnsplan.HAKeySecretRef)
+		}
+	}
 	// Workflows that run as jobs use the traced agent: every privileged
 	// operation they make is recorded in the job's detailed log.
 	traced := jobs.Trace(agent)
@@ -206,8 +218,34 @@ func run(cfgPath string) error {
 	if err != nil {
 		return fmt.Errorf("BIND option catalog: %w", err)
 	}
-	dnsProv = deploy.New(deploy.Options{Store: deploy.NewSQLStore(database), Agent: traced, Engine: engine, Secrets: store, Jobs: runner,
-		Audit: auditLog, Firewall: netSvc, Catalog: dnsCat, Log: log})
+	// On a node of a pair the plan renders for this node (the active
+	// node's view) and every deployment brings the standby along (the pair
+	// deploy, hasync).
+	dnsOpts := deploy.Options{Store: deploy.NewSQLStore(database), Agent: traced, Engine: engine, Secrets: store, Jobs: runner,
+		Audit: auditLog, Firewall: netSvc, Catalog: dnsCat, Log: log, RoleFile: hapeer.RoleFile}
+	var pair *hasync.Pair
+	if mode.Paired {
+		apiPort := 0
+		if _, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			apiPort, _ = strconv.Atoi(port)
+		}
+		pair = &hasync.Pair{Store: hasync.SQLStore{DB: database},
+			Peer: &hapeer.Client{Port: apiPort, Key: agent.HAEndpointKey, Token: agent.HAStandbyRenderToken},
+			PeerLost: func(ctx context.Context) bool {
+				st, stale, err := ctl.Status(ctx)
+				return err == nil && !stale && st.Peer.Lost
+			},
+			GTID: hasync.GTID(database), Secrets: store, RoleFile: hapeer.RoleFile, RedeployFile: api.HARedeployFiles.Request, Log: log}
+		dnsOpts.Node = func(context.Context) (dnsplan.Node, error) {
+			n, _, err := hadns.NodeFor(hadns.CurrentRole())
+			return n, err
+		}
+		dnsOpts.Pair = pair
+	}
+	dnsProv = deploy.New(dnsOpts)
+	if pair != nil {
+		pair.DNS = dnsProv
+	}
 	netSvc.SetGuard(dnsProv.Busy)
 
 	// The paired appliances (EasyOpen5GS cores): their DNS manifests are
@@ -246,6 +284,9 @@ func run(cfgPath string) error {
 		DNS: dnsProv, CoreSites: api.DNSCoreSites(dnsProv), Rotator: api.DNSRotator(dnsProv), Sources: srcSvc,
 		HA: ctl,
 	}
+	if pair != nil {
+		deps.PairState, deps.StandbySync = pair, pair
+	}
 	// An HA pair's API endpoints: this node's record, and the peer's read
 	// and verified every minute.
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
@@ -280,8 +321,29 @@ func run(cfgPath string) error {
 		case <-ctx.Done():
 			return
 		}
+		// A node that became active takes the DNS side of the role over
+		// first (the job holds the dns component, so the watcher does not
+		// take the standby rendering for hand edits; the takeover records
+		// this node's files as the base).
+		if pair != nil {
+			pair.Start(ctx)
+		}
 		engine.Watch(ctx, 20*time.Second)
 	}()
+	// High availability, active node: the standby catches up with the
+	// version in force (and a takeover that failed is tried again).
+	if pair != nil {
+		bg.Add(1)
+		go func() {
+			defer bg.Done()
+			select {
+			case <-restored:
+			case <-ctx.Done():
+				return
+			}
+			pair.Run(ctx)
+		}()
+	}
 	// High availability: the pairing commands (adopt, join, dissolve) ask
 	// for the normal deployment of what is in force (a node that joined or
 	// left a pair renders differently): the network, then the DNS plan;
@@ -444,18 +506,27 @@ func netServices(cfg appconfig.Config, prov **deploy.Provisioner) func(ctx conte
 		}
 		if p := *prov; p != nil {
 			if pl, ok := p.Applied(ctx); ok {
-				out.Bindings = append(out.Bindings, dnsBindings(pl)...)
+				node, _, _ := hadns.NodeFor(dnsplan.NodeActive)
+				out.Bindings = append(out.Bindings, dnsBindings(pl, node)...)
 			}
 		}
 		return out
 	}
 }
 
-// dnsBindings are the firewall bindings of a plan's listeners (loopback
-// ones need none).
-func dnsBindings(pl *dnsplan.Plan) []network.Binding {
+// dnsBindings are the firewall bindings of a plan's listeners as node n
+// renders them (loopback ones need none): on a node of a pair its own and
+// the floating ones (the pair link's DNS has the HA rules).
+func dnsBindings(pl *dnsplan.Plan, n dnsplan.Node) []network.Binding {
 	var out []network.Binding
-	for _, l := range pl.Server.Listeners {
+	ls := pl.Server.Listeners
+	if n.Paired() {
+		ls = dnsplan.ListenersFor(*pl, n)
+	}
+	for _, l := range ls {
+		if n.Paired() && l.Address == n.Link.String() {
+			continue
+		}
 		ip := net.ParseIP(l.Address)
 		if ip == nil || ip.IsLoopback() {
 			continue

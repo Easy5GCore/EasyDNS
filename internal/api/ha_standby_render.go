@@ -225,7 +225,7 @@ func (s *Server) registerHAStandbyRender() {
 				return nil, problem(http.StatusBadGateway, "ha.standby_sync", err.Error())
 			}
 			if ps == nil {
-				ps = &hapeer.PairState{}
+				ps = &hapeer.PairState{Zones: []hapeer.ZoneSerial{}}
 			}
 			return &struct{ Body hapeer.PairState }{Body: *ps}, nil
 		})

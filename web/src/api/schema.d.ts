@@ -4997,8 +4997,13 @@ export interface components {
             readonly $schema?: string;
             /** @description True when the standby does not serve the DNS version in force (a render failed or is behind); the active node serves on */
             degraded: boolean;
-            /** @description Why the pair is degraded */
+            /** @description Why the pair is degraded, in words */
             reason?: string;
+            /**
+             * @description Why the pair is degraded: peer_lost (the HA controller hears the standby on neither path), unreachable (the standby's API can't be reached over the pair link), render_failed (the standby's rendering failed), replication_behind (the standby's database had not reached the version), serial_mismatch (the standby serves other serials than the active node), timeout (the standby did not finish rendering in time); empty when not degraded
+             * @enum {string}
+             */
+            reason_code: "peer_lost" | "unreachable" | "render_failed" | "replication_behind" | "serial_mismatch" | "timeout" | "";
             /**
              * Format: date-time
              * @description Since when the pair is degraded
@@ -5011,6 +5016,8 @@ export interface components {
              * @description The DNS version deployed on the active node
              */
             version: number;
+            /** @description The zones the active node serves as their primary in the version in force, with the serials it verified (compare with standby.zones: a zone the standby holds as a secondary of the active node, signed or dynamic, may show another serial while it transfers) */
+            zones: components["schemas"]["HAZoneSerial"][];
         };
         HAPairingBody: {
             /**
