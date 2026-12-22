@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/hajoin"
@@ -77,6 +79,12 @@ type HARoleInfo struct {
 	Role           string `json:"role" doc:"active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active)."`
 	Term           uint64 `json:"term" doc:"The pair's term: raised by every promotion."`
 	PeerManagement string `json:"peer_management" doc:"The other node's management address (its web UI and API), where the active node is when this one is standby."`
+	// The nodes' own addresses from the identity file (nothing secret): the
+	// standby page shows the name servers with them (it has no settings).
+	Loopback     string `json:"loopback,omitempty" doc:"This node's own loopback /32: its name server address (ns1 on node a, ns2 on node b), announced into OSPF"`
+	Link         string `json:"link,omitempty" doc:"This node's address inside the pair link (WireGuard ha0); never announced"`
+	PeerLoopback string `json:"peer_loopback,omitempty" doc:"The other node's own loopback /32: its name server address"`
+	PeerLink     string `json:"peer_link,omitempty" doc:"The other node's address inside the pair link"`
 	// The answer to a node that is leaving the pair (ha leave): whether this
 	// node still counts it as its peer, and whether it hears it.
 	PeerWireGuardKey  string `json:"peer_wireguard_key,omitempty" doc:"The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it."`
@@ -89,7 +97,7 @@ type HAStatusBody struct {
 	Paired bool      `json:"paired" doc:"False on a single node: there is no status."`
 	Stale  bool      `json:"stale" doc:"True when the controller did not answer and the status is the last one it published (or none): the figures may be old."`
 	Detail string    `json:"detail,omitempty" doc:"Why the status is missing or stale."`
-	Status ha.Status `json:"status" doc:"This node's own view, including what it last heard from its peer."`
+	Status ha.Status `json:"status" doc:"This node's own view, including what it last heard from its peer. EasyDNS replicates MariaDB only: position.mongo, mongo_inc and mongo_term (the HA module's) stay empty and the web UI does not show them."`
 	// Pair is the pair deploy's state, on the active node.
 	Pair *hapeer.PairState `json:"pair,omitempty" required:"false" doc:"The pair deploy (active node only): whether the standby serves the DNS version in force, since when it does not and why, and the standby's last rendering. Absent on the standby, on a single node, and when the active node cannot tell."`
 }
@@ -124,8 +132,26 @@ func haStatusBody(ctx context.Context, c hactl.Control) HAStatusBody {
 
 func haRoleInfo(c hactl.Control) HARoleInfo {
 	r := c.Role()
-	return HARoleInfo{Paired: r.Paired, Node: r.Node, Role: r.Role, Term: r.Term, PeerManagement: r.PeerManagement,
+	info := HARoleInfo{Paired: r.Paired, Node: r.Node, Role: r.Role, Term: r.Term, PeerManagement: r.PeerManagement,
 		PeerWireGuardKey: r.PeerWireGuardKey, PeerLost: r.PeerLost, PeerSilentSeconds: r.PeerSilentSeconds}
+	if r.Paired {
+		path := c.NodePath
+		if path == "" {
+			path = hanode.Path
+		}
+		if n, err := hanode.Load(path); err == nil {
+			info.Loopback, info.Link = addrText(n.Loopback), addrText(n.Link)
+			info.PeerLoopback, info.PeerLink = addrText(n.Peer.Loopback), addrText(n.Peer.Link)
+		}
+	}
+	return info
+}
+
+func addrText(a netip.Addr) string {
+	if a.IsValid() {
+		return a.String()
+	}
+	return ""
 }
 
 // haErr maps a controller error to an HTTP error.

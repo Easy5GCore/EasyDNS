@@ -209,6 +209,10 @@ func TestHARoleIsPublic(t *testing.T) {
 	if !got.Paired || got.Node != "a" || got.Role != "standby" || got.Term != 4 || got.PeerManagement != "192.0.2.11" {
 		t.Fatalf("role: %+v", got)
 	}
+	// The nodes' own addresses (the standby page's name servers).
+	if got.Loopback != "198.51.100.110" || got.Link != "192.0.2.110" || got.PeerLoopback != "198.51.100.111" || got.PeerLink != "192.0.2.111" {
+		t.Fatalf("addresses: %+v", got)
+	}
 }
 
 func TestStandbyHandler(t *testing.T) {

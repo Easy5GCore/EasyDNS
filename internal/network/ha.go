@@ -8,7 +8,7 @@ package network
 //   - the floating service addresses (the /32s on the dummies) are never in
 //     the persistent .network files: they live in networkd drop-ins under
 //     /run that the controller writes only while the node is active;
-//   - this node's own identity (router ID, transit address, BGP loopback)
+//   - this node's own identity (router ID, transit address, node loopback)
 //     is node.yaml's, whatever the replicated model says;
 //   - FRR keeps the per-address OSPF configuration of every floating /32 on
 //     both roles (the address being on the link is what announces it), with
@@ -40,7 +40,7 @@ import (
 // (internal/hafiles).
 const FileSyncPort = 7845
 
-// HALoopbackInterface carries the node's BGP loopback when the model has no
+// HALoopbackInterface carries the node's own loopback /32 when the model has no
 // interface for it.
 const HALoopbackInterface = "dummy-loopback"
 

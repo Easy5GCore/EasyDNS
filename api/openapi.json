@@ -4122,7 +4122,7 @@
             "type": "string"
           },
           "loopback": {
-            "description": "The node's BGP loopback /32, announced into OSPF",
+            "description": "The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF",
             "type": "string"
           },
           "management": {
@@ -5192,6 +5192,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "link": {
+            "description": "This node's address inside the pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "This node's own loopback /32: its name server address (ns1 on node a, ns2 on node b), announced into OSPF",
+            "type": "string"
+          },
           "node": {
             "description": "This node's id in the pair: a or b.",
             "type": "string"
@@ -5199,6 +5207,14 @@
           "paired": {
             "description": "True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty.",
             "type": "boolean"
+          },
+          "peer_link": {
+            "description": "The other node's address inside the pair link",
+            "type": "string"
+          },
+          "peer_loopback": {
+            "description": "The other node's own loopback /32: its name server address",
+            "type": "string"
           },
           "peer_lost": {
             "description": "True when this node's controller hears its peer on neither heartbeat path (false when the status is stale).",
@@ -5528,7 +5544,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/HAStatus",
-            "description": "This node's own view, including what it last heard from its peer."
+            "description": "This node's own view, including what it last heard from its peer. EasyDNS replicates MariaDB only: position.mongo, mongo_inc and mongo_term (the HA module's) stay empty and the web UI does not show them."
           }
         },
         "required": [

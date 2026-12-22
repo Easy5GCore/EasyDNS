@@ -5040,7 +5040,7 @@ export interface components {
             id: string;
             /** @description The node's address inside the encrypted pair link (WireGuard ha0); never announced */
             link: string;
-            /** @description The node's BGP loopback /32, announced into OSPF */
+            /** @description The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF */
             loopback: string;
             /** @description The node's own management address (its web UI and API; heartbeats' second path) */
             management: string;
@@ -5444,10 +5444,18 @@ export interface components {
              * @example /api/v1/schemas/HARoleInfo.json
              */
             readonly $schema?: string;
+            /** @description This node's address inside the pair link (WireGuard ha0); never announced */
+            link?: string;
+            /** @description This node's own loopback /32: its name server address (ns1 on node a, ns2 on node b), announced into OSPF */
+            loopback?: string;
             /** @description This node's id in the pair: a or b. */
             node: string;
             /** @description True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty. */
             paired: boolean;
+            /** @description The other node's address inside the pair link */
+            peer_link?: string;
+            /** @description The other node's own loopback /32: its name server address */
+            peer_loopback?: string;
             /** @description True when this node's controller hears its peer on neither heartbeat path (false when the status is stale). */
             peer_lost: boolean;
             /** @description The other node's management address (its web UI and API), where the active node is when this one is standby. */
@@ -5561,7 +5569,7 @@ export interface components {
             paired: boolean;
             /** @description True when the controller did not answer and the status is the last one it published (or none): the figures may be old. */
             stale: boolean;
-            /** @description This node's own view, including what it last heard from its peer. */
+            /** @description This node's own view, including what it last heard from its peer. EasyDNS replicates MariaDB only: position.mongo, mongo_inc and mongo_term (the HA module's) stay empty and the web UI does not show them. */
             status: components["schemas"]["HAStatus"];
         };
         HASwitchoverResult: {

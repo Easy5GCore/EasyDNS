@@ -20,7 +20,7 @@ type HAIdentity struct {
 	Hostname     string `json:"hostname"`
 	Management   string `json:"management" doc:"The node's own management address (its web UI and API; heartbeats' second path)"`
 	Transit      string `json:"transit" doc:"The node's address on the OSPF transit network; also its OSPF router ID"`
-	Loopback     string `json:"loopback" doc:"The node's BGP loopback /32, announced into OSPF"`
+	Loopback     string `json:"loopback" doc:"The node's own loopback /32 (its name server address: ns1 on node a, ns2 on node b), announced into OSPF"`
 	Link         string `json:"link" doc:"The node's address inside the encrypted pair link (WireGuard ha0); never announced"`
 	WireGuardKey string `json:"wireguard_public_key,omitempty" doc:"The node's WireGuard public key (not a secret)"`
 }
