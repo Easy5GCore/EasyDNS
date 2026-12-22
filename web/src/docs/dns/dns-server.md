@@ -3,7 +3,7 @@ title: DNS server
 summary: BIND's server-wide settings: listeners and their roles, recursion and forwarders, ACLs and transfers, TSIG keys and where their secrets live, views, logging and the statistics channel, and every other BIND option.
 order: 2
 routes: [/server]
-tags: [server, named.conf.options, listen-on, listener, authoritative, recursive, resolver, recursion, allow-recursion, allow-query, forwarders, forward only, forward first, dnssec-validation, trust-anchors, ACL, address match list, allow-transfer, notify, also-notify, TSIG, key, hmac-sha256, secret, keys.conf, rotate, view, match-clients, match-destinations, logging, channel, category, query logging, querylog, syslog, statistics-channels, bind exporter, options, top-level statements, catalog]
+tags: [server, named.conf.options, listen-on, listener, HA pair, node loopback, floating address, name servers, NS, MNAME, authoritative, recursive, resolver, recursion, allow-recursion, allow-query, forwarders, forward only, forward first, dnssec-validation, trust-anchors, ACL, address match list, allow-transfer, notify, also-notify, TSIG, key, hmac-sha256, secret, keys.conf, rotate, view, match-clients, match-destinations, logging, channel, category, query logging, querylog, syslog, statistics-channels, bind exporter, options, top-level statements, catalog]
 ---
 
 **DNS server** (under DNS in the sidebar) holds BIND's server-wide settings: where it listens and what it answers there, whether it resolves for clients, who may query and transfer, the TSIG keys, the views, logging, and every other option of `named.conf.options`. Like every DNS page it edits the DNS draft: nothing changes in BIND until you [deploy](/docs/dns/deployments-and-rollback).
@@ -36,6 +36,7 @@ The addresses BIND answers on. `listen-on` and `listen-on-v6` list exactly these
 |---|---|
 | **Address** | An IPv4 or IPv6 address of this host. `0.0.0.0` and `::` are refused: list the addresses instead. IPv6 link-local addresses can't be used (BIND can't list a scoped address). |
 | **Port** | UDP and TCP port; empty = 53. |
+| **Node** | Where the listener lives in an HA pair; empty (**Both nodes**) on a standalone server. See [HA pair: node roles and name servers](#ha-pair-node-roles-and-name-servers). |
 | **Role** | **Authoritative**: answers for the zones this server holds; recursion and cached answers are refused on this address. **Recursive**: the resolver address; clients ask any question and BIND looks the answer up or forwards it. **Both**: its own zones, plus resolving for the clients allowed to recurse. |
 | **Service** | The service /32 the address lives on (a dummy interface announced into OSPF), such as `dns-auth`; empty for a host address. It labels the listener in Review; it doesn't create the dummy: add that address on [Network](/network) first. Lower-case letters, digits and hyphens, 32 at most. |
 
@@ -48,6 +49,29 @@ Rules: at least one listener (without any, BIND would answer on every address); 
 **The firewall.** When EasyDNS manages the firewall, the last step of every deployment opens each non-loopback listener's port (UDP and TCP) from anywhere, labelled by role. Limit who may query with the lists below, not with the firewall.
 
 The fresh plan listens on `127.0.0.1` and `::1`, port 53, role Both: the host's own resolver. The [setup wizard](/docs/dns/setup-wizard) adds the host's addresses.
+
+### HA pair: node roles and name servers
+
+In an HA pair one plan serves both nodes and each node renders it for itself. Two settings on this tab say what belongs to which node. A standalone server needs neither: it refuses **Node a**, **Node b** and **Node loopback** listeners and name servers.
+
+A listener's **Node**:
+
+| Node | Meaning |
+|---|---|
+| **Both nodes** (the default) | Both nodes listen on it. Where the plan holds the peer's loopback or HA link address, each node puts its own. |
+| **Node a**, **Node b** | Only that node listens on it: one of its own addresses. |
+| **Floating** | A service address only the active node holds. named listens on it on both nodes and picks it up when it arrives at a promotion. A standalone server takes it like any address. |
+| **Node loopback** | Each node's own loopback, filled in per node. The listener has no address (the box shows *this node's loopback*) and no service: choosing it clears both. **Add listener → The node's own loopback (HA pair)** adds one. |
+
+Every node needs a listener of its own (both nodes, its node only, or the node loopback); without one it answers only on its HA link while it is standby (a warning).
+
+**Name servers (HA pair)**, the second card, lists the pair's name servers: fully qualified host names with the trailing dot (`ns1.example.net.`), each on node **a** or **b**. In a pair:
+
+- every primary zone's apex NS set lists them besides the zone's own NS records, which are always kept;
+- each name inside a zone of the plan gets an address record at its node's loopback, in place of that zone's own A and AAAA sets at that name;
+- every zone's SOA names the first node a name server as the primary (MNAME).
+
+While the list is empty, **Use ns1.… and ns2.…** fills in the recommended pair from the plan's first primary zone (reverse zones skipped): `ns1` on node a, `ns2` on node b. **Add name server** adds a row (on node b when only node a has one). Rules: a name is a host name (letters, digits, hyphens), not a zone's apex, and listed once per node. Warnings: no name server on node a or on node b, or a name in no primary zone of the plan (then publish its address where its zone is served).
 
 ## Recursion and forwarders
 
@@ -225,7 +249,7 @@ Checks: a value is needed (except for flags); no comments (`#`, `//`, `/*`), no 
 
 ## API
 
-The server settings are `server` (`listeners`, `recursion`, `allow_query`, `allow_transfer`, `notify`, `also_notify`, `acls`, `keys`, `logging`, `statistics`, `extra` for the options block and `statements` for the top-level statements) and `views` in the DNS plan (`GET` and `PUT /api/v1/dns/plan`). A key in the plan holds its name, algorithm and a reference to its secret, never the secret. TSIG keys have their own calls under `/api/v1/dns/tsig-keys` (list with `dns.read`; create, rotate and delete with `dns.write`), which take a secret but never return one; the audit log records the algorithm and whether a secret was imported, never the secret. See the [API reference](/docs/api).
+The server settings are `server` (`listeners`, each with its `node` in an HA pair, `name_servers` as `{name, node}`, `recursion`, `allow_query`, `allow_transfer`, `notify`, `also_notify`, `acls`, `keys`, `logging`, `statistics`, `extra` for the options block and `statements` for the top-level statements) and `views` in the DNS plan (`GET` and `PUT /api/v1/dns/plan`). A key in the plan holds its name, algorithm and a reference to its secret, never the secret. TSIG keys have their own calls under `/api/v1/dns/tsig-keys` (list with `dns.read`; create, rotate and delete with `dns.write`), which take a secret but never return one; the audit log records the algorithm and whether a secret was imported, never the secret. See the [API reference](/docs/api).
 
 ## See also
 
