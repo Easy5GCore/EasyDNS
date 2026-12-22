@@ -1,0 +1,102 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
+	"github.com/Easy5GCore/EasyDNS/internal/hajoin"
+)
+
+// StandbyHandler is the whole API of a standby node: the database is a
+// read-only replica, so there are no sessions and nothing may write. It
+// serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
+// this node is not active), /healthz, GET /api/v1/ha/role and the read-only
+// GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
+// endpoint record), all without a sign-in (none holds a secret), the end of
+// a pairing: the join's progress and node a's retry of a failed join (see
+// standbyPairing), Leave the pair (see standbyLeave), and the active node's
+// standby render over the pair link (see standbyRender).
+// Every other /api/ path answers 503 with the code ha.standby.
+func (s *Server) StandbyHandler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	writeJSON := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	r.Get("/api/v1/ha/role", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, haRoleInfo(s.d.HA)) })
+	r.Get("/api/v1/ha/status", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
+	})
+	r.Get("/api/v1/ha/endpoint", func(w http.ResponseWriter, req *http.Request) { s.standbyEndpoint(w, req, writeJSON) })
+	s.standbyPairing(r, writeJSON)
+	s.standbyLeave(r, writeJSON)
+	s.standbyRender(r, writeJSON)
+	static := s.staticHandler()
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/api/") {
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.standby",
+				"this node is the standby of a high-availability pair: use the active node"))
+			return
+		}
+		static.ServeHTTP(w, req)
+	})
+	return r
+}
+
+// standbyPairing serves the joining node's pairing endpoints that node a
+// still needs once this node is the standby: the join's progress and the
+// retry of a failed join (authenticated by the join code, rate limited).
+func (s *Server) standbyPairing(r chi.Router, writeJSON func(http.ResponseWriter, any)) {
+	if s.d.Agent == nil {
+		return
+	}
+	r.Get(hajoin.PathProgress, func(w http.ResponseWriter, req *http.Request) {
+		p, err := s.d.Agent.HAJoinProgress(req.Context())
+		if err != nil {
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			return
+		}
+		writeJSON(w, p)
+	})
+	r.Post(hajoin.PathRetry, func(w http.ResponseWriter, req *http.Request) {
+		host, _, err := net.SplitHostPort(req.RemoteAddr)
+		if err != nil {
+			host = req.RemoteAddr
+		}
+		if !peerAllowed(host) {
+			writeProblem(w, problem(http.StatusTooManyRequests, "ha.rate_limited", "too many pairing attempts from this address; wait a minute"))
+			return
+		}
+		var rt hajoin.Retry
+		dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 64<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&rt); err != nil {
+			writeProblem(w, problem(http.StatusBadRequest, "ha.invalid", "a pairing retry message is required"))
+			return
+		}
+		if err := s.d.Agent.HAPeerRetry(req.Context(), rt); err != nil {
+			var re *agentapi.RemoteError
+			if errors.As(err, &re) {
+				writeProblem(w, problem(re.Status, "ha.pairing", re.Msg))
+				return
+			}
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}

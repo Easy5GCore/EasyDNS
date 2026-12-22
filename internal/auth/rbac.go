@@ -35,6 +35,12 @@ const (
 	// PermSourcesWrite pairs and unpairs appliances, syncs them now,
 	// rotates their link tokens and sets their deploy policy.
 	PermSourcesWrite Permission = "sources.write"
+	// PermHARead views the high-availability pair (role, status, settings,
+	// history, pairing state); PermHAWrite pairs, switches over, sets
+	// maintenance, re-seeds, forces a release, dissolves and leaves. Admin
+	// only for ha.write.
+	PermHARead  Permission = "ha.read"
+	PermHAWrite Permission = "ha.write"
 	// PermBackupFull makes, downloads, schedules and restores full backups
 	// (ADR-0032): they hold every secret, including the encryption key and
 	// the DNS keys (TSIG, DNSSEC). Admin only.
@@ -65,6 +71,8 @@ var AllPermissions = []struct {
 	{PermDNSDeploy, "Deploy the DNS plan to named and roll it back"},
 	{PermSourcesRead, "View the paired appliances (EasyOpen5GS) and the telecom records, conflicts and held changes they bring"},
 	{PermSourcesWrite, "Pair and unpair appliances, sync them now, rotate their link tokens and set their deploy policy"},
+	{PermHARead, "View the high-availability pair: role, status, settings, history and the pairing state"},
+	{PermHAWrite, "Pair this node, switch the pair over, set maintenance mode, re-seed the standby, force a release, dissolve or leave the pair"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, TSIG and DNSSEC keys)"},
 }
 
@@ -90,7 +98,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead,
 			PermDNSRead, PermDNSWrite, PermDNSDeploy,
-			PermSourcesRead, PermSourcesWrite,
+			PermSourcesRead, PermSourcesWrite, PermHARead,
 		},
 	},
 	{
@@ -98,7 +106,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermNetworkRead, PermJobsRead, PermDNSRead, PermSourcesRead,
+			PermNetworkRead, PermJobsRead, PermDNSRead, PermSourcesRead, PermHARead,
 		},
 	},
 }

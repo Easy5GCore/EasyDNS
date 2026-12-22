@@ -220,7 +220,8 @@ func (c *requireCollector) node(n ast.Node, cond bool) {
 		case *ast.CallExpr:
 			switch fn := v.Fun.(type) {
 			case *ast.Ident:
-				if fn.Name == "require" && len(v.Args) == 2 {
+				// haAuthorize is the HA operations' seam over require.
+				if (fn.Name == "require" || fn.Name == "haAuthorize") && len(v.Args) == 2 {
 					c.called = true
 					p, err := permissionArg(v.Args[1], c.perms)
 					if err != nil {

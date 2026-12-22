@@ -61,6 +61,7 @@ func (s *Server) registerNetwork() {
 		})
 
 	type modelBody struct {
+		Pair bool `query:"pair" doc:"Also validate the model for a node of a high-availability pair: the transit link with OSPF (area 0, priority 0), the node loopback /32 on dummy-loopback announced into OSPF, and the floating service /32s on their dummies announced into OSPF; what is missing is a problem. On a node of a pair these checks always run, as warnings otherwise."`
 		Body network.Model
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "previewNetwork", Method: http.MethodPost, Path: "/network/preview", Summary: "Validate a network model and show the file changes (no side effects)", Tags: tags},
@@ -68,7 +69,7 @@ func (s *Server) registerNetwork() {
 			if _, err := require(ctx, auth.PermNetworkRead); err != nil {
 				return nil, err
 			}
-			p, err := svc.Preview(ctx, in.Body, adminOf(ctx))
+			p, err := svc.PreviewFor(ctx, in.Body, adminOf(ctx), in.Pair)
 			if err != nil {
 				return nil, netErr(err)
 			}
@@ -80,6 +81,7 @@ func (s *Server) registerNetwork() {
 			Model       network.Model `json:"model"`
 			Acknowledge bool          `json:"acknowledge" required:"false" doc:"The preview's warnings were shown and accepted"`
 			TimeoutSec  int           `json:"timeout_sec" required:"false" minimum:"30" maximum:"900" default:"180" doc:"Seconds to confirm before the change is reverted"`
+			ForPair     bool          `json:"for_pair" required:"false" doc:"Validate the model for a node of a high-availability pair (as POST /network/preview?pair=true): what the pair needs is a problem, not a warning"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "applyNetwork", Method: http.MethodPost, Path: "/network/apply",
@@ -93,7 +95,7 @@ func (s *Server) registerNetwork() {
 				return nil, err
 			}
 			t, p, err := svc.Apply(ctx, network.ApplyRequest{Model: in.Body.Model, Acknowledge: in.Body.Acknowledge,
-				TimeoutSec: in.Body.TimeoutSec, Admin: adminOf(ctx), Actor: actorOf(ctx)})
+				TimeoutSec: in.Body.TimeoutSec, Admin: adminOf(ctx), Actor: actorOf(ctx), ForPair: in.Body.ForPair})
 			switch {
 			case errors.Is(err, network.ErrProblems):
 				return nil, huma.Error422UnprocessableEntity(err.Error() + ": " + strings.Join(p.Problems, "; "))

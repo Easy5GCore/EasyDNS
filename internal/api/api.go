@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,12 +20,15 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/deploy"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
+	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
@@ -67,6 +71,27 @@ type Deps struct {
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
 	SetupDone func()
+	// HA reaches this node's high-availability controller (the zero value
+	// uses the default paths; a single node has none and answers paired=false).
+	HA hactl.Control
+	// Endpoints is this node's API endpoint record and its HA peer's
+	// (GET /ha/endpoint); nil: none.
+	Endpoints *Endpoints
+	// StandbyAuth checks an administrator's credentials, or an API token,
+	// on a standby node (Leave the pair; nil: the standby cannot check any).
+	StandbyAuth StandbyVerifier
+	// PairState is the pair deploy's state for GET /ha/status (nil: none);
+	// StandbySync brings the standby to the version in force
+	// (POST /ha/standby/sync; nil: 501). See SetHAPair.
+	PairState   HAPairStater
+	StandbySync HAStandbySyncer
+}
+
+// StandbyVerifier checks credentials against a standby's read-only replica
+// (auth.StandbyCheck).
+type StandbyVerifier interface {
+	Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error)
+	VerifyToken(ctx context.Context, token, ip string, perm auth.Permission) (*auth.Principal, error)
 }
 
 // Server holds the router and dependencies.
@@ -77,6 +102,12 @@ type Server struct {
 	bk backupRuntime
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// leaveTokens are the standby's CSRF tokens for Leave the pair.
+	leaveTokens standbyTokens
+	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
+	leaveRuns sync.WaitGroup
+	// renderMu serialises the standby render requests.
+	renderMu sync.Mutex
 }
 
 func init() {
@@ -210,6 +241,9 @@ func (s *Server) handler() http.Handler {
 		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
 			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (edns_...)"},
+			// The standby render's token: derived from the pair key on both
+			// nodes of an HA pair (never an API token).
+			"pair": {Type: "http", Scheme: "bearer", Description: "The HA pair's standby render token (both nodes derive it from the pair key; pair link only)"},
 		}
 		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
 		// Types from the network package get a "Network" prefix so their
@@ -224,6 +258,11 @@ func (s *Server) handler() http.Handler {
 			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
 				return "Log" + name
+			}
+			// The high-availability pair: HAStatus, HAHealth, HAOSPF...,
+			// and the pair deploy's HARenderStatus, HAPairState...
+			if (strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") || strings.HasSuffix(t.PkgPath(), "/internal/hapeer")) && !strings.HasPrefix(name, "HA") {
+				return "HA" + name
 			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
@@ -259,6 +298,9 @@ func (s *Server) handler() http.Handler {
 		s.registerBackup()
 		s.registerBackupSchedule()
 		s.registerServiceAccounts()
+		s.registerHA()
+		s.registerHAEndpoint()
+		s.registerHAStandbyRender()
 	})
 
 	// Grafana: the EasyDNS session, no CSRF token (Grafana's frontend
@@ -325,6 +367,12 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		var p *auth.Principal
+		if r.URL.Path == hapeer.PathRender {
+			// The standby render carries the pair's token, not an API
+			// token: it is checked by the standby alone (renderAuth).
+			next.ServeHTTP(w, r)
+			return
+		}
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 			if pp, err := s.d.Auth.AuthenticateAPITokenFrom(ctx, strings.TrimPrefix(h, "Bearer "), clientIP(ctx)); err == nil {
 				p = pp
