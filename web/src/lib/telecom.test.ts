@@ -9,6 +9,11 @@ import {
   CONFLICT_TERMS,
   HELD_REASON_TERMS,
   LINK_SCOPE_TERMS,
+  NODE_ROLE_TERMS,
+  NODE_TERMS,
+  PIN_STATE_TERMS,
+  nodeRoleTerm,
+  pinStateTerm,
   LINK_STATE_TERMS,
   PURPOSE_TERMS,
   RULE_TERMS,
@@ -265,4 +270,14 @@ test("the History words every audit action of the integration", () => {
   for (const a of new Set(actions)) assert.notEqual(describeIntegrationChange({ action: a }).what, a, `${a} is worded`);
   assert.equal(describeIntegrationChange({ action: "sources.pair", details: { name: "core1.example.net", policy: "hold" } }).what, "Paired core1.example.net");
   assert.match(describeIntegrationChange({ action: "telecom.resolve", details: { zone: "epc.example.net", owner: "mme", type: "A", keep: "admin" } }).detail, /mme A · keep admin/);
+});
+
+test("every node role, pin state and the answering marker are explained", () => {
+  explained(NODE_ROLE_TERMS, enumOf("SourceNode", "role"), "node role");
+  explained(PIN_STATE_TERMS, enumOf("SourceNode", "pin_state"), "pin state");
+  for (const [k, t] of Object.entries(NODE_TERMS)) assert.ok(t.label && t.help.length >= 10, k);
+  assert.equal(nodeRoleTerm("").label, "single");
+  assert.equal(nodeRoleTerm("future").label, "future");
+  assert.equal(pinStateTerm("mismatch").tone, "err");
+  assert.ok(pinStateTerm("future").help.length > 10);
 });

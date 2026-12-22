@@ -1,8 +1,10 @@
 // One paired appliance in full: its state and last error, the link as the
 // appliance reports it now (GET /sources/{id}/status), where it is and what
-// pins it, revisions, its host-local view, the overrides standing where it
-// generates a set, and the sync's notes; with Sync now, Rotate token and
-// Unpair (confirmed: the appliance is told, its records leave the plan).
+// pins it, revisions and the last full resync, its nodes (one for a single
+// core, the active and standby of an HA pair), its host-local view, the
+// overrides standing where it generates a set, and the sync's notes; with
+// Sync now, Rotate token and Unpair (confirmed: the appliance is told, its
+// records leave the plan).
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -15,6 +17,7 @@ import { zoneParam } from "@/lib/dnszones";
 import {
   CONFLICT_TERMS,
   HELD_REASON_TERMS,
+  NODE_TERMS,
   SOURCE_KIND_TERMS,
   SOURCE_POLICY_TERMS,
   SOURCE_STATE_TERMS,
@@ -28,6 +31,7 @@ import { Badge, Button, Card, CardHeader, Confirm, Spinner, Table, Td, Th, Tip }
 import { Explained } from "@/components/dns/parts";
 import { TermBadge } from "@/components/dns/review/parts";
 import { Facts, problemOf, useRefreshTelecom, useSourcesAccess } from "./common";
+import { NodesTable } from "./NodesTable";
 
 function When({ at }: { at?: string | null }) {
   if (!at) return <span className="text-fg-subtle">never</span>;
@@ -160,6 +164,20 @@ export function SourceDetail({ s, onJob, onGone }: { s: SourceView; onJob: (job:
             </span>,
           ],
           [
+            "Last full resync",
+            s.resync ? (
+              <span key="rs" className="inline-flex flex-wrap items-center gap-1.5">
+                <TermBadge t={NODE_TERMS.resync} />
+                <When at={s.resync.at} />
+                {s.resync.reason && <span className="text-fg-muted">{s.resync.reason}</span>}
+              </span>
+            ) : (
+              <span key="rs" className="text-fg-subtle">
+                none
+              </span>
+            ),
+          ],
+          [
             "Brings",
             <span key="br">
               {s.zones} {s.zones === 1 ? "zone" : "zones"}, {s.records} {s.records === 1 ? "record" : "records"}{" "}
@@ -189,6 +207,18 @@ export function SourceDetail({ s, onJob, onGone }: { s: SourceView; onJob: (job:
           ["Instance", <span key="in" className="mono text-[12px]">{s.instance_id}</span>],
         ]}
       />
+      <div className="border-t border-line">
+        <p className="px-4 pt-2.5 text-[12px] font-medium text-fg-muted">
+          {s.ha ? (
+            <>
+              The nodes of the <Explained term={NODE_TERMS.ha} raw="HA pair" badge={false} />: the link follows the one that answers.
+            </>
+          ) : (
+            "The node: a single core."
+          )}
+        </p>
+        <NodesTable nodes={s.nodes ?? []} />
+      </div>
       {s.overrides.length > 0 && (
         <div className="border-t border-line">
           <p className="px-4 pt-2.5 text-[12px] font-medium text-fg-muted">

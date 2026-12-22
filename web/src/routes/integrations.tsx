@@ -1,5 +1,5 @@
 // Integrations → Appliances (/integrations): the EasyOpen5GS cores paired
-// with this server (GET /sources): state, heartbeat and sync, revision
+// with this server (GET /sources): state, HA nodes, heartbeat and sync, revision
 // received against served (held, and why), errors, the deploy policy
 // (changed here), what each brings and its overrides. A row opens the
 // appliance's details (?source=) with Sync now, Rotate token and Unpair.
@@ -15,11 +15,14 @@ import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import {
   HELD_REASON_TERMS,
   INTEGRATIONS_HISTORY_GROUPS,
+  NODE_TERMS,
   SOURCE_KIND_TERMS,
   SOURCE_POLICY_TERMS,
   SOURCE_STATE_TERMS,
   TELECOM_TERMS,
   describeIntegrationChange,
+  nodeRoleTerm,
+  pinStateTerm,
   policyChangeNote,
   revisionLine,
   type SourcePolicy,
@@ -186,6 +189,21 @@ export function IntegrationsPage() {
                         <span className="block text-[12px] text-fg-muted">
                           <Explained term={SOURCE_KIND_TERMS[s.kind]} raw={s.kind} badge={false} /> {s.version}
                         </span>
+                        {s.ha && (
+                          <span className="mt-0.5 flex flex-wrap items-center gap-1">
+                            <TermBadge t={NODE_TERMS.ha} />
+                            {(s.nodes ?? [])
+                              .filter((n) => n.node)
+                              .map((n) => (
+                                <span key={n.node} className="inline-flex items-center gap-0.5 text-[11.5px]">
+                                  <span className="mono">{n.node}</span>
+                                  <TermBadge t={nodeRoleTerm(n.role)} />
+                                  {n.answering && <TermBadge t={NODE_TERMS.answering} />}
+                                </span>
+                              ))}
+                          </span>
+                        )}
+                        {(s.nodes ?? []).some((n) => n.pin_state === "mismatch") && <TermBadge t={pinStateTerm("mismatch")} className="mt-0.5" />}
                       </Td>
                       <Td>
                         <TermBadge t={SOURCE_STATE_TERMS[s.state]} />

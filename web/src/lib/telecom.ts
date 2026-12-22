@@ -14,6 +14,7 @@ import { zoneRow, type ToneTerm } from "./dnsreview.ts";
 
 export type SourceView = Schemas["SourceView"];
 export type SourceLinkStatus = Schemas["SourceLinkStatus"];
+export type SourceNode = Schemas["SourceNode"];
 export type TelecomView = Schemas["TelecomView"];
 export type SourceRecords = Schemas["SourceRecords"];
 export type RecordZone = Schemas["RecordZone"];
@@ -162,6 +163,63 @@ export const CONFLICT_TERMS = {
     help: "The pinned set's data differs from what the appliance generates now.",
   },
   same: { label: "same data", tone: "neutral", help: "The pinned set holds the data the appliance generates." },
+} satisfies Record<string, ToneTerm>;
+
+/** The roles of an appliance's node as EasyDNS last saw them (an HA pair
+ * has an active and a standby node; "" is a single core). */
+export const NODE_ROLE_TERMS: Record<string, ToneTerm> = {
+  active: { label: "active", tone: "ok", help: "The node that serves the core now: it answers the link." },
+  standby: {
+    label: "standby",
+    tone: "neutral",
+    help: "The pair's standby node: it refuses the link (503 ha.standby) and takes over when the active node fails.",
+  },
+  promoting: { label: "promoting", tone: "warn", help: "Becoming the active node: a failover or switchover is under way." },
+  demoting: { label: "demoting", tone: "warn", help: "Stepping down from active to standby." },
+  fault: { label: "fault", tone: "err", help: "The node reports a fault: it can't serve the core until it is repaired." },
+  unknown: { label: "unknown", tone: "neutral", help: "EasyDNS couldn't learn the node's role: it didn't answer (GET /ha/role)." },
+  "": { label: "single", tone: "neutral", help: "A single core, not an HA pair: it serves alone." },
+};
+
+/** nodeRoleTerm explains a role, also one this version doesn't know. */
+export function nodeRoleTerm(role: string): ToneTerm {
+  return NODE_ROLE_TERMS[role] ?? { label: role, tone: "neutral", help: "The node's role as it reports it." };
+}
+
+/** Whether a node's certificate was checked against the CA pinned for it. */
+export const PIN_STATE_TERMS: Record<string, ToneTerm> = {
+  verified: { label: "verified", tone: "ok", help: "Its TLS certificate chains to the CA pinned for it." },
+  mismatch: {
+    label: "mismatch",
+    tone: "err",
+    help: "Refused: its certificate doesn't chain to the CA the pair vouched for. EasyDNS doesn't talk to it until it does.",
+  },
+  unknown: { label: "not checked", tone: "neutral", help: "Not contacted yet: its certificate hasn't been checked." },
+};
+
+/** pinStateTerm explains a pin state, also one this version doesn't know. */
+export function pinStateTerm(s: string): ToneTerm {
+  return PIN_STATE_TERMS[s] ?? { label: s || "unknown", tone: "neutral", help: "The node's certificate check, as EasyDNS last made it." };
+}
+
+/** The words of an appliance's nodes. */
+export const NODE_TERMS = {
+  answering: {
+    label: "answering",
+    tone: "accent",
+    help: "The node the link follows now: EasyDNS fetches the DNS manifest and the heartbeat from it.",
+  },
+  paired: { label: "paired address", tone: "neutral", help: "The address the pairing link named." },
+  ha: {
+    label: "HA pair",
+    tone: "info",
+    help: "An active/standby pair: EasyDNS follows the node that answers and probes the other's role, so a failover keeps the link.",
+  },
+  resync: {
+    label: "full resync",
+    tone: "warn",
+    help: "EasyDNS read the core's whole manifest again, for example after a failover when the revision went backwards or the content changed under the same revision.",
+  },
 } satisfies Record<string, ToneTerm>;
 
 /** The appliance's own link states (GET /sources/{id}/status, and
