@@ -248,6 +248,9 @@ run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/system
 run install -d -m 0750 -o root -g easydns /etc/easydns
 run install -d -m 0700 /etc/easydns/credentials
 run install -d -m 0750 -o easydns -g easydns /var/lib/easydns
+# HA state: root's (the controller, the agent), plus the standby render's
+# request and report, which easydns-api writes (sticky: each keeps its own).
+run install -d -m 1770 -o root -g easydns /var/lib/easydns/ha
 if [ ! -f "$CONF" ]; then
 	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easydns.yaml" >"$CONF.new"
 	chown root:easydns "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"

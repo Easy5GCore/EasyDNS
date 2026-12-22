@@ -161,6 +161,8 @@ func (s *Server) haPairRoutes(mux *http.ServeMux) {
 	hapLogger = func(msg string, kv ...any) { s.log.Warn(msg, kv...) }
 	mux.HandleFunc("GET /v1/ha/node", s.handleHANode)
 	mux.HandleFunc("GET /v1/ha/endpoint-key", s.handleHAEndpointKey)
+	mux.HandleFunc("GET /v1/ha/standby-render/token", s.handleHAStandbyRenderToken)
+	mux.HandleFunc("POST /v1/ha/standby-render", s.handleHAStandbyRender)
 	mux.HandleFunc("GET /v1/ha/pair", s.handleHAPairing)
 	mux.HandleFunc("POST /v1/ha/pair/offer", s.handleHAOfferCreate)
 	mux.HandleFunc("DELETE /v1/ha/pair/offer", s.handleHAOfferCancel)

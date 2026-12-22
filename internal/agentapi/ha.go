@@ -326,3 +326,25 @@ func (c *Client) HAEndpointKey(ctx context.Context) ([]byte, error) {
 	}
 	return hex.DecodeString(out.Key)
 }
+
+// HAStandbyRenderToken is the standby render token (hex), derived from the
+// pair key (hapeer.DeriveToken). Never log it.
+type HAStandbyRenderToken struct {
+	Token string `json:"token"`
+}
+
+// HAStandbyRenderToken reads the standby render token; a node that is not
+// paired answers an error with the code not_paired.
+func (c *Client) HAStandbyRenderToken(ctx context.Context) (string, error) {
+	var out HAStandbyRenderToken
+	if err := c.do(ctx, http.MethodGet, "/v1/ha/standby-render/token", nil, &out); err != nil {
+		return "", err
+	}
+	return out.Token, nil
+}
+
+// HAStandbyRender runs the standby render unit now (after a render that is
+// running ends); it does not wait for the render.
+func (c *Client) HAStandbyRender(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/ha/standby-render", struct{}{}, nil)
+}
