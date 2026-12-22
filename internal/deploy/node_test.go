@@ -366,8 +366,16 @@ func TestPromotionOfALivePrimary(t *testing.T) {
 	if j := a.wait(t, id); j.Status != jobs.StatusSucceeded {
 		t.Fatalf("promotion: %s %s", j.Status, j.Error)
 	}
-	if staged := a.agent.staged[len(a.agent.staged)-1]; len(staged.Fresh) != 0 {
+	staged := a.agent.staged[len(a.agent.staged)-1]
+	if len(staged.Fresh) != 0 {
 		t.Errorf("fresh %q", staged.Fresh)
+	}
+	// The dynamic zone's journal may hold updates: named serves a serial
+	// above its file's, which the verification accepts.
+	for _, z := range staged.Zones {
+		if z.Path == pairDynamic && !z.Signed {
+			t.Errorf("the dynamic zone must be allowed a higher serial: %+v", z)
+		}
 	}
 	if a.agent.files[pairDynamic] != dynFile {
 		t.Errorf("the dynamic zone was replaced: %q", a.agent.files[pairDynamic])

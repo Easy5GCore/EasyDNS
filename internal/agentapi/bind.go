@@ -41,7 +41,8 @@ type BindZone struct {
 	// Redirect zones answer instead of NXDOMAIN: verified with rndc only.
 	Redirect bool `json:"redirect,omitempty"`
 	// Signed zones (DNSSEC, inline signing) may serve a serial above the
-	// file's: named increments the signed copy's.
+	// file's: named increments the signed copy's. A dynamic zone is marked
+	// too: its journal holds the updates since its file.
 	Signed bool `json:"signed,omitempty"`
 }
 

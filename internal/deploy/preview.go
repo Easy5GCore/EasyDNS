@@ -419,9 +419,10 @@ func (p *Provisioner) plan(ctx context.Context, target dnsplan.Plan, st stored, 
 			taken := o.takeover != nil && slices.Contains(o.takeover.paths, path)
 			c.zones = append(c.zones, agentapi.BindZone{Zone: z.Zone, View: z.View, Path: z.Path, Serial: z.Serial,
 				Changed: pf.Status != StatusUnchanged, Dynamic: dynamicZone(zone), Redirect: zone != nil && zone.Type == dnsplan.ZoneRedirect,
-				// A taken-over zone may serve above its file's serial (named
-				// signs it, or takes updates, from the moment it loads).
-				Signed: signedZone(zone) || taken})
+				// A signed zone, a dynamic zone (its journal: the updates
+				// since its file) and a taken-over zone may serve above
+				// their file's serial.
+				Signed: signedZone(zone) || taken || (zone != nil && dynamicIn(target, zone, z.View))})
 			if z.Changed {
 				pv.Serials = append(pv.Serials, SerialBump{Zone: z.Zone, View: z.View, Path: z.Path, From: priorSerial[z.Path], To: z.Serial})
 			}
