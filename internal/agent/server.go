@@ -104,6 +104,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)
 	mux.HandleFunc("POST /v1/host/reboot", s.handleReboot)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
+	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
 	s.bindRoutes(mux)
 	s.lookupRoutes(mux)

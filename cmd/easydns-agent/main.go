@@ -34,6 +34,14 @@ func main() {
 	case "net-guard":
 		exitOn(agent.NetGuardCommand())
 		return
+	case "ha":
+		// The high-availability controller (easydns-ha.service) and the
+		// pairing commands: root, on a node of a pair; the controller exits
+		// at once on a single node.
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		exitOn(haCommand(ctx, flag.Args()[1:]))
+		return
 	}
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
@@ -72,6 +80,8 @@ func run(cfgPath, serviceUser string) error {
 	defer stop()
 	log.Info("starting", "version", version.Version, "socket", cfg.Agent.Socket, "allowed_uids", uids)
 	srv := agent.New(log, uids)
+	agent.HAPairEnv = haPairEnv(cfg, log)
+	agent.HAGUIPort = guiPort(cfg.HTTP.Listen)
 	// Full backups and restores (ADR-0032).
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {

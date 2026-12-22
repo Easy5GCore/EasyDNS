@@ -60,6 +60,11 @@ func LoadKEK(credName, file string) ([]byte, error) {
 	return parseKey(b)
 }
 
+// ParseKEK parses a KEK as LoadKEK does (raw or hex), for a key read from
+// elsewhere (the high-availability controller unseals the installer's
+// credential itself).
+func ParseKEK(b []byte) ([]byte, error) { return parseKey(b) }
+
 func parseKey(b []byte) ([]byte, error) {
 	if len(b) == keyLen {
 		return b, nil
