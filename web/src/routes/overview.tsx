@@ -16,11 +16,16 @@ import { useServices } from "@/routes/services";
 import { useDnsStatus } from "@/components/dns/useDnsDraft";
 import { DnsServerCard } from "@/components/dns/review/DnsServerCard";
 import { SetupHero } from "@/components/dns/wizard/SetupHero";
+import { ManagedHero } from "@/components/owner/Managed";
+import { useOwner } from "@/components/owner/useOwner";
+import { onManagedPath } from "@/lib/owner";
 
 export function OverviewPage() {
   const can = useCan();
   const dnsRead = can("dns.read");
   const dns = useDnsStatus(10_000, dnsRead);
+  // On the managed path the core sets the server up: no DNS setup hero.
+  const managed = onManagedPath(useOwner().data);
   return (
     <Page>
       <PageHeader
@@ -29,7 +34,7 @@ export function OverviewPage() {
         description="This appliance at a glance: the DNS server, the host, the services EasyDNS manages, and the latest jobs and configuration changes."
       />
       <OSUpdatesBanner />
-      {dnsRead && dns.data && !dns.data.deployed && <SetupHero canOpen={dnsRead} />}
+      {dnsRead && dns.data && !dns.data.deployed && (managed ? <ManagedHero /> : <SetupHero canOpen={dnsRead} />)}
       {dnsRead && <DnsServerCard status={dns.data} error={dns.error} />}
       <HostCard />
       {can("services.read") && <ServicesCard />}

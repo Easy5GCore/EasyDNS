@@ -9,6 +9,7 @@ import (
 
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
 )
 
@@ -148,6 +149,9 @@ func (s *Server) registerSources() {
 			if _, err := require(ctx, auth.PermSourcesWrite); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
+				return nil, err
+			}
 			if err := s.sourcesReady(); err != nil {
 				return nil, err
 			}
@@ -167,6 +171,9 @@ func (s *Server) registerSources() {
 			if _, err := require(ctx, auth.PermSourcesWrite); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
+				return nil, err
+			}
 			if err := s.sourcesReady(); err != nil {
 				return nil, err
 			}
@@ -182,6 +189,9 @@ func (s *Server) registerSources() {
 		Description: "The appliance issues a new token (its old one works 10 more minutes there); the new one replaces it in the secret store."},
 		func(ctx context.Context, in *sourcePath) (*struct{ Body sources.SourceView }, error) {
 			if _, err := require(ctx, auth.PermSourcesWrite); err != nil {
+				return nil, err
+			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
 				return nil, err
 			}
 			if err := s.sourcesReady(); err != nil {
@@ -221,6 +231,9 @@ func (s *Server) registerSources() {
 		Summary: "Set an appliance's deploy policy (auto or hold)", Description: "Switching to auto lets a held change through unless it conflicts."},
 		func(ctx context.Context, in *policyIn) (*struct{ Body sources.SourceView }, error) {
 			if _, err := require(ctx, auth.PermSourcesWrite); err != nil {
+				return nil, err
+			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
 				return nil, err
 			}
 			if err := s.sourcesReady(); err != nil {
@@ -264,6 +277,9 @@ func (s *Server) registerSources() {
 			if _, err := require(ctx, auth.PermDNSDeploy); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
+				return nil, err
+			}
 			if err := s.sourcesReady(); err != nil {
 				return nil, err
 			}
@@ -287,6 +303,9 @@ func (s *Server) registerSources() {
 				return nil, err
 			}
 			if _, err := require(ctx, auth.PermDNSDeploy); err != nil {
+				return nil, err
+			}
+			if err := ownedCheck(ctx, owner.AreaSources); err != nil {
 				return nil, err
 			}
 			if err := s.sourcesReady(); err != nil {

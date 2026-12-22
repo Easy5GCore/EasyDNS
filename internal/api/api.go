@@ -32,6 +32,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
@@ -64,6 +65,9 @@ type Deps struct {
 	// Sources pairs appliances and syncs their telecom records (nil: the
 	// /sources and /telecom operations answer 503).
 	Sources *sources.Service
+	// Owner is the EasyOpen5GS ownership (nil: the /owner operations
+	// answer 503 and nothing is owned).
+	Owner *owner.Service
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
 	Log     *slog.Logger
@@ -223,6 +227,7 @@ func (s *Server) handler() http.Handler {
 
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.Use(s.authenticate)
+		ar.Use(s.withOwner)
 		ar.Use(s.csrf)
 		ar.Use(compressConfig)
 		ar.Get("/ws", s.serveWS)
@@ -271,6 +276,14 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
 				return "Backup" + name
 			}
+			// Ownership: OwnerStatus, OwnerRecord...; the claim protocol's
+			// ClaimHello, ClaimOwner...
+			if strings.HasSuffix(t.PkgPath(), "/internal/owner") && !strings.HasPrefix(name, "Owner") {
+				return "Owner" + name
+			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/ownerclaim") && !strings.HasPrefix(name, "Claim") {
+				return "Claim" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
@@ -301,6 +314,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHA()
 		s.registerHAEndpoint()
 		s.registerHAStandbyRender()
+		s.registerOwner()
 	})
 
 	// Grafana: the EasyDNS session, no CSRF token (Grafana's frontend

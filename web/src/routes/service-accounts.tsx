@@ -36,6 +36,7 @@ import {
   Th,
   Tip,
 } from "@/components/ui";
+import { useOwner } from "@/components/owner/useOwner";
 
 type Account = Schemas["ServiceAccount"];
 type Token = Schemas["APIToken"];
@@ -56,6 +57,8 @@ export function ServiceAccountsPage() {
   const [del, setDel] = useState<Account>();
   const [history, setHistory] = useState(false);
   const [folded, setFolded] = useState<Record<number, boolean>>({});
+  // The EasyOpen5GS owner's account: only the core changes it (409 here).
+  const owner = useOwner().data?.owner;
 
   const toggle = useMutation({
     mutationFn: (a: Account) => unwrap(api.PATCH("/service-accounts/{id}", { params: { path: { id: a.id } }, body: { disabled: !a.disabled } })),
@@ -127,6 +130,7 @@ export function ServiceAccountsPage() {
                 const active = a.tokens.filter((t) => tokenState(t).word === "active" || tokenState(t).word === "expiring");
                 const last = a.tokens.filter((t) => t.last_used_at).sort((x, y) => (y.last_used_at! > x.last_used_at! ? 1 : -1))[0];
                 const open = !folded[a.id];
+                const locked = owner?.account_id === a.id;
                 return (
                   <Fragment key={a.id}>
                     <tr className="hover:bg-surface-2/60" data-account={a.name}>
@@ -143,6 +147,13 @@ export function ServiceAccountsPage() {
                       <Td>
                         <p className="mono font-medium">{a.name}</p>
                         {a.description && <p className="text-[12px] text-fg-muted">{a.description}</p>}
+                        {locked && (
+                          <Tip content={`The owner token's account: EasyOpen5GS ${owner?.name} owns this server. Only the core changes, rotates or ends it (Integrations → Appliances).`}>
+                            <span>
+                              <Badge tone="accent">EasyOpen5GS owner</Badge>
+                            </span>
+                          </Tip>
+                        )}
                       </Td>
                       <Td>
                         <div className="flex flex-wrap gap-1">
@@ -200,17 +211,17 @@ export function ServiceAccountsPage() {
                             </Button>
                           }
                         >
-                          <MenuItem onSelect={() => setIssue(a)} disabled={a.disabled}>
+                          <MenuItem onSelect={() => setIssue(a)} disabled={a.disabled || locked}>
                             <KeyRound className="size-3.5" /> Issue token
                           </MenuItem>
-                          <MenuItem onSelect={() => setEdit({ account: a })}>
+                          <MenuItem onSelect={() => setEdit({ account: a })} disabled={locked}>
                             <Pencil className="size-3.5" /> Edit description and roles
                           </MenuItem>
-                          <MenuItem onSelect={() => toggle.mutate(a)}>
+                          <MenuItem onSelect={() => toggle.mutate(a)} disabled={locked}>
                             <Power className="size-3.5" /> {a.disabled ? "Enable" : "Disable"}
                           </MenuItem>
                           <MenuSeparator />
-                          <MenuItem danger onSelect={() => setDel(a)}>
+                          <MenuItem danger onSelect={() => setDel(a)} disabled={locked}>
                             <Trash2 className="size-3.5" /> Delete
                           </MenuItem>
                         </Menu>
@@ -221,6 +232,7 @@ export function ServiceAccountsPage() {
                         <td colSpan={8} className="border-b border-line bg-surface-2/40 px-3 py-2.5">
                           <TokensTable
                             account={a}
+                            locked={locked}
                             onRotate={(t) => setRotate({ account: a, token: t })}
                             onRevoke={(t) => setRevoke({ account: a, token: t })}
                             onIssue={() => setIssue(a)}
@@ -276,12 +288,25 @@ export function ServiceAccountsPage() {
   );
 }
 
-function TokensTable({ account: a, onRotate, onRevoke, onIssue }: { account: Account; onRotate: (t: Token) => void; onRevoke: (t: Token) => void; onIssue: () => void }) {
+function TokensTable({
+  account: a,
+  locked = false,
+  onRotate,
+  onRevoke,
+  onIssue,
+}: {
+  account: Account;
+  /** The EasyOpen5GS owner's account: its token is the core's to change. */
+  locked?: boolean;
+  onRotate: (t: Token) => void;
+  onRevoke: (t: Token) => void;
+  onIssue: () => void;
+}) {
   if (a.tokens.length === 0) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-fg-muted">
         <span>No tokens: the account can't call the API yet.</span>
-        {!a.disabled && (
+        {!a.disabled && !locked && (
           <Button size="sm" onClick={onIssue}>
             <KeyRound className="size-3.5" /> Issue token
           </Button>
@@ -357,7 +382,7 @@ function TokensTable({ account: a, onRotate, onRevoke, onIssue }: { account: Acc
                   </Tip>
                 </Td>
                 <Td className="text-right whitespace-nowrap">
-                  {live && (
+                  {live && !locked && (
                     <>
                       <Button variant="ghost" size="sm" onClick={() => onRotate(t)} aria-label={`Rotate ${t.name} (edns_${t.prefix})`}>
                         <RefreshCw className="size-3.5" /> Rotate

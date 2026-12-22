@@ -42,6 +42,7 @@ import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { groupComponents } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
+import { ManagedBadge } from "@/components/owner/Managed";
 
 type NavItem = {
   to: string;
@@ -648,6 +649,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Badge tone="err">database unreachable</Badge>
             )}
             {sys?.agent_error && <Badge tone="err">agent unreachable</Badge>}
+            <ManagedBadge />
           </div>
           <div className="flex-1" />
           <SocketStatus />

@@ -9,6 +9,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/settingsver"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -79,7 +80,8 @@ func (s *Server) registerHistory() {
 				return nil, s.historyErr(err)
 			}
 			return &struct{ Body HistoryList }{Body: HistoryList{Kind: in.Kind, Title: historyTitles[in.Kind], Versions: vs,
-				CanRollback: historyCan(p, in.Kind), Confirm: in.Kind == histNetwork}}, nil
+				CanRollback: historyCan(p, in.Kind) && (in.Kind != histNetwork || ownedCheck(ctx, owner.AreaNetwork) == nil),
+				Confirm:     in.Kind == histNetwork}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getHistoryVersion", Method: http.MethodGet, Path: "/history/{kind}/versions/{id}",

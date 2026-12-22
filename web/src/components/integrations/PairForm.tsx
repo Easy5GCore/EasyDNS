@@ -29,7 +29,9 @@ export function PairForm({
   /** After each appliance paired. */
   onPaired?: (s: SourceView) => void;
 }) {
-  const access = useSourcesAccess();
+  const sa = useSourcesAccess();
+  // While a core owns the node, pairing is its job.
+  const access = { ...sa, write: sa.write && !sa.managed };
   const refresh = useRefreshTelecom();
   const [text, setText] = useState("");
   const [policy, setPolicy] = useState<SourcePolicy>("auto");
@@ -114,12 +116,12 @@ export function PairForm({
           size="sm"
           loading={busy}
           disabled={!access.write || links.length === 0 || bad.length > 0}
-          title={!access.write ? "Pairing needs the sources.write permission." : bad.length ? "Fix the links above first." : undefined}
+          title={!access.write ? sa.managed || "Pairing needs the sources.write permission." : bad.length ? "Fix the links above first." : undefined}
           onClick={() => void pair()}
         >
           {links.length > 1 ? `Pair ${links.length} appliances` : "Pair"}
         </Button>
-        {!access.write && <span className="text-[12px] text-fg-muted">Pairing needs the sources.write permission.</span>}
+        {!access.write && <span className="text-[12px] text-fg-muted">{sa.managed || "Pairing needs the sources.write permission."}</span>}
       </div>
       {outcomes.length > 0 && (
         <ul className="space-y-1.5 rounded-md border border-line px-3 py-2 text-[12.5px]">

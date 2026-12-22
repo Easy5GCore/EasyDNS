@@ -15,6 +15,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/settingsver"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -190,13 +191,21 @@ func historyRead(ctx context.Context, kind string) (*auth.Principal, error) {
 }
 
 // historyWrite checks the caller may roll a history back: the permission
-// that saving those settings needs.
+// that saving those settings needs (and, for the network of a node an
+// EasyOpen5GS core owns, the owner token).
 func historyWrite(ctx context.Context, kind string) (*auth.Principal, error) {
 	switch kind {
 	case histCore:
 		return require(ctx, auth.PermDNSDeploy)
 	case histNetwork:
-		return require(ctx, auth.PermNetworkWrite)
+		p, err := require(ctx, auth.PermNetworkWrite)
+		if err != nil {
+			return nil, err
+		}
+		if err := ownedCheck(ctx, owner.AreaNetwork); err != nil {
+			return nil, err
+		}
+		return p, nil
 	case histLogShip:
 		return require(ctx, auth.PermSystemWrite)
 	case histAuth:

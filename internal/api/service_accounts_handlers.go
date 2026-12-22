@@ -89,6 +89,9 @@ func (s *Server) registerServiceAccounts() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			a, err := s.serviceAccount(ctx, in.ID)
 			if err != nil {
 				return nil, err
@@ -110,6 +113,9 @@ func (s *Server) registerServiceAccounts() {
 			"auth.token_revoked) without revoking them: disabled=false makes them work again. 422 for an unknown role; 404 for an unknown account."},
 		func(ctx context.Context, in *patchIn) (*struct{ Body *auth.ServiceAccount }, error) {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
+				return nil, err
+			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			a, err := s.serviceAccount(ctx, in.ID)
@@ -151,6 +157,9 @@ func (s *Server) registerServiceAccounts() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			a, err := s.serviceAccount(ctx, in.ID)
 			if err != nil {
 				return nil, err
@@ -176,6 +185,9 @@ func (s *Server) registerServiceAccounts() {
 		Summary: "Revoke a service account's token", Description: "204: the token stops working at once (its next call gets 401 auth.token_revoked). 404 for an unknown account or token.", DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *tokenPath) (*struct{}, error) {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
+				return nil, err
+			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			if _, err := s.serviceAccount(ctx, in.ID); err != nil {
@@ -210,6 +222,9 @@ func (s *Server) registerServiceAccounts() {
 		DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *rotateIn) (*rotateOut, error) {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
+				return nil, err
+			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			a, err := s.serviceAccount(ctx, in.ID)

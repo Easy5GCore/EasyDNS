@@ -13,6 +13,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/owner"
 )
 
 func netErr(err error) error {
@@ -90,6 +91,9 @@ func (s *Server) registerNetwork() {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaNetwork); err != nil {
+				return nil, err
+			}
 			in.Body.Model.Normalize()
 			if err := s.requireAdvanced(ctx, in.Body.Model); err != nil {
 				return nil, err
@@ -117,6 +121,9 @@ func (s *Server) registerNetwork() {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaNetwork); err != nil {
+				return nil, err
+			}
 			if err := svc.DismissRestored(ctx); err != nil {
 				return nil, s.internal(err)
 			}
@@ -129,6 +136,9 @@ func (s *Server) registerNetwork() {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err
 			}
+			if err := ownedCheck(ctx, owner.AreaNetwork); err != nil {
+				return nil, err
+			}
 			t, err := svc.Confirm(ctx, in.ID, actorOf(ctx))
 			if err != nil {
 				return nil, netErr(err)
@@ -139,6 +149,9 @@ func (s *Server) registerNetwork() {
 	huma.Register(s.api, huma.Operation{OperationID: "revertNetwork", Method: http.MethodPost, Path: "/network/transactions/{id}/revert", Summary: "Revert a pending network change now", Tags: tags},
 		func(ctx context.Context, in *txPath) (*struct{ Body network.Tx }, error) {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
+				return nil, err
+			}
+			if err := ownedCheck(ctx, owner.AreaNetwork); err != nil {
 				return nil, err
 			}
 			t, err := svc.Revert(ctx, in.ID, actorOf(ctx))

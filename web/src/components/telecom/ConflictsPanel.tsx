@@ -15,6 +15,7 @@ import { Explained } from "@/components/dns/parts";
 import { TermBadge } from "@/components/dns/review/parts";
 import { useDnsAccess } from "@/components/dns/useDnsDraft";
 import { problemOf, useRefreshTelecom } from "@/components/integrations/common";
+import { useOwnedNote } from "@/components/owner/useOwner";
 
 type Ask = { c: ConflictView; o: KeepOption };
 
@@ -104,7 +105,7 @@ function ConflictCard({ c, names, blocked, onAsk }: { c: ConflictView; names: Re
 export function ConflictsPanel({ v, onJob }: { v: TelecomView; onJob: (job: number, what: string) => void }) {
   const dns = useDnsAccess();
   const refresh = useRefreshTelecom();
-  const blocked = resolveBlocked(dns);
+  const blocked = useOwnedNote("sources") || resolveBlocked(dns);
   const names = sourceNames(v);
   const [ask, setAsk] = useState<Ask>();
   const resolve = useMutation({

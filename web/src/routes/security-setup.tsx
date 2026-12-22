@@ -1,14 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { api } from "@/lib/api";
+import { MANAGED_SETUP_FLAG } from "@/lib/owner";
 import { fetchMe, meKey, useLogout, useMe } from "@/lib/auth";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { AuthenticatorAppCard, PasskeysCard } from "@/components/security";
 import { Button } from "@/components/ui";
 
-/** firstPage is where a user goes once signed in: the DNS setup while no
- * DNS configuration is deployed (GET /dns/status), else the Overview. */
+/** firstPage is where a user goes once signed in: the owner code on a
+ * first run that chose the managed path, the DNS setup while no DNS
+ * configuration is deployed (GET /dns/status), else the Overview. */
 async function firstPage(perms: readonly string[] | null | undefined): Promise<string> {
+  if (sessionStorage.getItem(MANAGED_SETUP_FLAG) === "1") return "/integrations";
   if (!perms?.includes("dns.read")) return "/";
   try {
     const { data, response } = await api.GET("/dns/status");

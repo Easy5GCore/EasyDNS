@@ -46,6 +46,10 @@ Commands:
   routing disable                 stop dynamic routing (FRR) now and turn it off in the
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
+  owner status                    show who owns this node (EasyOpen5GS) and its owner code
+  owner release [--confirm NAME]  end the ownership by EasyOpen5GS here (emergency): the owner
+                                  record and its service account and token go, every setting
+                                  stays; the core is not told (release it there too)
   kek generate                    print a new random key-encryption key (hex)
   backup create [--include-history] [--passphrase-file FILE | --recipient AGE1KEY]
                                   make a full backup (stored in /var/lib/easydns-backups)
@@ -140,6 +144,8 @@ func run(cfgPath string, args []string) error {
 		return fmt.Errorf("audit chain broken at record %d: %s", res.BrokenAt, res.Reason)
 	case "user":
 		return userCmd(ctx, cfg, d, args[1:])
+	case "owner":
+		return ownerCmd(ctx, cfg, d, args[1:])
 	case "routing":
 		if len(args) < 2 || args[1] != "disable" {
 			return errors.New("usage: easydnsctl routing disable")
