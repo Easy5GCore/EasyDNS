@@ -4233,6 +4233,9 @@
           "address": {
             "type": "string"
           },
+          "node": {
+            "type": "string"
+          },
           "port": {
             "format": "int64",
             "type": "integer"
@@ -5159,6 +5162,22 @@
         },
         "required": [
           "iterations"
+        ],
+        "type": "object"
+      },
+      "NameServer": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "node"
         ],
         "type": "object"
       },
@@ -10519,6 +10538,12 @@
           },
           "logging": {
             "$ref": "#/components/schemas/Logging"
+          },
+          "name_servers": {
+            "items": {
+              "$ref": "#/components/schemas/NameServer"
+            },
+            "type": "array"
           },
           "notify": {
             "type": "string"
