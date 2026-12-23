@@ -44,6 +44,8 @@ type fakeCore struct {
 	peer       Peer
 	unpaired   bool
 	usedTokens map[string]bool
+	// cluster is the optional cluster field of GET /link/dns's 200 answer.
+	cluster map[string]any
 }
 
 type poll struct {
@@ -223,7 +225,14 @@ func (c *fakeCore) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		c.polls = append(c.polls, poll{ifNoneMatch: inm, wait: wait, status: st})
 		c.manifest["revision"] = c.rev
-		body, _ := json.Marshal(c.manifest)
+		out := make(map[string]any, len(c.manifest)+1)
+		for k, v := range c.manifest {
+			out[k] = v
+		}
+		if c.cluster != nil {
+			out["cluster"] = c.cluster
+		}
+		body, _ := json.Marshal(out)
 		c.mu.Unlock()
 		w.Header().Set("ETag", cur)
 		w.WriteHeader(st)

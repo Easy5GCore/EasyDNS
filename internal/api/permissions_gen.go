@@ -67,6 +67,8 @@ var operationAuth = map[string]opAuth{
 	"getDNSPlan":                  {Permissions: []string{"dns.read"}},
 	"getDNSStatus":                {Permissions: []string{"dns.read"}},
 	"getDraft":                    {Permissions: []string{"config.read"}},
+	"getHACluster":                {Permissions: []string{"ha.read"}},
+	"getHAClusterReport":          {Public: true},
 	"getHAEndpoint":               {Public: true},
 	"getHAOperation":              {Permissions: []string{"ha.read"}},
 	"getHAPairing":                {Permissions: []string{"ha.read"}},
