@@ -18,7 +18,8 @@
 # change that turns dynamic routing on or off.
 #
 # Usage: sudo packaging/observability/install-observability.sh
-# Safe to run again: it installs what is missing and restarts the services.
+# Safe to run again: it installs what is missing and restarts only the
+# services whose package or configuration changed (or that aren't running).
 set -euo pipefail
 
 GRAFANA_MAJOR="13"
@@ -48,6 +49,35 @@ say() { echo "install-observability: $*"; }
 ls "$DASHBOARDS"/*.json >/dev/null 2>&1 || die "missing the dashboards in $DASHBOARDS"
 
 export DEBIAN_FRONTEND=noninteractive
+
+# --- What each service runs from ----------------------------------------------
+# A service is restarted at the end only if its package, its configuration
+# or (Grafana) its provisioning changed in this run, or if it isn't running:
+# an upgrade that changes nothing of the stack restarts nothing.
+inputs() {
+	local u="$1" p files=()
+	case "$u" in
+	prometheus) p=prometheus files=(/etc/default/prometheus /etc/prometheus/prometheus.yml) ;;
+	prometheus-node-exporter) p=prometheus-node-exporter files=(/etc/default/prometheus-node-exporter) ;;
+	prometheus-bind-exporter) p=prometheus-bind-exporter files=(/etc/default/prometheus-bind-exporter) ;;
+	grafana-server) p=grafana files=(/etc/grafana/grafana.ini) ;;
+	esac
+	{
+		dpkg-query -W -f='${Version}' "$p" 2>/dev/null || echo none
+		for f in "${files[@]}"; do
+			echo "$f"
+			cat "$f" 2>/dev/null || echo missing
+		done
+		if [ "$u" = grafana-server ]; then
+			find /etc/grafana/provisioning /etc/grafana/dashboards/easydns -type f -print0 2>/dev/null |
+				sort -z | xargs -0r sha256sum 2>/dev/null || true
+		fi
+	} | sha256sum | cut -d' ' -f1
+}
+declare -A before
+for u in "${UNITS[@]}"; do
+	before[$u]="$(inputs "$u")"
+done
 
 # --- Keep packages from starting their daemons while installing ----------
 # deb-systemd-invoke and invoke-rc.d honour policy-rc.d; exit 101 means
@@ -207,7 +237,12 @@ trap - EXIT
 systemctl daemon-reload
 for u in "${UNITS[@]}"; do
 	systemctl enable --quiet "$u.service"
-	systemctl restart "$u.service"
+	if [ "$(inputs "$u")" != "${before[$u]}" ] || ! systemctl is-active --quiet "$u.service"; then
+		systemctl restart "$u.service"
+		say "$u: restarted"
+	else
+		say "$u: unchanged, not restarted"
+	fi
 done
 
 ok=0
