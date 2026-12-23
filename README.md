@@ -90,25 +90,35 @@ GUI or the command line.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph CORE["EasyOpen5GS"]
-    OWN["Owner: claims, pushes network,<br/>forms the DNS pair, runs the handover"]
-  end
-  subgraph DNS["EasyDNS pair"]
-    A["Node a (ns1)<br/>named · API · agent"]
-    B["Node b (ns2)<br/>named · API · agent"]
-  end
-  CLIENTS["Phones, core, IMS, ePDG<br/>resolvers"]
-  ROUTER["Your routers<br/>(OSPF)"]
+EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
+for the [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core,
+[EasyIMS](https://github.com/Easy5GCore/EasyIMS), the ePDG for Wi-Fi calling
+([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and EasyDNS. Every EasyCore repository
+shows the same two HA diagrams.
 
-  OWN -- "owner token<br/>HTTPS 8443" --> A
-  OWN -- "owner token<br/>HTTPS 8443" --> B
-  A <-- "ha0 WireGuard UDP 51844<br/>heartbeat UDP 7843" --> B
-  A -- "OSPF: ns1 + floating /32s (when active)" --> ROUTER
-  B -- "OSPF: ns2 /32 (+ floating when active)" --> ROUTER
-  CLIENTS -- "DNS 53: ns1, ns2 or floating" --> ROUTER
-```
+**HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF. ns1 and ns2
+answer on their own loopbacks, and the authoritative and recursive /32s float on the active node. The
+core owns the pair and feeds it its records over HTTPS 8443.
+
+![HA L3 logical: four active/standby pairs, OSPF for every service /32, the core owning the EasyDNS pair](docs/images/architecture/ha-l3-logical.png)
+
+**HA, L3 physical.** Every host has a management NIC and a transit NIC.
+
+![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
+
+**Standalone.** A single EasyDNS server, in L3 (service /32s over OSPF) or L2 (static service
+addresses on the host's subnet, with the router as gateway). The rest of the stack is drawn as
+external boxes. Select an image to see it at full size.
+
+| L3 | L2 |
+|---|---|
+| ![EasyDNS standalone L3 logical](docs/images/architecture/standalone-l3-logical.png)<br>**L3 logical** | ![EasyDNS standalone L2 logical](docs/images/architecture/standalone-l2-logical.png)<br>**L2 logical** |
+| ![EasyDNS standalone L3 physical](docs/images/architecture/standalone-l3-physical.png)<br>**L3 physical** | ![EasyDNS standalone L2 physical](docs/images/architecture/standalone-l2-physical.png)<br>**L2 physical** |
+
+The diagrams are generated and checked in
+[EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/diagrams/README.md). The full
+design is in its
+[reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md).
 
 `easydns-api` serves the GUI and the REST API and runs unprivileged. `easydns-agent` is a small
 privileged agent on a Unix socket: it writes only allow-listed files and controls only allow-listed
