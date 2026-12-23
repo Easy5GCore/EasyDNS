@@ -164,7 +164,9 @@ before the core claims them.
 
 ## Step 3: let EasyOpen5GS claim the servers and form the pair
 
-Paste **code A and code B** into EasyOpen5GS. Nothing else is done on the EasyDNS servers. The core
+In EasyOpen5GS open the **IMS & Voice** page, choose **Pair with EasyDNS**, and paste the codes into
+the owner-code dialog: **EasyDNS A** takes code A and **EasyDNS B** takes code B (a single core
+shows one box instead, for a single EasyDNS). Nothing else is done on the EasyDNS servers. The core
 then, in this order (the calls are in [EasyOpen5GS ownership](easyopen5gs-ownership.md#the-orchestration-step-by-step)):
 
 1. **Claims each node.** It connects to each address pinned to the certificate fingerprint in the
@@ -180,15 +182,20 @@ then, in this order (the calls are in [EasyOpen5GS ownership](easyopen5gs-owners
 4. **Registers itself as a DNS source**, approves deployments, and runs the handover from the core's
    local BIND to EasyDNS (one confirmation on the core, with automatic rollback).
 
-Follow it on either server: **System → High availability** shows the pairing's steps. When it is
+Follow the progress in EasyOpen5GS, in the **EasyDNS Servers** card of the IMS & Voice page, or on
+either EasyDNS server: **System → High availability** shows the pairing's steps. When it is
 done, go to [Verify the pair](#verify-the-pair). While a core owns the nodes, the HA, network and
 appliance pages are read-only on EasyDNS: change them in the core. Releasing ownership from the core
 (or `sudo easydnsctl owner release` on a node, in an emergency) leaves the pair running with every
 setting intact.
 
-Where in EasyOpen5GS you paste the codes, and how that product shows the progress, is documented in
-EasyOpen5GS's own guides. The EasyDNS side of the contract is fixed and is described in
-[EasyOpen5GS ownership](easyopen5gs-ownership.md).
+When it is done, **Integrations → Appliances** on the EasyDNS nodes shows the owning core, its owned
+areas and the linked core source, and **Telecom DNS** lists the core's zones and records. The EasyDNS
+side of the contract is described in [EasyOpen5GS ownership](easyopen5gs-ownership.md).
+
+![The owning core, its owned areas and the linked source](../images/screenshots/appliances.png)
+
+![The core's zones and records in Telecom DNS](../images/screenshots/telecom.png)
 
 ## Secondary path: form the pair by hand
 
@@ -299,7 +306,12 @@ zone's NS set. Then review and deploy: the standby renders the same version (the
 6. `GET https://<node>:8443/api/v1/ha/role` (no sign-in) names the node's role on either node, so a
    script can find the active one. The standby answers 503 to the rest of the API.
 
-![The deployments page on the active node](../images/screenshots/deployments.png)
+7. Ask for a name the core generated, from the **Lookup** page or `dig`, for example the SMF's
+   name `smf.5gc.mnc001.mcc001.3gppnetwork.org` (type A): it answers with the SMF's service address.
+
+![The Lookup page answering for a core name](../images/screenshots/lookup.png)
+
+![The zone list, with the core's generated zones](../images/screenshots/zones.png)
 
 ## Test a switchover
 

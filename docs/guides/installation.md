@@ -314,14 +314,18 @@ servers and a core pair, see the [HA installation guide](ha-installation.md).)
 2. **Copy the code.** It looks like `edns-owner1:…`, is shown once, is valid for **1 hour** and works
    once. **New code** replaces an open one, and the card can revoke the open code. The card also shows the
    address, port and certificate fingerprint the code names, so you can compare them with the page.
-3. **Paste it into EasyOpen5GS.** The core connects to the address in the code, pinned to the
+3. **Paste it into EasyOpen5GS**: on its **IMS & Voice** page choose **Pair with EasyDNS** and paste
+   the code into the owner-code dialog (one box on a single core). The core connects to the address in the code, pinned to the
    certificate fingerprint in it, proves it knows the code without ever sending it, and receives an
-   owner token. Where you paste it in the core, and what the core then does, is in the core's own
-   guides; the exact calls are in [EasyOpen5GS ownership](easyopen5gs-ownership.md).
+   owner token. The progress shows in the core's **EasyDNS Servers** card; the exact calls are in
+   [EasyOpen5GS ownership](easyopen5gs-ownership.md).
 4. **Check the claim.** The server's header now says **Managed by EasyOpen5GS** and the core's name;
    **Integrations → Appliances** lists the owner, the owned areas (network, high availability,
    appliances and telecom DNS, handover) and the owner token's prefix. Network, HA and source
-   controls are read-only in the GUI: change them in the core.
+   controls are read-only in the GUI: change them in the core. **Telecom DNS** then lists the core's
+   zones and records.
+
+   ![A claimed server: the owning core, its owned areas and the linked source](../images/screenshots/appliances.png)
 
 To take the server back, release it from the core. In an emergency run `sudo easydnsctl owner release`
 on the server: it leaves EasyDNS standalone with every setting intact (`easydnsctl owner status` shows

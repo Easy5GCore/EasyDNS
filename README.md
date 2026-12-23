@@ -82,10 +82,11 @@ GUI or the command line.
 
 | | |
 |---|---|
-| ![Zones](docs/images/screenshots/zones.png)<br>**Zones:** every zone with its type, DNSSEC state and what named serves. | ![A zone's records](docs/images/screenshots/zone-records.png)<br>**A zone:** record sets with their origin, plus settings, DNSSEC and history. |
+| ![Zones](docs/images/screenshots/zones.png)<br>**Zones:** every zone with its type, DNSSEC state and what named serves. | ![A zone's records](docs/images/screenshots/zone-records.png)<br>**A zone:** a core's 5GC zone, its record sets generated from the core's manifest, with settings, DNSSEC and history. |
 | ![DNS server](docs/images/screenshots/server-settings.png)<br>**DNS server:** listeners with their node, role and service address. | ![Deployments](docs/images/screenshots/deployments.png)<br>**Deployments:** the draft in force, the last deployment and the last known-good one. |
 | ![High availability](docs/images/screenshots/high-availability.png)<br>**High availability:** the pair at a glance, with heartbeats, replication and the pair deploy. | ![Standby page](docs/images/screenshots/standby.png)<br>**The standby page:** the standby node's own page, which points to the active node. |
-| ![Network](docs/images/screenshots/network.png)<br>**Network:** interfaces, routes and OSPF, read-only while a core owns the node. | |
+| ![Appliances](docs/images/screenshots/appliances.png)<br>**Appliances:** the owning EasyOpen5GS core, its owned areas and the linked core source. | ![Telecom DNS](docs/images/screenshots/telecom.png)<br>**Telecom DNS:** the core's zones and records, generated from its manifest. |
+| ![Lookup](docs/images/screenshots/lookup.png)<br>**Lookup:** a built-in `dig`, here asking for the SMF's name. | ![Network](docs/images/screenshots/network.png)<br>**Network:** interfaces, routes and OSPF, read-only while a core owns the node. |
 
 ## Architecture
 
