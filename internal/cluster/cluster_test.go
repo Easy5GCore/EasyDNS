@@ -97,10 +97,13 @@ func TestMergeReplacesOwnPairAndKeepsOrder(t *testing.T) {
 		{Kind: KindDNS, Product: "EasyDNS", State: "unknown", Source: "owner"},
 		{Kind: KindCore, Product: "EasyOpen5GS", State: "ok", Source: "local"},
 		{Kind: KindEPDG, Product: "EasyCore-ePDG", State: "ok", Source: "poll"},
-	}}
+	}, BGP: []BGPSession{{From: BGPEnd{Pair: KindCore, Node: "b"}, To: BGPEnd{Pair: KindDNS, Node: "a"}, State: "Established"}}}
 	local := pairLocal().Pair()
 	m := Merge(core, local)
 	noNulls(t, m)
+	if len(m.BGP) != 1 || m.BGP[0].To.Pair != KindDNS {
+		t.Errorf("the core's BGP sessions are kept: %+v", m.BGP)
+	}
 	if m.At != core.At || m.Reporter != "b" || m.SchemaID != Schema {
 		t.Errorf("header %+v", m)
 	}

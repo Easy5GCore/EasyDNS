@@ -1,11 +1,13 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import type { Schemas } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
-import { PairDiagram } from "@/components/ha/PairDiagram";
+import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
+import type { ClusterHere, ClusterModel } from "@/lib/cluster";
 import { DegradedBanner, PairDeployCard } from "@/components/ha/PairDeploy";
 import {
   ageText,
@@ -103,6 +105,37 @@ function ReasonText({ text }: { text: string }) {
 }
 
 /**
+ * useCluster polls the whole cluster (GET /ha/cluster, every 3 s): the
+ * packet core's cluster view with this pair's own of now, the same model
+ * every product's HA page draws.
+ */
+export function useCluster() {
+  return useQuery({ queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
+}
+
+/**
+ * ClusterCard is the EasyCore cluster at a glance: the same diagram on the
+ * HA page of every product (the core, EasyIMS, EasyDNS), drawn live for the
+ * node this page is served from (here gets the This Host pill).
+ */
+export function ClusterCard({ here }: { here: ClusterHere }) {
+  const cluster = useCluster();
+  const now = useNow();
+  return (
+    <Card>
+      <CardHeader
+        title="The Cluster at a Glance"
+        description="Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS. Each node with its role and addresses, the floating addresses on the node that holds them, each pair's link, heartbeat and replication, and the pairs' links to the core, as the core reads them (this pair as it reads itself now); this node is marked This Host."
+      />
+      <div className="p-4">
+        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} />
+        {cluster.error && <p className="mt-2 text-[12px] text-fg-muted">The cluster view could not be read: {String((cluster.error as Error).message ?? cluster.error)}</p>}
+      </div>
+    </Card>
+  );
+}
+
+/**
  * HAStatusView is the pair's state as this node reads it: a picture of who
  * holds the floating service addresses, the pair deploy (on the active
  * node), the two nodes side by side with their own name server addresses,
@@ -158,6 +191,7 @@ export function HAStatusView({
   const peer = <NodePanel key="peer" title={`Node ${peerName}`} role={s.peer.role} rows={peerRows} />;
   return (
     <SystemTabStack>
+      <ClusterCard here={{ kind: "dns", node: s.node || "a" }} />
       {body.stale && (
         <Callout tone="warn">
           {body.detail || "The HA controller is not answering; these figures may be old."} Last update {ageText(s.updated, now)}.
@@ -172,15 +206,6 @@ export function HAStatusView({
         </Callout>
       ))}
       {pair?.degraded && <DegradedBanner pair={pair} />}
-      <Card>
-        <CardHeader
-          title="The pair at a glance"
-          description="The upstream router, the two nodes with their own name server addresses and figures, the node that announces the floating service addresses, and the pair link, heartbeat, replication and pair deploy between them, as this node reads it."
-        />
-        <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} pair={pair} />
-        </div>
-      </Card>
       {!standby && <PairDeployCard pair={pair} active={s.role === "active"} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
