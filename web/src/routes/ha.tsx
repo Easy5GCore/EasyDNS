@@ -32,7 +32,7 @@ function describeHAChange(r: AuditEntry): { what: string; detail: string } {
   const detail = Object.entries(d)
     .filter(([, v]) => v !== "" && v !== undefined && v !== null)
     .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-    .join(" · ");
+    .join("; ");
   return { what: ACTION_TEXT[r.action] ?? r.action, detail };
 }
 

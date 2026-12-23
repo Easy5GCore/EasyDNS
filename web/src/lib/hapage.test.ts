@@ -437,7 +437,7 @@ test("replicationView is live while a heartbeat is fresh and unknown once the pe
   const ago = (n: number) => new Date(now - n * 1000).toISOString();
   const live = replicationView(status({}, { seen_link: ago(1), seen_mgmt: ago(2), lost: false }), now);
   assert.equal(live.stale, false);
-  assert.match(live.lines.join(" "), /in step|differ|no position/);
+  assert.match(live.lines.join(" "), /In Step|Differ|No Position/);
   // one path still heard: still live
   assert.equal(replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(2) }), now).stale, false);
   // both silent: unknown, with the last known state and its age

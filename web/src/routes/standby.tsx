@@ -6,7 +6,7 @@ import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { HAStatusView } from "@/components/ha/HAStatus";
 import { ProgressSteps } from "@/components/ha/shared";
 import { StandbyLeave } from "@/components/ha/StandbyLeave";
-import { standbyAddress } from "@/lib/ha";
+import { roleView, standbyAddress } from "@/lib/ha";
 import { roleIdentities, type RoleAddresses } from "@/lib/hapage";
 
 /**
@@ -72,7 +72,7 @@ function StandbyPage({ node, role, peer, addresses }: { node: string; role: stri
       <main className="w-full max-w-4xl space-y-5">
         <div className="rounded-xl border border-line bg-surface p-6 shadow-sm">
           <h1 className="text-lg font-semibold">
-            {role === "unknown" ? `Node ${node.toUpperCase()} is not active` : `Node ${node.toUpperCase()} is the ${role} node`}
+            {role === "unknown" ? `Node ${node.toUpperCase()}: Not Active` : `Node ${node.toUpperCase()}: ${roleView(role).word}`}
           </h1>
           <p className="mt-1 text-sm text-fg-muted">
             This node holds a replicated copy of EasyDNS's configuration and data. named runs here too and answers on this node's own address (

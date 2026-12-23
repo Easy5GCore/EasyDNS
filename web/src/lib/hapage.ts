@@ -857,8 +857,8 @@ export function replicationView(s: HAStatusLike, now: number): { stale: boolean;
     return best === undefined || a < (ageSeconds(best, now) as number) ? t : best;
   }, undefined);
   const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
-  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
-  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
+  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(", ").slice(0, 3) };
+  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(", ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
 }
 
 /* ------------------------------------------------------------ pair deploy */

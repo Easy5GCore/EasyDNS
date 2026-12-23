@@ -11,7 +11,10 @@ import type { ClusterHere, ClusterModel } from "@/lib/cluster";
 import { DegradedBanner, PairDeployCard } from "@/components/ha/PairDeploy";
 import {
   ageText,
+  ageTitle,
   alertTone,
+  cap,
+  floatingCostText,
   healthText,
   heartbeatTone,
   holdersText,
@@ -19,7 +22,6 @@ import {
   replicationText,
   roleView,
   routingText,
-  termText,
   transitionText,
   watchdogText,
   type HAStatusLike,
@@ -84,7 +86,7 @@ function NodePanel({ title, role, rows, self }: { title: string; role: string; r
     <div className="min-w-0 rounded-lg border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <div className="text-[13px] font-semibold">
-          {title} <span className="font-normal text-fg-muted">{self ? "· this node" : "· the peer, as last heard"}</span>
+          {title} <span className="ml-1 font-normal text-fg-muted">{self ? "This Node" : "Peer, as Last Heard"}</span>
         </div>
         <Badge tone={v.tone}>{v.word}</Badge>
       </div>
@@ -166,25 +168,30 @@ export function HAStatusView({
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
   const own = (id: string) => idents?.find((i) => i.id === id)?.loopback ?? "";
-  const nsRow = (id: string): Row => ["Name server", mono(`${nameServerOf(id) || "?"}${own(id) ? ` · ${own(id)}` : ""}`), "node.name_server"];
+  // The name server and its own address: "ns1: 192.0.2.53".
+  const nsRow = (id: string): Row => ["Name Server", mono(`${nameServerOf(id) || "?"}${own(id) ? `: ${own(id)}` : ""}`), "node.name_server"];
+  // A cost is a number (monospaced); "Not Announcing" and "Unknown" are words.
+  const costCell = (t: string) => (/^\d+$/.test(t) ? mono(t) : t);
   const selfRows: Row[] = [
     nsRow(s.node),
-    ["Term", termText(s.term, s.cost), "status.term"],
-    ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
+    ["Term", s.term, "status.term"],
+    ["Floating Cost", costCell(floatingCostText(s.cost)), "status.cost"],
+    ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (Behind Its Term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
-    ["Doing", s.action ? <ReasonText text={`${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})`} /> : s.detail || "nothing in progress", "status.action"],
+    ["Doing", s.action ? <ReasonText text={`${cap(s.action.kind)}: ${cap(s.action.reason)} (Deadline ${fmtTime(s.action.deadline)})`} /> : s.detail ? cap(s.detail) : "Nothing in Progress", "status.action"],
   ];
-  if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
-  if (s.max_stall_s !== undefined) selfRows.push(["Longest stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
+  if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not Attached: This Node's API Refuses Writes</Badge>]);
+  if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s Since the Controller Started`]);
   const peerRows: Row[] = [
     nsRow(peerName),
     ["Term", s.peer.term, "status.term"],
-    ["Data term", s.peer.data_term, "status.data_term"],
+    ["Floating Cost", costCell(r.known ? floatingCostText(r.peer_holds ? r.peer_cost : 0) : "Unknown"), "status.cost"],
+    ["Data Term", s.peer.data_term, "status.data_term"],
     ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
-    ["Attached (its view)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
-    ["Same pair settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not Attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: The Identities Differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
   ];
   const self = <NodePanel key="self" title={`Node ${(s.node || "?").toUpperCase()}`} role={s.role} rows={selfRows} self />;
@@ -244,13 +251,13 @@ export function HAStatusView({
         <Rows
           rows={[
             ["Attached", toned(routingText(r)), "status.routing.attached"],
-            ["Upstream router", mono(r.upstream || "—"), "upstream_rid"],
-            ["Designated router", r.dr ? mono(r.dr) : "—", "status.routing.dr"],
-            ["Service addresses", toned(holdersText(s)), "status.routing.holders"],
-            ["This node's cost", r.own_cost ? mono(r.own_cost) : "not announcing", "status.cost"],
-            ["Peer's cost", r.peer_holds ? mono(r.peer_cost ?? "?") : r.known ? (r.peer_routed ? "routed, not announcing" : "not routed") : "unknown", "status.cost"],
-            ["Exclusive", r.exclusive ? "yes: no other holder" : "no", "status.routing.exclusive"],
-            ...(r.foreign && r.foreign.length > 0 ? ([["Outside the pair", <Badge tone="err">{r.foreign.join(", ")}</Badge>]] as Row[]) : []),
+            ["Upstream Router", mono(r.upstream || "—"), "upstream_rid"],
+            ["Designated Router", r.dr ? mono(r.dr) : "—", "status.routing.dr"],
+            ["Service Addresses", toned(holdersText(s)), "status.routing.holders"],
+            ["This Node's Cost", r.own_cost ? mono(r.own_cost) : "Not Announcing", "status.cost"],
+            ["Peer's Cost", r.peer_holds ? mono(r.peer_cost ?? "?") : r.known ? (r.peer_routed ? "Routed, Not Announcing" : "Not Routed") : "Unknown", "status.cost"],
+            ["Exclusive", r.exclusive ? "Yes: No Other Holder" : "No", "status.routing.exclusive"],
+            ...(r.foreign && r.foreign.length > 0 ? ([["Outside the Pair", <Badge tone="err">{r.foreign.join(", ")}</Badge>]] as Row[]) : []),
           ]}
         />
       </Card>
@@ -258,9 +265,9 @@ export function HAStatusView({
         <CardHeader title="Heartbeats" description="The last valid heartbeat from the peer on each path." />
         <Rows
           rows={[
-            ["Pair link (ha0)", <Badge tone={heartbeatTone(s.peer.seen_link, now)}>{ageText(s.peer.seen_link, now)}</Badge>, "heartbeat.link"],
-            ["Management", <Badge tone={heartbeatTone(s.peer.seen_mgmt, now)}>{ageText(s.peer.seen_mgmt, now)}</Badge>, "heartbeat.management"],
-            ["Authentication", s.peer.bad_mac ? <Badge tone="err">Heartbeats arrive but fail authentication</Badge> : "accepted", "heartbeat.port"],
+            ["Pair Link (ha0)", <Badge tone={heartbeatTone(s.peer.seen_link, now)}>{ageTitle(s.peer.seen_link, now)}</Badge>, "heartbeat.link"],
+            ["Management", <Badge tone={heartbeatTone(s.peer.seen_mgmt, now)}>{ageTitle(s.peer.seen_mgmt, now)}</Badge>, "heartbeat.management"],
+            ["Authentication", s.peer.bad_mac ? <Badge tone="err">Heartbeats Arrive but Fail Authentication</Badge> : "Accepted", "heartbeat.port"],
           ]}
         />
       </Card>
@@ -268,11 +275,11 @@ export function HAStatusView({
         <CardHeader title="Replication" description="Where each node's MariaDB is; the standby follows the active node and renders DNS from its copy." />
         <Rows
           rows={[
-            [`Node ${(s.node || "?").toUpperCase()} (this node)`, mono(positionText(s.position)), "status.replication"],
+            [`Node ${(s.node || "?").toUpperCase()} (This Node)`, mono(positionText(s.position)), "status.replication"],
             [`Node ${peerName.toUpperCase()}`, mono(positionText(s.peer.position)), "status.replication"],
             ["Lag", replicationText(s.position, s.peer.position), "status.replication"],
-            ["Caught up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The standby is caught up", "The standby is behind")],
-            ["Newest served term", s.served_term, "status.term"],
+            ["Caught Up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The Standby Is Caught Up", "The Standby Is Behind")],
+            ["Newest Served Term", s.served_term, "status.term"],
           ]}
         />
       </Card>
@@ -281,7 +288,7 @@ export function HAStatusView({
         <Rows
           rows={[
             ["Change", <ReasonText text={transitionText(s.last_transition, now)} />, "status.role"],
-            ["Status updated", s.updated ? `${fmtTime(s.updated)} (${ageText(s.updated, now)})` : "—"],
+            ["Status Updated", s.updated ? `${fmtTime(s.updated)} (${ageTitle(s.updated, now)})` : "—"],
           ]}
         />
       </Card>
