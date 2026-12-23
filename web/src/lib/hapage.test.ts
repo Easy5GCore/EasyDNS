@@ -383,7 +383,7 @@ test("pairDiagramModel puts node a left and the addresses on the announcing node
   assert.equal(m.nodes[1].holds, false);
   assert.deepEqual(m.nodes[1].addresses, []);
   assert.equal(m.holderTone, "ok");
-  assert.match(m.holderWords, /node a/);
+  assert.match(m.holderWords, /Node A/);
   // node b's own view: itself on the right
   const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
   assert.equal(b.nodes[0].id, "a");

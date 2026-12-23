@@ -750,7 +750,7 @@ export interface PairDiagramModel {
 export function pairNotices(s: HAStatusLike): DiagramNotice[] {
   const out: DiagramNotice[] = [];
   if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in progress: ${s.action.kind}${s.action.reason ? ` (${s.action.reason})` : ""}` });
-  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: node ${s.peer.node || (s.node === "a" ? "b" : "a")} is silent on both heartbeat paths` });
+  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: Node ${(s.peer.node || (s.node === "a" ? "b" : "a")).toUpperCase()} is silent on both heartbeat paths` });
   if (s.maintenance) out.push({ tone: "warn", text: "Maintenance mode: no automatic failover" });
   if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `This standby cannot take over${s.not_eligible ? `: ${s.not_eligible}` : ""}` });
   else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "The standby cannot take over right now" });
@@ -831,7 +831,7 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
       holderWords = `also announced outside the pair: ${p.foreign.join(", ")}`;
       break;
     default:
-      holderWords = `announced by node ${holdsSelf ? self.id : peer.id}`;
+      holderWords = `announced by Node ${(holdsSelf ? self.id : peer.id).toUpperCase()}`;
   }
   return {
     upstream: p.upstream,

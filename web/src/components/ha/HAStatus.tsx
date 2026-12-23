@@ -187,8 +187,8 @@ export function HAStatusView({
     ["Same pair settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
   ];
-  const self = <NodePanel key="self" title={`Node ${s.node || "?"}`} role={s.role} rows={selfRows} self />;
-  const peer = <NodePanel key="peer" title={`Node ${peerName}`} role={s.peer.role} rows={peerRows} />;
+  const self = <NodePanel key="self" title={`Node ${(s.node || "?").toUpperCase()}`} role={s.role} rows={selfRows} self />;
+  const peer = <NodePanel key="peer" title={`Node ${peerName.toUpperCase()}`} role={s.peer.role} rows={peerRows} />;
   return (
     <SystemTabStack>
       <ClusterCard here={{ kind: "dns", node: s.node || "a" }} />
@@ -268,8 +268,8 @@ export function HAStatusView({
         <CardHeader title="Replication" description="Where each node's MariaDB is; the standby follows the active node and renders DNS from its copy." />
         <Rows
           rows={[
-            [`Node ${s.node || "?"} (this node)`, mono(positionText(s.position)), "status.replication"],
-            [`Node ${peerName}`, mono(positionText(s.peer.position)), "status.replication"],
+            [`Node ${(s.node || "?").toUpperCase()} (this node)`, mono(positionText(s.position)), "status.replication"],
+            [`Node ${peerName.toUpperCase()}`, mono(positionText(s.peer.position)), "status.replication"],
             ["Lag", replicationText(s.position, s.peer.position), "status.replication"],
             ["Caught up", s.peer.role === "active" ? "—" : yesNo(s.peer.caught_up, "The standby is caught up", "The standby is behind")],
             ["Newest served term", s.served_term, "status.term"],
