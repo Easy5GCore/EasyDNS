@@ -1,8 +1,14 @@
 # Installation guide
 
-This guide takes a fresh Ubuntu server to a running EasyDNS appliance: requirements, building the
-release, running the installer, the first sign-in, the first setup, upgrades, file locations and
-troubleshooting.
+This guide takes **one** server from a base operating system to a working EasyDNS appliance:
+requirements, preparing the host, building the release, running the installer, the first sign-in,
+the first setup (standalone, or claimed by an EasyOpen5GS core), checking it works, upgrades, file
+locations and troubleshooting.
+
+> [!TIP]
+> EasyCore deploys DNS as an **active/standby pair** (ns1 and ns2). To build the pair, install both
+> servers with this guide and then follow the [HA installation guide](ha-installation.md). A single
+> server is the simpler path for a lab or a small site.
 
 EasyDNS installs and runs everything a DNS appliance needs: BIND 9, the host's network
 configuration and firewall, dynamic routing (FRR), time (chrony), its database (MariaDB) and
@@ -18,12 +24,15 @@ web GUI.
 
 - [How installation works](#how-installation-works)
 - [Requirements](#requirements)
+- [Prepare the base operating system](#prepare-the-base-operating-system)
 - [Get the release tarball](#get-the-release-tarball)
 - [Run the installer](#run-the-installer)
 - [What the installer installs](#what-the-installer-installs)
 - [First sign-in and the setup token](#first-sign-in-and-the-setup-token)
 - [Trust the appliance CA](#trust-the-appliance-ca)
 - [First setup](#first-setup)
+- [Let an EasyOpen5GS core claim the server](#let-an-easyopen5gs-core-claim-the-server)
+- [Check that it works](#check-that-it-works)
 - [Upgrading](#upgrading)
 - [Where things live on disk](#where-things-live-on-disk)
 - [Backups](#backups)
@@ -70,6 +79,35 @@ deployed. Everything else (networking, the firewall, users) is done in the web G
 Interfaces, addresses, routing and the firewall are all set in the GUI after installation; the
 in-app [Network guides](../../web/src/docs/network/interfaces-and-addresses.md) explain every
 setting.
+
+## Prepare the base operating system
+
+Start from a minimal **Ubuntu Server 26.04 LTS (amd64)** install, as a VM or on bare metal.
+
+1. Install Ubuntu Server with OpenSSH. Give the host one network interface with a static address
+   (or a DHCP reservation) for management. That address is the one the web GUI will listen on; in a
+   routed (L3) deployment you add the OSPF transit interface later, in the GUI.
+2. Set the hostname, for example `ns1`:
+
+   ```sh
+   sudo hostnamectl set-hostname ns1
+   ```
+
+3. Bring the system up to date, then reboot if the kernel changed:
+
+   ```sh
+   sudo apt update && sudo apt full-upgrade -y
+   sudo reboot
+   ```
+
+4. Check the host meets the [requirements](#the-host): `lsb_release -d` says Ubuntu 26.04,
+   `dpkg --print-architecture` says `amd64`, `free -g` shows 4 GB or more, `df -h /` shows 8 GB free,
+   and `ip -br addr` shows the management address you intend to use.
+5. Make sure the host reaches the Ubuntu archive and `apt.grafana.com` (the installer needs both),
+   and that your computer reaches the management address on TCP 8443 (the web GUI's default port).
+
+Do not install BIND, FRR, chrony, MariaDB or a firewall yourself: the installer does it and EasyDNS
+then owns their configuration.
 
 ## Get the release tarball
 
@@ -162,8 +200,7 @@ EasyDNS is installed.
   Next: sign in and follow the setup wizard (L2 or L3 networking, then the DNS service).
 ```
 
-The last line announces the setup wizard. Today, [first setup](#first-setup) is the administrator
-account and the host settings; the DNS setup comes in a later release.
+The last line announces the setup wizard: see [first setup](#first-setup).
 
 ## What the installer installs
 
@@ -198,7 +235,15 @@ The API applies its database migrations itself when it starts.
 1. Open the address the installer printed, for example `https://192.0.2.30:8443/`.
 2. The certificate is self-signed on first start, so the browser warns. [Trust the appliance
    CA](#trust-the-appliance-ca) after signing in, or accept the warning for now.
-3. While no user exists, the page is **Welcome to EasyDNS**. Fill in:
+3. While no user exists, the page is **Welcome to EasyDNS** and asks **What is this server for?**
+   Pick one:
+
+   | Choice | Means |
+   |---|---|
+   | **Standalone DNS server** | You set this server up yourself with the DNS setup wizard. You can pair EasyOpen5GS cores as sources later, or give the server to a core then. |
+   | **Managed by EasyOpen5GS** | An EasyOpen5GS core sets the server up and runs it. You create the administrator here, and the page then makes this server's **owner code** for you to paste into the core. |
+
+   Then fill in the administrator's details:
 
    | Field | Rule |
    |---|---|
@@ -244,7 +289,59 @@ This is the path from a new installation to a managed appliance. The in-app guid
    change is confirmed or reverted
    ([Changes and rollback](../../web/src/docs/network/changes-and-rollback.md)).
 3. **Certificate**: trust the appliance CA, or issue or upload the GUI's certificate (above).
-4. **Backups**: schedule encrypted full backups and copy them off the host ([Backups](#backups)).
+4. **DNS setup** (standalone servers): open **DNS → Zones** or the setup page (`/dns-setup`, **Set up
+   your DNS server**). The wizard walks through the mode, the listeners (the addresses BIND answers
+   on), the resolver, your first zone and any EasyOpen5GS appliances, then reviews every file and
+   deploys. BIND starts only when a configuration that `named-checkconf` accepts is deployed.
+5. **Backups**: schedule encrypted full backups and copy them off the host ([Backups](#backups)).
+
+A server that is [managed by a core](#let-an-easyopen5gs-core-claim-the-server) skips steps 2 and 4:
+the core pushes the network and the DNS plan.
+
+## Let an EasyOpen5GS core claim the server
+
+A standalone EasyOpen5GS core claims one EasyDNS with **one owner code**. After the claim the core
+owns the server: it sets its network, registers itself as a DNS source, approves deployments and runs
+the handover from its local BIND. The operator's own extra zones stay editable on EasyDNS. (For two
+servers and a core pair, see the [HA installation guide](ha-installation.md).)
+
+1. **Make the code on the server.**
+   - A server installed with **Managed by EasyOpen5GS** at first sign-in shows the owner code as soon
+     as the administrator exists.
+   - Any other server: sign in as an administrator (the **users.manage** permission), open
+     **Integrations → Appliances**, find the **EasyOpen5GS owner** card and choose **Make owner code**. If
+     the page came in on a loopback address, it asks which management address to put in the code.
+2. **Copy the code.** It looks like `edns-owner1:…`, is shown once, is valid for **1 hour** and works
+   once. **New code** replaces an open one, and the card can revoke the open code. The card also shows the
+   address, port and certificate fingerprint the code names, so you can compare them with the page.
+3. **Paste it into EasyOpen5GS.** The core connects to the address in the code, pinned to the
+   certificate fingerprint in it, proves it knows the code without ever sending it, and receives an
+   owner token. Where you paste it in the core, and what the core then does, is in the core's own
+   guides; the exact calls are in [EasyOpen5GS ownership](easyopen5gs-ownership.md).
+4. **Check the claim.** The server's header now says **Managed by EasyOpen5GS** and the core's name;
+   **Integrations → Appliances** lists the owner, the owned areas (network, high availability,
+   appliances and telecom DNS, handover) and the owner token's prefix. Network, HA and source
+   controls are read-only in the GUI: change them in the core.
+
+To take the server back, release it from the core. In an emergency run `sudo easydnsctl owner release`
+on the server: it leaves EasyDNS standalone with every setting intact (`easydnsctl owner status` shows
+the owner).
+
+## Check that it works
+
+After the setup (or after the core's first deployment):
+
+1. **Overview** shows **named** as **active**, the zones served as `N/N`, and the last deployment as
+   verified.
+2. On the server, ask BIND directly (use one of the listener addresses of your DNS plan):
+
+   ```sh
+   dig +short @192.0.2.30 www.example.net A
+   dig +norec @192.0.2.30 . SOA
+   ```
+
+   The **Lookup** page does the same from the GUI.
+3. **Health** and **Services** show no failed units, and **Dashboards** opens Grafana.
 
 ## Upgrading
 
