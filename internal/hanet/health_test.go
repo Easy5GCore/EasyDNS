@@ -189,3 +189,72 @@ func TestGracefulRestartOn(t *testing.T) {
 		}
 	}
 }
+
+// A planned release hands the service over while named is still on the
+// active view: until the standby render has switched it, the node is not
+// faulted. The grace covers that one condition only.
+func TestHealthReleaseGraceForNamedFollowing(t *testing.T) {
+	h, n := newHost(t)
+	c := &clock{time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	n.now = c.now
+	n.releaseGrace = 30 * time.Second
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h.notStandby = "named serves the active view, not the standby's (the standby render is pending)"
+	c.t = c.t.Add(3 * time.Second)
+	got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute)
+	if !got.OK || !strings.Contains(got.Detail, "switching to the standby view") {
+		t.Fatalf("within the grace: %+v", got)
+	}
+	// named down is a fault at once, grace or not.
+	h.namedDown = true
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); got.OK {
+		t.Fatalf("named down in the grace: %+v", got)
+	}
+	h.namedDown = false
+	// A render that failed is a fault at once.
+	h.renderFailed = true
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); got.OK {
+		t.Fatalf("render failed in the grace: %+v", got)
+	}
+	h.renderFailed = false
+	// named follows: ready, and the grace is spent.
+	h.notStandby = ""
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); !got.OK || got.Detail != "" {
+		t.Fatalf("named on the standby view: %+v", got)
+	}
+	h.notStandby = "named serves the active view, not the standby's"
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); got.OK {
+		t.Fatalf("a regression after the view was reached: %+v", got)
+	}
+}
+
+// named never follows: the fault comes once the grace has passed.
+func TestHealthReleaseGraceEnds(t *testing.T) {
+	h, n := newHost(t)
+	c := &clock{time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	n.now = c.now
+	n.releaseGrace = 30 * time.Second
+	if err := n.Release(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h.notStandby = "named serves the active view, not the standby's (the standby render is pending)"
+	c.t = c.t.Add(29 * time.Second)
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); !got.OK {
+		t.Fatalf("29 s: %+v", got)
+	}
+	c.t = c.t.Add(2 * time.Second)
+	if got, _ := n.Health(t.Context(), ha.RoleStandby, time.Minute); got.OK || !strings.Contains(got.Detail, "not ready to take the service over") {
+		t.Fatalf("past the grace: %+v", got)
+	}
+	// Without a release (a crash demotion, a restart) there is no grace.
+	_, n2 := newHost(t)
+	n2.bind = h
+	if got, _ := n2.Health(t.Context(), ha.RoleStandby, time.Minute); got.OK {
+		t.Fatalf("no release: %+v", got)
+	}
+}

@@ -41,6 +41,8 @@ type host struct {
 	// BindRole's failure
 	failBind   error
 	notStandby string
+	// the standby view is missing because the render failed
+	renderFailed bool
 	// the conf the source renders per role
 	floating map[string][]string
 	links    map[string]string
@@ -113,6 +115,9 @@ func (h *host) ApplyRole(_ context.Context, active bool) error {
 // ServesStandby is the fake BindRole's readiness: notStandby says why
 // named does not serve the standby view ("" : it does).
 func (h *host) ServesStandby() (bool, string) { return h.notStandby == "", h.notStandby }
+
+// StandbyRenderFailed is the fake's RenderFailure.
+func (h *host) StandbyRenderFailed() bool { return h.renderFailed }
 
 func (h *host) RoleFiles(_ context.Context, r network.HA) (network.RoleFiles, error) {
 	conf := fmt.Sprintf("router-conf active=%t cost=%d\n", r.Active, r.Cost)

@@ -68,6 +68,17 @@ type StandbyReadiness interface {
 	ServesStandby() (ok bool, why string)
 }
 
+// RenderFailure is what a StandbyReadiness may also tell: the standby view
+// is not served because reading it or rendering it failed (not merely
+// because the render has not run yet). The release grace never covers it.
+type RenderFailure interface {
+	StandbyRenderFailed() bool
+}
+
+// DefaultReleaseGrace is how long after a planned release named may still
+// serve the old view while the standby render switches it.
+const DefaultReleaseGrace = 90 * time.Second
+
 // Paths are the files the node's activation touches (tests change them).
 type Paths struct {
 	// Marker exists only while the node is active.
@@ -115,6 +126,11 @@ type Net struct {
 	mu    sync.Mutex
 	since map[string]time.Time // check -> first seen failing
 	float floatCache
+	// releasedAt is when the last planned release began (zero: none, or
+	// the node holds the service again); releaseGrace bounds how long
+	// after it named may still be on the old view without a fault.
+	releasedAt   time.Time
+	releaseGrace time.Duration
 	// bindErr is the last BindRole failure ("" once it succeeds).
 	bindErr string
 }
@@ -142,6 +158,11 @@ func WithAddrs(f func(iface string) ([]netip.Addr, error)) Option {
 // WithBindRole has the role changes and the reconciles call b.
 func WithBindRole(b BindRole) Option { return func(n *Net) { n.bind = b } }
 
+// WithReleaseGrace sets how long after a planned release named may still
+// serve the old view (the standby render switches it) without the node
+// being not ready.
+func WithReleaseGrace(d time.Duration) Option { return func(n *Net) { n.releaseGrace = d } }
+
 // WithSettle sets how long a link may take to take or lose an address.
 func WithSettle(d time.Duration) Option { return func(n *Net) { n.settle = d } }
 
@@ -153,7 +174,7 @@ func WithAllAddrs(f func() (map[string][]netip.Prefix, error)) Option {
 // New returns the network part of the node.
 func New(node hanode.Node, src Source, frr FRR, opts ...Option) *Net {
 	n := &Net{node: node, src: src, frr: frr, run: execRunner{}, paths: DefaultPaths(), log: slog.Default(), now: time.Now,
-		addrs: linkAddrs, allAddrs: hostAddrs, settle: 15 * time.Second, since: map[string]time.Time{}}
+		addrs: linkAddrs, allAddrs: hostAddrs, settle: 15 * time.Second, releaseGrace: DefaultReleaseGrace, since: map[string]time.Time{}}
 	for _, o := range opts {
 		o(n)
 	}
@@ -227,6 +248,7 @@ func step(ctx context.Context, what string, f func() error) error {
 // called again and again (the active node's reconcile, which also restores
 // a wrong cost).
 func (n *Net) Activate(ctx context.Context, cost int) error {
+	n.clearRelease()
 	if cost < 1 || cost > ha.FloatingCost(0) {
 		return fmt.Errorf("floating cost %d is not an active node's (1-%d)", cost, ha.FloatingCost(0))
 	}
@@ -370,6 +392,9 @@ func (n *Net) Standby(ctx context.Context, role ha.Role) error {
 // controller makes the databases read-only after it.
 func (n *Net) Release(ctx context.Context) error {
 	n.log.Info("ha network: releasing")
+	n.mu.Lock()
+	n.releasedAt = n.now()
+	n.mu.Unlock()
 	var errs []error
 	if err := n.Guard(ctx, true); err != nil {
 		if errors.Is(err, ha.ErrAbandoned) {

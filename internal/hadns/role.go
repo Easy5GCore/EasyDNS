@@ -125,3 +125,11 @@ func (h *RoleHook) ServesStandby() (bool, string) {
 	}
 	return true, ""
 }
+
+// StandbyRenderFailed reports that the standby view is not served because
+// it can't be read or its last render failed, not just because the render
+// has not run yet (hanet.RenderFailure): no release grace covers it.
+func (h *RoleHook) StandbyRenderFailed() bool {
+	r, ok, err := hapeer.ReadBindRole(h.path())
+	return err != nil || (ok && r.Error != "")
+}
