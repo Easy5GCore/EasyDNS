@@ -448,6 +448,7 @@ export function eventTone(e: EventLike): Tone {
 /** ACTION_TEXT words the audit log's HA actions. */
 export const ACTION_TEXT: Record<string, string> = {
   "ha.switchover": "Switchover",
+  "ha.cluster_switchover": "Switchover from the cluster diagram (any pair)",
   "ha.maintenance": "Maintenance mode",
   "ha.reseed": "Re-seed of the standby",
   "ha.force_release": "Forced release",
@@ -1101,6 +1102,7 @@ export const HA_ERROR_HELP: Record<string, string> = {
   "ha.node_report": "This node could not sign its own report for the peer (its version and whether it hears the peer on ha0): the node is not paired, or its endpoint key is not ready yet.",
   "ha.pairing": "The other node refused the pairing step: the message says why.",
   "ha.rate_limited": "Too many pairing attempts from this address: wait a minute.",
+  "ha.cluster_switchover": "Make Active could not ask the pair to switch over (POST /ha/cluster/switchover): the pair is not reachable from this node, or it did not answer; the message says why.",
 };
 
 /** haErrorHelp explains an HA error code ("" when unknown). */
