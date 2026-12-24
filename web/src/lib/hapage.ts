@@ -1098,6 +1098,7 @@ export const HA_ERROR_HELP: Record<string, string> = {
   "ha.not_available": "This node has no pair deploy (a single node, or the pair deploy is not available).",
   "ha.standby_sync": "Bringing the standby up to date failed: the standby did not answer over the pair link, or its render failed.",
   "ha.endpoint": "This node's endpoint record (its signed API address for the peer and the appliances) is not available yet.",
+  "ha.node_report": "This node could not sign its own report for the peer (its version and whether it hears the peer on ha0): the node is not paired, or its endpoint key is not ready yet.",
   "ha.pairing": "The other node refused the pairing step: the message says why.",
   "ha.rate_limited": "Too many pairing attempts from this address: wait a minute.",
 };
