@@ -46,6 +46,11 @@ type fakeCore struct {
 	usedTokens map[string]bool
 	// cluster is the optional cluster field of GET /link/dns's 200 answer.
 	cluster map[string]any
+	// switches are the bodies of POST /link/cluster-switchover with the
+	// token each came with; switchAnswer is its answer (nil: accepted).
+	switches     []map[string]any
+	switchTokens []string
+	switchAnswer func() (int, map[string]any)
 }
 
 type poll struct {
@@ -239,6 +244,22 @@ func (c *fakeCore) serve(w http.ResponseWriter, r *http.Request) {
 		if st == http.StatusOK {
 			_, _ = w.Write(body)
 		}
+	case p == "/link/cluster-switchover" && r.Method == http.MethodPost:
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		c.mu.Lock()
+		c.switches, c.switchTokens = append(c.switches, in), append(c.switchTokens, tok)
+		ans := c.switchAnswer
+		c.mu.Unlock()
+		st, out := http.StatusOK, map[string]any{"accepted": true, "reason": "started"}
+		if ans != nil {
+			st, out = ans()
+		}
+		if st >= 400 {
+			w.Header().Set("Content-Type", "application/problem+json")
+		}
+		w.WriteHeader(st)
+		_ = json.NewEncoder(w).Encode(out)
 	default:
 		http.NotFound(w, r)
 	}

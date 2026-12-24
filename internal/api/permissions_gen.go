@@ -212,6 +212,7 @@ var operationAuth = map[string]opAuth{
 	"startHAPairing":              {Permissions: []string{"ha.write"}},
 	"suggestRouting":              {Permissions: []string{"network.read"}},
 	"switchoverHA":                {Permissions: []string{"ha.write"}},
+	"switchoverHACluster":         {Permissions: []string{"ha.write"}},
 	"syncHAStandby":               {Permissions: []string{"ha.write"}},
 	"syncHostTime":                {Permissions: []string{"system.write"}},
 	"syncSource":                  {Permissions: []string{"sources.write"}},

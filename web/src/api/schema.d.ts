@@ -1417,6 +1417,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/cluster/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a node of any pair of the cluster active
+         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owning core asks (its owner token, with the origin of the request); everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local administrator may still ask: the core decides).
+         */
+        post: operations["switchoverHACluster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/dissolve": {
         parameters: {
             query?: never;
@@ -1551,6 +1571,26 @@ export interface paths {
          * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role).
          */
         post: operations["setHAMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/node-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own facts, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The version this node runs and whether it hears its peer on the pair link, with a MAC under a key both nodes derive from the pair key. The active node reads the standby's report so the cluster view shows the standby's version and link. A single node answers 404.
+         */
+        get: operations["getHANodeReport"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4637,6 +4677,37 @@ export interface components {
              * @enum {string}
              */
             state: "ok" | "degraded" | "down" | "unknown" | "absent";
+            /** @description Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path */
+            switch: components["schemas"]["ClusterSwitch"];
+        };
+        ClusterSwitch: {
+            /** @description True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked */
+            available: boolean;
+            /**
+             * @description Why not, in Title Case words; empty when available
+             * @example Single Node: Nothing To Switch
+             */
+            reason: string;
+        };
+        ClusterSwitchoverInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterSwitchoverInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The node to make active: it must be the pair's standby, heard, eligible and caught up
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description The owning core only: who asked and where (kept in the audit log). Ignored on a user's request */
+            origin?: components["schemas"]["SwitchOrigin"];
+            /**
+             * @description The pair to switch over: core (the packet core), ims (EasyIMS), epdg or dns (this EasyDNS pair)
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
         };
         ComponentInfo: {
             /**
@@ -9211,6 +9282,16 @@ export interface components {
             notes?: string[];
             state: string;
         };
+        SwitchOrigin: {
+            /** @description Its host name */
+            host: string;
+            /** @description The product the request started on: EasyOpen5GS, EasyIMS or EasyDNS */
+            product: string;
+            /** @description The signed-in user who asked */
+            user: string;
+            /** @description The path the request took before this hop */
+            via?: string;
+        };
         SystemInfo: {
             /**
              * Format: uri
@@ -12407,6 +12488,39 @@ export interface operations {
             };
         };
     };
+    switchoverHACluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterSwitchoverInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     dissolveHAPair: {
         parameters: {
             query?: never;
@@ -12619,6 +12733,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHANodeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Signed"];
                 };
             };
             /** @description Error */

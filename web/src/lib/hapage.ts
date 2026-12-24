@@ -467,6 +467,7 @@ export const ACTION_TEXT: Record<string, string> = {
   "ha.pairing.peer_retry": "The other node asked to retry the join",
   "ha.pairing.peer_certificate": "The joining node's certificate read",
   "ha.standby.sync": "Standby brought up to date",
+  "ha.cluster_switchover": "Cluster switchover (a pair of the stack made active on the other node)",
 };
 
 /** maintenanceReason is the reason of the newest maintenance-on entry ("" when none). */
@@ -1101,6 +1102,7 @@ export const HA_ERROR_HELP: Record<string, string> = {
   "ha.node_report": "This node could not sign its own report for the peer (its version and whether it hears the peer on ha0): the node is not paired, or its endpoint key is not ready yet.",
   "ha.pairing": "The other node refused the pairing step: the message says why.",
   "ha.rate_limited": "Too many pairing attempts from this address: wait a minute.",
+  "ha.cluster_switchover": "The cluster switchover was refused: the node asked for is not the pair's standby, is not heard, eligible or caught up, an action is in progress, this node is the standby, or the packet core (which switches every pair but an unowned EasyDNS pair) refused or could not be reached. The message says which.",
 };
 
 /** haErrorHelp explains an HA error code ("" when unknown). */

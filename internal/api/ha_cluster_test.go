@@ -23,10 +23,14 @@ import (
 type fakeCluster struct {
 	m   *cluster.Model
 	err error
+	at  time.Time // zero: now (a live read)
 }
 
 func (f fakeCluster) Cluster(context.Context) (*cluster.Model, time.Time, error) {
-	return f.m, time.Now(), f.err
+	if f.at.IsZero() {
+		return f.m, time.Now(), f.err
+	}
+	return f.m, f.at, f.err
 }
 
 func coreModel() *cluster.Model {
