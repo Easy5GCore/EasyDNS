@@ -92,6 +92,9 @@ type Deps struct {
 	// Cluster reads the core's cluster view for GET /ha/cluster (nil:
 	// Sources, else none).
 	Cluster ClusterReader
+	// CoreSwitch passes a cluster switchover on to the packet core (nil:
+	// Sources, else none).
+	CoreSwitch CoreSwitcher
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -322,6 +325,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHA()
 		s.registerHAEndpoint()
 		s.registerHACluster()
+		s.registerClusterSwitchover()
 		s.registerHAStandbyRender()
 		s.registerOwner()
 	})

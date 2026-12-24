@@ -572,3 +572,31 @@ func decodeCluster(body []byte) *cluster.Model {
 	}
 	return &m
 }
+
+// SwitchoverRequest is the core's POST /link/cluster-switchover: a
+// switchover of a cluster pair this EasyDNS's user asked for.
+type SwitchoverRequest struct {
+	Pair     string    `json:"pair"`
+	Node     string    `json:"node"`
+	User     string    `json:"user"`
+	Host     string    `json:"host"`
+	Nonce    string    `json:"nonce"`
+	IssuedAt time.Time `json:"issued_at"`
+}
+
+// SwitchoverResult is the core's answer.
+type SwitchoverResult struct {
+	Accepted bool   `json:"accepted"`
+	Reason   string `json:"reason"`
+}
+
+// ClusterSwitchover sends a cluster switchover to the core (its active
+// node; a POST is never repeated on another node once one answered or the
+// request may have been sent).
+func (c *Client) ClusterSwitchover(ctx context.Context, in SwitchoverRequest) (*SwitchoverResult, error) {
+	var out SwitchoverResult
+	if err := c.do(ctx, http.MethodPost, "/link/cluster-switchover", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

@@ -41,28 +41,43 @@ func (s *Server) clusterReader() ClusterReader {
 	return nil
 }
 
-// clusterModel is GET /ha/cluster on the active node and on a single node.
+// clusterModel is GET /ha/cluster on the active node and on a single node,
+// with every pair's switch for this node.
 func (s *Server) clusterModel(ctx context.Context) *cluster.Model {
 	local := s.localCluster(ctx, true)
 	r := s.clusterReader()
 	if r == nil {
-		return cluster.Fallback(local, sources.ErrNoSource.Error(), time.Now())
+		m := cluster.Fallback(local, sources.ErrNoSource.Error(), time.Now())
+		s.annotateSwitch(ctx, m, nil, time.Time{}, sources.ErrNoSource)
+		return m
 	}
-	m, _, err := r.Cluster(ctx)
+	core, at, err := r.Cluster(ctx)
+	var m *cluster.Model
 	switch {
-	case err == nil && m != nil:
-		return cluster.Merge(m, local)
+	case err == nil && core != nil:
+		m = cluster.Merge(core, local)
 	case errors.Is(err, sources.ErrNoSource):
-		return cluster.Fallback(local, sources.ErrNoSource.Error(), time.Now())
-	case err == nil:
-		err = errors.New("no view")
+		m = cluster.Fallback(local, sources.ErrNoSource.Error(), time.Now())
+	default:
+		if err == nil {
+			err = errors.New("no view")
+		}
+		m = cluster.Fallback(local, "the core's cluster view could not be read: "+err.Error(), time.Now())
 	}
-	return cluster.Fallback(local, "the core's cluster view could not be read: "+err.Error(), time.Now())
+	s.annotateSwitch(ctx, m, core, at, err)
+	return m
 }
 
 // standbyClusterModel is GET /ha/cluster on the standby: the active node's
 // signed model, or this node's own pair with the others unknown.
 func (s *Server) standbyClusterModel(ctx context.Context) *cluster.Model {
+	m := s.standbyClusterView(ctx)
+	noSwitchHere(m, cluster.SwitchStandby)
+	return m
+}
+
+// standbyClusterView is the standby's model before its switch is set.
+func (s *Server) standbyClusterView(ctx context.Context) *cluster.Model {
 	local := s.localCluster(ctx, false)
 	e := s.d.Endpoints
 	if e == nil {

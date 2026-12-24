@@ -56,6 +56,12 @@ type ownerEnv struct {
 
 func newOwnerEnv(t *testing.T, tune func(*owner.Options)) *ownerEnv {
 	t.Helper()
+	return newOwnerEnvWith(t, tune, nil)
+}
+
+// newOwnerEnvWith is newOwnerEnv with the API's dependencies changed by deps.
+func newOwnerEnvWith(t *testing.T, tune func(*owner.Options), deps func(*Deps)) *ownerEnv {
+	t.Helper()
 	d := testdb.New(t)
 	ctx := context.Background()
 	kek := make([]byte, 32)
@@ -103,7 +109,11 @@ func newOwnerEnv(t *testing.T, tune func(*owner.Options)) *ownerEnv {
 		tune(&o)
 	}
 	e.owner = owner.New(o)
-	h := New(Deps{DB: d, Auth: as, Audit: al, TLS: store, Sources: src, Owner: e.owner, Log: log})
+	dp := Deps{DB: d, Auth: as, Audit: al, TLS: store, Sources: src, Owner: e.owner, Log: log}
+	if deps != nil {
+		deps(&dp)
+	}
+	h := New(dp)
 	e.ts = httptest.NewUnstartedServer(h)
 	kp, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {

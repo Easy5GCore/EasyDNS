@@ -2645,6 +2645,10 @@
               "absent"
             ],
             "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
           }
         },
         "required": [
@@ -2655,7 +2659,70 @@
           "degraded",
           "floating",
           "nodes",
-          "source"
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active: it must be the pair's standby, heard, eligible and caught up",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SwitchOrigin",
+            "description": "The owning core only: who asked and where (kept in the audit log). Ignored on a user's request"
+          },
+          "pair": {
+            "description": "The pair to switch over: core (the packet core), ims (EasyIMS), epdg or dns (this EasyDNS pair)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
         ],
         "type": "object"
       },
@@ -15563,6 +15630,37 @@
         ],
         "type": "object"
       },
+      "SwitchOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "description": "Its host name",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "product": {
+            "description": "The product the request started on: EasyOpen5GS, EasyIMS or EasyDNS",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "user": {
+            "description": "The signed-in user who asked",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "via": {
+            "description": "The path the request took before this hop",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "host",
+          "user"
+        ],
+        "type": "object"
+      },
       "SystemInfo": {
         "additionalProperties": false,
         "properties": {
@@ -20815,6 +20913,49 @@
         "x-public": true
       }
     },
+    "/ha/cluster/switchover": {
+      "post": {
+        "description": "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owning core asks (its owner token, with the origin of the request); everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local administrator may still ask: the core decides).",
+        "operationId": "switchoverHACluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a node of any pair of the cluster active",
+        "tags": [
+          "ha"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
     "/ha/dissolve": {
       "post": {
         "description": "Runs easydns-agent ha dissolve: only on the active node while the peer is silent and announces nothing (power it off first). The controller stops, the identity and keys move aside, the HA units and the pair link go, and the plan in force is redeployed as a single node (the web UI restarts). dry_run lists the steps; a real run needs the confirmation \"dissolve the pair\" and runs in the background (GET /ha/operation). Audited as ha.dissolve. Needs ha.write.",
@@ -21129,6 +21270,39 @@
           "ha"
         ],
         "x-permission": "ha.write"
+      }
+    },
+    "/ha/node-report": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. The version this node runs and whether it hears its peer on the pair link, with a MAC under a key both nodes derive from the pair key. The active node reads the standby's report so the cluster view shows the standby's version and link. A single node answers 404.",
+        "operationId": "getHANodeReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's own facts, signed for its peer (public)",
+        "tags": [
+          "ha"
+        ],
+        "x-public": true
       }
     },
     "/ha/operation": {
