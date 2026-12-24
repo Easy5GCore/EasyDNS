@@ -37,6 +37,22 @@ const ClusterReportPath = "/api/v1/ha/cluster-report"
 
 const clusterReportInfo = "easydns-ha-cluster-report-v1"
 
+// NodeReportPath is each node's own facts, signed, served without a sign-in
+// by the active node and the standby alike: the version it runs and whether
+// it hears its peer on the pair link. The active node reads the standby's
+// here (the standby has no database, so the cluster view cannot hold it).
+const NodeReportPath = "/api/v1/ha/node-report"
+
+const nodeReportInfo = "easydns-ha-node-report-v1"
+
+// NodeReport is what a node says about itself.
+type NodeReport struct {
+	Node    string `json:"node" doc:"The node: a or b"`
+	Version string `json:"version" doc:"The EasyDNS version it runs"`
+	// LinkUp is whether this node heard its peer on the pair link recently.
+	LinkUp bool `json:"link_up" doc:"This node hears its peer on the pair link (ha0)"`
+}
+
 func reportMAC(key, report []byte) string { return infoMAC(reportInfo, key, report) }
 
 func infoMAC(info string, key, report []byte) string {
@@ -51,6 +67,19 @@ func SignReport(key []byte, v any) (Signed, error) { return signWith(reportInfo,
 
 // SignClusterReport marshals v and signs it as a cluster report.
 func SignClusterReport(key []byte, v any) (Signed, error) { return signWith(clusterReportInfo, key, v) }
+
+// SignNodeReport marshals v and signs it as a node report.
+func SignNodeReport(key []byte, v NodeReport) (Signed, error) {
+	return signWith(nodeReportInfo, key, v)
+}
+
+// VerifyNodeReport checks the MAC of a node report.
+func VerifyNodeReport(key []byte, s Signed) error { return verifyWith(nodeReportInfo, key, s) }
+
+// FetchNodeReport reads the peer's signed node report.
+func FetchNodeReport(ctx context.Context, base string, key []byte, out *NodeReport) error {
+	return fetchSigned(ctx, base, NodeReportPath, 3*time.Second, key, VerifyNodeReport, out)
+}
 
 func signWith(info string, key []byte, v any) (Signed, error) {
 	b, err := json.Marshal(v)

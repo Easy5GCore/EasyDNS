@@ -37,6 +37,10 @@ type Local struct {
 	Reason   string
 	// Auth and Recursive are the service addresses the active node holds.
 	Auth, Recursive []string
+	// PeerVersion and PeerLinkUp are what the peer itself reported (its
+	// signed node report); empty / nil when it could not be asked.
+	PeerVersion string
+	PeerLinkUp  *bool
 }
 
 func other(id string) string {
@@ -90,6 +94,9 @@ func (l Local) Pair() Pair {
 			}
 		default:
 			cn.Answering = Bool(!l.PeerLost)
+			if l.PeerVersion != "" {
+				cn.Version = l.PeerVersion
+			}
 			cn.LastHeard = lastHeard
 			if l.PeerLost {
 				cn.Detail = "no heartbeat from this node on either path"
@@ -108,7 +115,11 @@ func (l Local) Pair() Pair {
 		}
 	}
 	if l.Paired {
-		p.Health = &Health{HeartbeatUp: Bool(!l.PeerLost), LastPulse: lastHeard, LinkUp: l.LinkUp}
+		link := l.LinkUp
+		if l.PeerLinkUp != nil && (link == nil || *l.PeerLinkUp) {
+			link = l.PeerLinkUp
+		}
+		p.Health = &Health{HeartbeatUp: Bool(!l.PeerLost), LastPulse: lastHeard, LinkUp: link}
 	}
 	reason := ""
 	if l.Degraded {

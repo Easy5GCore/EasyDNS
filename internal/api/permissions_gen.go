@@ -70,6 +70,7 @@ var operationAuth = map[string]opAuth{
 	"getHACluster":                {Permissions: []string{"ha.read"}},
 	"getHAClusterReport":          {Public: true},
 	"getHAEndpoint":               {Public: true},
+	"getHANodeReport":             {Public: true},
 	"getHAOperation":              {Permissions: []string{"ha.read"}},
 	"getHAPairing":                {Permissions: []string{"ha.read"}},
 	"getHAPeerCertificate":        {Permissions: []string{"ha.write"}},

@@ -33,6 +33,9 @@ type Endpoints struct {
 	// Peer tracks the peer's record (the active node runs it).
 	Peer *haendpoint.Tracker
 
+	// FetchNode reads the peer's node report (nil: haendpoint.FetchNodeReport).
+	FetchNode func(ctx context.Context, base string, key []byte, out *haendpoint.NodeReport) error
+
 	mu  sync.Mutex
 	key []byte
 }

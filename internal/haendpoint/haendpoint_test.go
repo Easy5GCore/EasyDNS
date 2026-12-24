@@ -244,3 +244,23 @@ func TestClusterReportRoundTrip(t *testing.T) {
 		t.Error("the other report path answered")
 	}
 }
+
+func TestNodeReportRoundTrip(t *testing.T) {
+	key := DeriveKey([]byte("0123456789abcdef0123456789abcdef"))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != NodeReportPath {
+			http.NotFound(w, r)
+			return
+		}
+		sg, _ := SignNodeReport(key, NodeReport{Node: "b", Version: "1.2.3", LinkUp: true})
+		_ = json.NewEncoder(w).Encode(sg)
+	}))
+	defer srv.Close()
+	var out NodeReport
+	if err := FetchNodeReport(context.Background(), srv.URL, key, &out); err != nil || out.Version != "1.2.3" || !out.LinkUp {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := FetchNodeReport(context.Background(), srv.URL, DeriveKey([]byte("another pair key 0123456789abcdef")), &out); !errors.Is(err, ErrMAC) {
+		t.Errorf("another key: %v", err)
+	}
+}
