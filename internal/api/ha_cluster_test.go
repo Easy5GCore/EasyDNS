@@ -156,3 +156,83 @@ func TestClusterReportAndStandby(t *testing.T) {
 		t.Errorf("standby: %d %s", rr.Code, rr.Body)
 	}
 }
+
+func TestClusterFillsPeerFromItsNodeReport(t *testing.T) {
+	var calls []string
+	ctl := haFixture(t, ha.RoleActive, &calls)
+	e, key := endpointFixture(t, "0.0.0.0:8443", true)
+	e.HA = ctl
+	var asked string
+	e.FetchNode = func(_ context.Context, base string, k []byte, out *haendpoint.NodeReport) error {
+		asked = base
+		if string(k) != string(key) {
+			t.Error("not the pair-derived key")
+		}
+		*out = haendpoint.NodeReport{Node: "b", Version: "9.9.9", LinkUp: true}
+		return nil
+	}
+	_, api := humatest.New(t)
+	s := &Server{api: api, d: Deps{HA: ctl, Endpoints: e, Cluster: fakeCluster{m: coreModel()}, Log: slog.New(slog.DiscardHandler)}}
+	dns := s.clusterModel(context.Background()).Pairs[3]
+	var peer *cluster.Node
+	for i := range dns.Nodes {
+		if dns.Nodes[i].ID == "b" {
+			peer = &dns.Nodes[i]
+		}
+	}
+	if peer == nil || peer.Version != "9.9.9" {
+		t.Fatalf("peer %+v", peer)
+	}
+	if dns.Health == nil || dns.Health.LinkUp == nil || !*dns.Health.LinkUp {
+		t.Errorf("link %+v", dns.Health)
+	}
+	if asked == "" {
+		t.Error("the peer was not asked")
+	}
+
+	// The peer cannot be read: version stays empty, the link is this node's own view.
+	e.FetchNode = func(context.Context, string, []byte, *haendpoint.NodeReport) error { return errors.New("down") }
+	dns = s.clusterModel(context.Background()).Pairs[3]
+	for _, n := range dns.Nodes {
+		if n.ID == "b" && n.Version != "" {
+			t.Errorf("version from nowhere: %q", n.Version)
+		}
+	}
+	if dns.Health == nil || dns.Health.LinkUp == nil || *dns.Health.LinkUp {
+		t.Errorf("link %+v", dns.Health)
+	}
+}
+
+func TestNodeReportServed(t *testing.T) {
+	var calls []string
+	ctl := haFixture(t, ha.RoleActive, &calls)
+	e, key := endpointFixture(t, "0.0.0.0:8443", true)
+	e.HA = ctl
+	_, api := humatest.New(t)
+	s := &Server{api: api, d: Deps{HA: ctl, Endpoints: e, Log: slog.New(slog.DiscardHandler)}}
+	s.registerHACluster()
+	rec := api.Get("/ha/node-report")
+	var sg haendpoint.Signed
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &sg) != nil || haendpoint.VerifyNodeReport(key, sg) != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if haendpoint.VerifyClusterReport(key, sg) == nil {
+		t.Error("a node report verifies as a cluster report")
+	}
+	var r haendpoint.NodeReport
+	if json.Unmarshal(sg.Report, &r) != nil || r.Node == "" || r.Version == "" {
+		t.Errorf("body %s", sg.Report)
+	}
+	// The standby serves it too; a single node answers 404.
+	rr := httptest.NewRecorder()
+	NewServer(Deps{HA: ctl, Endpoints: e}).StandbyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/ha/node-report", nil))
+	if rr.Code != http.StatusOK {
+		t.Errorf("standby: %d %s", rr.Code, rr.Body)
+	}
+	single, _ := endpointFixture(t, "0.0.0.0:8443", false)
+	rr = httptest.NewRecorder()
+	NewServer(Deps{HA: single.HA, Endpoints: single}).StandbyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/ha/node-report", nil))
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("single: %d", rr.Code)
+	}
+}

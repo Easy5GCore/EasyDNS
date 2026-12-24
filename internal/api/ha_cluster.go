@@ -146,8 +146,83 @@ func (s *Server) localCluster(ctx context.Context, active bool) cluster.Pair {
 			}
 		}
 	}
+	if fresh {
+		// This node's own view of the pair link: the peer's controller was
+		// heard on it recently.
+		up := !st.Peer.SeenLink.IsZero() && l.Now.Sub(st.Peer.SeenLink) < linkFreshFor
+		l.LinkUp = cluster.Bool(up)
+	}
+	if peer := s.peerNodeReport(ctx); peer != nil {
+		l.PeerVersion = peer.Version
+		l.PeerLinkUp = cluster.Bool(peer.LinkUp)
+	}
 	l.Auth, l.Recursive = serviceAddrs(plan, true)
 	return l.Pair()
+}
+
+// linkFreshFor is how recently the peer must have been heard on the pair link
+// for this node to call the link up.
+const linkFreshFor = 30 * time.Second
+
+// peerNodeReport asks the peer for its own facts (version, link) over the
+// same signed channel as the other pair reports; nil when it cannot be read.
+func (s *Server) peerNodeReport(ctx context.Context) *haendpoint.NodeReport {
+	e := s.d.Endpoints
+	if e == nil {
+		return nil
+	}
+	base, _, ok := e.peerBase(ctx)
+	if !ok {
+		return nil
+	}
+	key, err := e.endpointKey(ctx)
+	if err != nil {
+		return nil
+	}
+	fetch := e.FetchNode
+	if fetch == nil {
+		fetch = haendpoint.FetchNodeReport
+	}
+	var r haendpoint.NodeReport
+	if err := fetch(ctx, base, key, &r); err != nil {
+		return nil
+	}
+	return &r
+}
+
+// ownNodeReport is this node's signed report for its peer.
+func (s *Server) ownNodeReport(ctx context.Context) (haendpoint.Signed, int, error) {
+	e := s.d.Endpoints
+	if e == nil {
+		return haendpoint.Signed{}, http.StatusNotFound, errEndpointNotPaired
+	}
+	mode, err := e.HA.Mode()
+	if err != nil || !mode.Paired {
+		return haendpoint.Signed{}, http.StatusNotFound, errEndpointNotPaired
+	}
+	key, err := e.endpointKey(ctx)
+	if err != nil {
+		return haendpoint.Signed{}, http.StatusServiceUnavailable, errors.New("the endpoint key: " + err.Error())
+	}
+	r := haendpoint.NodeReport{Node: string(mode.Node.ID), Version: version.Version}
+	if st, fresh, _ := e.HA.ReadStatus(); fresh {
+		r.LinkUp = !st.Peer.SeenLink.IsZero() && time.Since(st.Peer.SeenLink) < linkFreshFor
+	}
+	sg, err := haendpoint.SignNodeReport(key, r)
+	if err != nil {
+		return sg, http.StatusInternalServerError, err
+	}
+	return sg, http.StatusOK, nil
+}
+
+// standbyNodeReport serves GET /api/v1/ha/node-report on the standby.
+func (s *Server) standbyNodeReport(w http.ResponseWriter, req *http.Request, writeJSON func(http.ResponseWriter, any)) {
+	sg, status, err := s.ownNodeReport(req.Context())
+	if err != nil {
+		writeProblem(w, problem(status, "ha.node_report", err.Error()))
+		return
+	}
+	writeJSON(w, sg)
 }
 
 // nameServers maps a node id to the first name server it serves (the plan's
@@ -211,6 +286,17 @@ func (s *Server) registerHACluster() {
 				return nil, err
 			}
 			return &clusterOut{Body: *s.clusterModel(ctx)}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "getHANodeReport", Method: http.MethodGet, Path: "/ha/node-report", Tags: []string{"ha"},
+		Summary: "This node's own facts, signed for its peer (public)",
+		Description: "Needs no sign-in; the standby serves it too. The version this node runs and whether it hears its peer on the pair link, with a MAC under a key both nodes derive from the pair key. " +
+			"The active node reads the standby's report so the cluster view shows the standby's version and link. A single node answers 404."},
+		func(ctx context.Context, _ *struct{}) (*reportOut, error) {
+			sg, status, err := s.ownNodeReport(ctx)
+			if err != nil {
+				return nil, huma.NewError(status, err.Error())
+			}
+			return &reportOut{Body: sg}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "getHAClusterReport", Method: http.MethodGet, Path: "/ha/cluster-report", Tags: []string{"ha"},
 		Summary: "The active node's cluster view, signed for its peer (public)",
