@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 )
 
 // TestLabClaim claims a real EasyDNS node as EasyOpen5GS would: the hello
-// and the claim of internal/ownerclaim's client (the fake core of the API's
+// and the claim of the shared ownerclaim client (the fake core of the API's
 // ownership tests), over HTTPS pinned to the fingerprint in the owner code.
 // It runs only when pointed at a node:
 //
@@ -46,7 +46,7 @@ func TestLabClaim(t *testing.T) {
 		}
 	}
 
-	c, err := ownerclaim.NewClient(code, 20*time.Second)
+	c, err := ownerclaim.EasyDNS.NewClient(code, 20*time.Second)
 	if err != nil {
 		t.Fatal(errors.New("the owner code does not parse: check EASYDNS_CLAIM_CODE")) // never the code itself
 	}

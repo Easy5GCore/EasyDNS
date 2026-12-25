@@ -63,7 +63,8 @@ func TestEveryModuleUserImportsHaprod(t *testing.T) {
 		st := pkgs[dir]
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			if strings.HasPrefix(path, "github.com/Easy5GCore/EasyCore-HA/") {
+			// ownerclaim is the owner-claim protocol: it reads no HA names.
+			if strings.HasPrefix(path, "github.com/Easy5GCore/EasyCore-HA/") && path != "github.com/Easy5GCore/EasyCore-HA/ownerclaim" {
 				st.module = true
 			}
 			if path == "github.com/Easy5GCore/EasyDNS/internal/haprod" {

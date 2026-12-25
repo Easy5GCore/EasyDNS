@@ -292,7 +292,7 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/owner") && !strings.HasPrefix(name, "Owner") {
 				return "Owner" + name
 			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/ownerclaim") && !strings.HasPrefix(name, "Claim") {
+			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim") && !strings.HasPrefix(name, "Claim") {
 				return "Claim" + name
 			}
 			return name

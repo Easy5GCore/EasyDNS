@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 )
 
 // The rows of owner_code and owner (one each, id 1; migration 00110).
@@ -37,7 +37,7 @@ func (s *Service) loadOffer(ctx context.Context, q queryer) (*ownerclaim.Offer, 
 		return nil, "", err
 	}
 	o.Secret = secret
-	o.Product = ownerclaim.Product
+	ownerclaim.EasyDNS.Bind(&o)
 	return &o, createBy, nil
 }
 

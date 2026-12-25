@@ -70,14 +70,15 @@ edns-owner1:AQTAAAIKAbur...
 - The node makes it with `POST /owner/code` (administrators: `users.manage`; shown once). Its address is
   the one the request came in on, or the one given (`{"address": "192.0.2.10"}`).
 
-The reference implementation is `internal/ownerclaim` (standard library only, no EasyDNS imports): copy it
-into the core verbatim. `ParseCode` reads a code, `Client` runs the whole claim, `Claimer` is the core's
+The reference implementation is the `ownerclaim` package of the shared module
+`github.com/Easy5GCore/EasyCore-HA` (standard library only): import it and use its `EasyDNS` spec.
+`EasyDNS.ParseCode` reads a code, `EasyDNS.NewClient` runs the whole claim, `EasyDNS.NewClaimer` is the core's
 half of the messages if you drive HTTP yourself.
 
 ## The claim
 
 The core connects to `https://<address>:<port>` **pinned to the fingerprint in the code**: it accepts
-exactly that leaf certificate, any CA and any name (`ownerclaim.PinnedClient`). A certificate with another
+exactly that leaf certificate, any CA and any name (`EasyDNS.PinnedClient`). A certificate with another
 fingerprint stops the claim before anything is sent: the code is from another node, or the node's
 certificate was renewed since (make a new code).
 
@@ -91,7 +92,7 @@ seal_key  = HKDF-SHA256(secret, salt, "easydns-owner seal|"  + hello_nonce + "|"
 mac(key, label, msg) = base64(HMAC-SHA256(key, label + "\n" + JSON(msg with mac empty)))
 ```
 
-`JSON(...)` is Go's `encoding/json` of the message types in `internal/ownerclaim` (field order as declared,
+`JSON(...)` is Go's `encoding/json` of the message types in the shared `ownerclaim` package (field order as declared,
 `mac` omitted when empty); base64 is standard, unpadded. Nonces are 16 random bytes, base64. Times are UTC
 RFC 3339 and must be within 2 minutes of the node's clock.
 

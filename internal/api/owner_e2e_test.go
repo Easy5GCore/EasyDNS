@@ -24,11 +24,11 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
 	"github.com/Easy5GCore/EasyDNS/internal/testdb"
@@ -190,7 +190,7 @@ func (e *ownerEnv) ownerOf(calls ...string) ownerclaim.Owner {
 // claim is the fake core: the real proof over HTTPS, pinned to the code's
 // fingerprint.
 func (e *ownerEnv) claim(code string, o ownerclaim.Owner) (*ownerclaim.Result, error) {
-	c, err := ownerclaim.NewClient(code, 10*time.Second)
+	c, err := ownerclaim.EasyDNS.NewClient(code, 10*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func TestOwnerClaimEndToEnd(t *testing.T) {
 	wantProblem(t, "code without address", st, out, 422, "owner.address_needed")
 
 	code := e.makeCode()
-	pc, err := ownerclaim.ParseCode(code)
+	pc, err := ownerclaim.EasyDNS.ParseCode(code)
 	if err != nil || pc.Address.String() != "127.0.0.1:"+e.port() || pc.Fingerprint != e.fp {
 		t.Fatalf("code: %+v %v", pc, err)
 	}
@@ -301,7 +301,7 @@ func TestOwnerClaimRefusals(t *testing.T) {
 	e := newOwnerEnv(t, func(o *owner.Options) { o.ClaimRate = rate.Inf })
 
 	// No code yet.
-	other := ownerclaim.Code{Address: netip.MustParseAddrPort("127.0.0.1:" + e.port()), Fingerprint: e.fp, Secret: ownerclaim.NewSecret()}.String()
+	other := ownerclaim.EasyDNS.Encode(ownerclaim.Code{Address: netip.MustParseAddrPort("127.0.0.1:" + e.port()), Fingerprint: e.fp, Secret: ownerclaim.NewSecret()})
 	if _, err := e.claim(other, e.ownerOf()); !isPeer(err, 404, "owner.no_code") {
 		t.Fatalf("no code: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestOwnerClaimRefusals(t *testing.T) {
 	if e.fp[:2] == "00" {
 		fpB = strings.Replace(e.fp, "00", "11", 1)
 	}
-	wrongNode := ownerclaim.Code{Address: netip.MustParseAddrPort("127.0.0.1:" + e.port()), Fingerprint: fpB, Secret: ownerclaim.NewSecret()}.String()
+	wrongNode := ownerclaim.EasyDNS.Encode(ownerclaim.Code{Address: netip.MustParseAddrPort("127.0.0.1:" + e.port()), Fingerprint: fpB, Secret: ownerclaim.NewSecret()})
 	if _, err := e.claim(wrongNode, e.ownerOf()); !errors.Is(err, ownerclaim.ErrFingerprint) {
 		t.Errorf("wrong fingerprint: %v", err)
 	}
@@ -392,7 +392,7 @@ func TestOwnerClaimRateLimit(t *testing.T) {
 		o.ClaimBurst = 3
 	})
 	code := e.makeCode()
-	c, _ := ownerclaim.NewClaimer(code)
+	c, _ := ownerclaim.EasyDNS.NewClaimer(code)
 	h := c.Hello(testCore, time.Now())
 	for i := range 3 {
 		if st, out := e.call("POST", "/owner/claim/hello", "", h); st != 200 && st != 409 {
