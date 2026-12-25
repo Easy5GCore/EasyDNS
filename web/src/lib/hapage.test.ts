@@ -383,7 +383,7 @@ test("pairDiagramModel puts node a left and the addresses on the announcing node
   assert.equal(m.nodes[1].holds, false);
   assert.deepEqual(m.nodes[1].addresses, []);
   assert.equal(m.holderTone, "ok");
-  assert.match(m.holderWords, /node a/);
+  assert.match(m.holderWords, /Node A/);
   // node b's own view: itself on the right
   const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
   assert.equal(b.nodes[0].id, "a");
@@ -437,7 +437,7 @@ test("replicationView is live while a heartbeat is fresh and unknown once the pe
   const ago = (n: number) => new Date(now - n * 1000).toISOString();
   const live = replicationView(status({}, { seen_link: ago(1), seen_mgmt: ago(2), lost: false }), now);
   assert.equal(live.stale, false);
-  assert.match(live.lines.join(" "), /in step|differ|no position/);
+  assert.match(live.lines.join(" "), /In Step|Differ|No Position/);
   // one path still heard: still live
   assert.equal(replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(2) }), now).stale, false);
   // both silent: unknown, with the last known state and its age

@@ -125,6 +125,13 @@ type Service struct {
 	last       *TelecomDeploy
 	failedHash string
 	retrying   bool
+
+	// cmu guards the kept cluster view and the short live-read cache (see
+	// cluster.go).
+	cmu     sync.Mutex
+	lmu     sync.Mutex // one live read at a time
+	cluster keptCluster
+	liveAt  time.Time
 }
 
 // TelecomDeploy is the telecom sync's last deployment.
@@ -630,6 +637,7 @@ func (s *Service) fetch(ctx context.Context, id string, full bool, actor audit.A
 		}
 		return false, err
 	}
+	s.keepCluster(ans.Cluster)
 	return s.received(ctx, id, ans, full, actor)
 }
 

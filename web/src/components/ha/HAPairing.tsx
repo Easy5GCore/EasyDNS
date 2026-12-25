@@ -128,7 +128,7 @@ function Prerequisites() {
             {d.ospf.interface && (
               <>
                 {" "}
-                · <HelpLabel label="transit OSPF" help="prereq.ospf" /> on <span className="mono">{d.ospf.interface}</span>: {d.ospf.full ? "Full" : "not Full"} (
+                ; <HelpLabel label="transit OSPF" help="prereq.ospf" /> on <span className="mono">{d.ospf.interface}</span>: {d.ospf.full ? "Full" : "Not Full"} (
                 {(d.ospf.neighbors ?? []).length} neighbour{(d.ospf.neighbors ?? []).length === 1 ? "" : "s"})
               </>
             )}
@@ -239,7 +239,7 @@ function JoinPanel({ p }: { p: HAPairing }) {
               </div>
               <div className="mono mt-1 text-xl font-semibold tracking-wider break-all sm:text-2xl">{formatCode(shown)}</div>
               <div className="mt-1 text-[12px] text-fg-muted">
-                Expires in <span className="mono">{countdown(o!.expires, now)}</span> · shown once: enter it on the other node's Pairing tab
+                Expires in <span className="mono">{countdown(o!.expires, now)}</span>. Shown once: enter it on the other node's Pairing tab
               </div>
               <div className="mt-2 flex justify-center">
                 <CopyButton text={formatCode(shown)} label="the code" />
@@ -523,7 +523,7 @@ function SessionView({ session: s }: { session: Session }) {
           )}
           {s.phase === "done" && (
             <Callout tone="ok">
-              The pair is made: node {s.peer_identity.id} is the standby. Its page now shows the standby page. Overview shows both nodes within a few seconds.
+              The pair is made: Node {s.peer_identity.id.toUpperCase()} is the standby. Its page now shows the standby page. Overview shows both nodes within a few seconds.
             </Callout>
           )}
           {s.phase === "checked" && (
@@ -544,7 +544,7 @@ function SessionView({ session: s }: { session: Session }) {
           )}
           {s.phase === "checked" && <ProgressSteps progress={s.plan} title="What will run (dry run)" />}
           {s.phase !== "checked" && s.local && <ProgressSteps progress={s.local} title="On this node" />}
-          {s.phase !== "checked" && s.remote && <ProgressSteps progress={s.remote} title={`On node ${s.peer_identity.id} (the joining node)`} compact />}
+          {s.phase !== "checked" && s.remote && <ProgressSteps progress={s.remote} title={`On Node ${s.peer_identity.id.toUpperCase()} (the joining node)`} compact />}
           <ErrorBox error={run.error ?? retry.error ?? cancel.error} />
           {write && (
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">

@@ -139,6 +139,7 @@ type bindRole struct {
 var (
 	_ hanet.BindRole         = (*bindRole)(nil)
 	_ hanet.StandbyReadiness = (*bindRole)(nil)
+	_ hanet.RenderFailure    = (*bindRole)(nil)
 )
 
 func newBindRole(log *slog.Logger) *bindRole {
@@ -156,6 +157,8 @@ func (b *bindRole) ApplyRole(ctx context.Context, active bool) error {
 }
 
 func (b *bindRole) ServesStandby() (bool, string) { return b.hook.ServesStandby() }
+
+func (b *bindRole) StandbyRenderFailed() bool { return b.hook.StandbyRenderFailed() }
 
 // startStandbyRender starts the standby render without waiting for it.
 func startStandbyRender(ctx context.Context) error {

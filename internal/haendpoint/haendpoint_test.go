@@ -218,3 +218,49 @@ func TestReportSignVerifyFetch(t *testing.T) {
 		t.Errorf("fetch with another key: %v", err)
 	}
 }
+
+func TestClusterReportRoundTrip(t *testing.T) {
+	key := DeriveKey([]byte("0123456789abcdef0123456789abcdef"))
+	type body struct {
+		Schema string `json:"schema"`
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != ClusterReportPath {
+			http.NotFound(w, r)
+			return
+		}
+		sg, _ := SignClusterReport(key, body{Schema: "easycore.cluster/v1"})
+		_ = json.NewEncoder(w).Encode(sg)
+	}))
+	defer srv.Close()
+	var out body
+	if err := FetchClusterReport(context.Background(), srv.URL, key, &out); err != nil || out.Schema != "easycore.cluster/v1" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := FetchClusterReport(context.Background(), srv.URL, DeriveKey([]byte("another pair key 0123456789abcdef")), &out); !errors.Is(err, ErrMAC) {
+		t.Errorf("another key: %v", err)
+	}
+	if err := FetchReport(context.Background(), srv.URL, key, &out); err == nil {
+		t.Error("the other report path answered")
+	}
+}
+
+func TestNodeReportRoundTrip(t *testing.T) {
+	key := DeriveKey([]byte("0123456789abcdef0123456789abcdef"))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != NodeReportPath {
+			http.NotFound(w, r)
+			return
+		}
+		sg, _ := SignNodeReport(key, NodeReport{Node: "b", Version: "1.2.3", LinkUp: true})
+		_ = json.NewEncoder(w).Encode(sg)
+	}))
+	defer srv.Close()
+	var out NodeReport
+	if err := FetchNodeReport(context.Background(), srv.URL, key, &out); err != nil || out.Version != "1.2.3" || !out.LinkUp {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if err := FetchNodeReport(context.Background(), srv.URL, DeriveKey([]byte("another pair key 0123456789abcdef")), &out); !errors.Is(err, ErrMAC) {
+		t.Errorf("another key: %v", err)
+	}
+}

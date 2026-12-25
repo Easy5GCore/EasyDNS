@@ -467,6 +467,7 @@ export const ACTION_TEXT: Record<string, string> = {
   "ha.pairing.peer_retry": "The other node asked to retry the join",
   "ha.pairing.peer_certificate": "The joining node's certificate read",
   "ha.standby.sync": "Standby brought up to date",
+  "ha.cluster_switchover": "Cluster switchover (a pair of the stack made active on the other node)",
 };
 
 /** maintenanceReason is the reason of the newest maintenance-on entry ("" when none). */
@@ -750,7 +751,7 @@ export interface PairDiagramModel {
 export function pairNotices(s: HAStatusLike): DiagramNotice[] {
   const out: DiagramNotice[] = [];
   if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in progress: ${s.action.kind}${s.action.reason ? ` (${s.action.reason})` : ""}` });
-  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: node ${s.peer.node || (s.node === "a" ? "b" : "a")} is silent on both heartbeat paths` });
+  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: Node ${(s.peer.node || (s.node === "a" ? "b" : "a")).toUpperCase()} is silent on both heartbeat paths` });
   if (s.maintenance) out.push({ tone: "warn", text: "Maintenance mode: no automatic failover" });
   if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `This standby cannot take over${s.not_eligible ? `: ${s.not_eligible}` : ""}` });
   else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "The standby cannot take over right now" });
@@ -831,7 +832,7 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
       holderWords = `also announced outside the pair: ${p.foreign.join(", ")}`;
       break;
     default:
-      holderWords = `announced by node ${holdsSelf ? self.id : peer.id}`;
+      holderWords = `announced by Node ${(holdsSelf ? self.id : peer.id).toUpperCase()}`;
   }
   return {
     upstream: p.upstream,
@@ -857,8 +858,8 @@ export function replicationView(s: HAStatusLike, now: number): { stale: boolean;
     return best === undefined || a < (ageSeconds(best, now) as number) ? t : best;
   }, undefined);
   const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
-  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
-  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
+  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(", ").slice(0, 3) };
+  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(", ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
 }
 
 /* ------------------------------------------------------------ pair deploy */
@@ -1098,8 +1099,10 @@ export const HA_ERROR_HELP: Record<string, string> = {
   "ha.not_available": "This node has no pair deploy (a single node, or the pair deploy is not available).",
   "ha.standby_sync": "Bringing the standby up to date failed: the standby did not answer over the pair link, or its render failed.",
   "ha.endpoint": "This node's endpoint record (its signed API address for the peer and the appliances) is not available yet.",
+  "ha.node_report": "This node could not sign its own report for the peer (its version and whether it hears the peer on ha0): the node is not paired, or its endpoint key is not ready yet.",
   "ha.pairing": "The other node refused the pairing step: the message says why.",
   "ha.rate_limited": "Too many pairing attempts from this address: wait a minute.",
+  "ha.cluster_switchover": "The cluster switchover was refused: the node asked for is not the pair's standby, is not heard, eligible or caught up, an action is in progress, this node is the standby, or the packet core (which switches every pair but an unowned EasyDNS pair) refused or could not be reached. The message says which.",
 };
 
 /** haErrorHelp explains an HA error code ("" when unknown). */

@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Easy5GCore/EasyDNS/internal/cluster"
 )
 
 // The link client: EasyDNS is always the client of an appliance's link
@@ -517,6 +519,10 @@ type DNSAnswer struct {
 	NotModified bool
 	// Node is the key of the node that answered.
 	Node string
+	// Cluster is the core's cluster view (easycore.cluster/v1) that rides
+	// on a 200 answer: absent on a 304, on an older core and when it is not
+	// this schema. It is status, not part of the manifest or its ETag.
+	Cluster *cluster.Model
 }
 
 // DNS reads the DNS manifest. etag (If-None-Match) answers 304 while it
@@ -546,5 +552,51 @@ func (c *Client) DNS(ctx context.Context, etag string, wait int) (*DNSAnswer, er
 		return nil, errors.New("the appliance's DNS manifest is not JSON")
 	}
 	out.Manifest = json.RawMessage(a.body)
+	out.Cluster = decodeCluster(a.body)
 	return out, nil
+}
+
+// decodeCluster reads the manifest's optional cluster field; nil when it
+// is absent, null, unreadable or another schema (never an error: the
+// manifest is what matters).
+func decodeCluster(body []byte) *cluster.Model {
+	var env struct {
+		Cluster json.RawMessage `json:"cluster"`
+	}
+	if json.Unmarshal(body, &env) != nil || len(env.Cluster) == 0 || string(env.Cluster) == "null" {
+		return nil
+	}
+	var m cluster.Model
+	if json.Unmarshal(env.Cluster, &m) != nil || m.SchemaID != cluster.Schema {
+		return nil
+	}
+	return &m
+}
+
+// SwitchoverRequest is the core's POST /link/cluster-switchover: a
+// switchover of a cluster pair this EasyDNS's user asked for.
+type SwitchoverRequest struct {
+	Pair     string    `json:"pair"`
+	Node     string    `json:"node"`
+	User     string    `json:"user"`
+	Host     string    `json:"host"`
+	Nonce    string    `json:"nonce"`
+	IssuedAt time.Time `json:"issued_at"`
+}
+
+// SwitchoverResult is the core's answer.
+type SwitchoverResult struct {
+	Accepted bool   `json:"accepted"`
+	Reason   string `json:"reason"`
+}
+
+// ClusterSwitchover sends a cluster switchover to the core (its active
+// node; a POST is never repeated on another node once one answered or the
+// request may have been sent).
+func (c *Client) ClusterSwitchover(ctx context.Context, in SwitchoverRequest) (*SwitchoverResult, error) {
+	var out SwitchoverResult
+	if err := c.do(ctx, http.MethodPost, "/link/cluster-switchover", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

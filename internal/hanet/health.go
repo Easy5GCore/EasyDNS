@@ -47,17 +47,23 @@ func (n *Net) namedHealth(ctx context.Context, role ha.Role, failWindow time.Dur
 		}
 		return ha.Health{OK: true, Detail: "named is not deployed on this node yet (no DNS deployment)"}
 	}
+	switching := ""
 	if !holds(role) {
 		if r, ok := n.bind.(StandbyReadiness); ok {
 			if ready, why := r.ServesStandby(); !ready {
 				n.resetFailures()
-				return ha.Health{OK: false, Detail: "not ready to take the service over: " + why}
+				if !n.inReleaseGrace(r) {
+					return ha.Health{OK: false, Detail: "not ready to take the service over: " + why}
+				}
+				switching = "named is switching to the standby view after the release (" + why + ")"
+			} else {
+				n.clearRelease()
 			}
 		}
 	}
 	if n.namedAnswers(ctx) {
 		n.resetFailures()
-		return ha.Health{OK: true}
+		return ha.Health{OK: true, Detail: switching}
 	}
 	h := ha.Health{OK: false, Detail: fmt.Sprintf("named does not answer on %s port 53", n.probeAddr())}
 	if role != ha.RoleActive {
@@ -76,6 +82,27 @@ func (n *Net) namedHealth(ctx context.Context, role ha.Role, failWindow time.Dur
 		h.Failing = []string{namedCheck}
 	}
 	return h
+}
+
+// inReleaseGrace: a planned release began less than the grace ago and named
+// is not on the standby view only because the standby render has not
+// finished (it did not fail). The grace covers that one condition: named
+// down, or a render that failed, is a fault at once, and named still on the
+// old view after the grace is one too.
+func (n *Net) inReleaseGrace(r StandbyReadiness) bool {
+	if f, ok := r.(RenderFailure); ok && f.StandbyRenderFailed() {
+		return false
+	}
+	n.mu.Lock()
+	at, grace := n.releasedAt, n.releaseGrace
+	n.mu.Unlock()
+	return !at.IsZero() && n.now().Sub(at) < grace
+}
+
+func (n *Net) clearRelease() {
+	n.mu.Lock()
+	n.releasedAt = time.Time{}
+	n.mu.Unlock()
 }
 
 // namedDeployed: named.service is enabled (the first DNS deployment enables

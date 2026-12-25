@@ -12,8 +12,7 @@ import { Button, Callout, Card, CardHeader, Confirm, PageHeader, Segmented, Spin
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
-import { SingleNodeDiagram } from "@/components/ha/PairDiagram";
-import { HAStatusView } from "@/components/ha/HAStatus";
+import { ClusterCard, HAStatusView } from "@/components/ha/HAStatus";
 import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
@@ -23,7 +22,7 @@ import { ManagedCallout } from "@/components/owner/Managed";
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
-  { key: "actions", label: "Switchover & maintenance", actions: ["ha.switchover", "ha.maintenance", "ha.reseed", "ha.force_release", "ha.standby.sync"] },
+  { key: "actions", label: "Switchover & maintenance", actions: ["ha.switchover", "ha.cluster_switchover", "ha.maintenance", "ha.reseed", "ha.force_release", "ha.standby.sync"] },
   { key: "settings", label: "Settings", actions: ["ha.settings."] },
   { key: "pairing", label: "Pairing", actions: ["ha.pairing.", "ha.dissolve", "ha.leave"] },
 ];
@@ -33,7 +32,7 @@ function describeHAChange(r: AuditEntry): { what: string; detail: string } {
   const detail = Object.entries(d)
     .filter(([, v]) => v !== "" && v !== undefined && v !== null)
     .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-    .join(" · ");
+    .join("; ");
   return { what: ACTION_TEXT[r.action] ?? r.action, detail };
 }
 
@@ -109,12 +108,10 @@ function Unfinished() {
 function SingleNode({ onPair }: { onPair: (mode: "make" | "join") => void }) {
   return (
     <SystemTabStack>
+      <ClusterCard here={{ kind: "dns", node: "a" }} />
       <Unfinished />
       <Card>
         <CardHeader title="This node is a single node" description="It is not part of a high-availability pair." />
-        <div className="px-4 pt-4">
-          <SingleNodeDiagram />
-        </div>
         <div className="space-y-3 px-4 py-3 text-[13px]">
           <p>
             A pair is two nodes, both running named: each answers on its own address (ns1 on node a, ns2 on node b). The active node also holds the floating

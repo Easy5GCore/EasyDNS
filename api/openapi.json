@@ -2309,6 +2309,423 @@
         ],
         "type": "object"
       },
+      "ClusterAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.30"
+            ],
+            "type": "string"
+          },
+          "holder": {
+            "description": "The node that holds it now; empty when unknown",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive",
+            "examples": [
+              "dns-auth"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "description": "The pair's node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair's kind",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The neighbor address the core node peers with (the other node's loopback)",
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The core node"
+          },
+          "prefixes_received": {
+            "description": "Prefixes the other node announces to the core node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prefixes_sent": {
+            "description": "Prefixes the core node announces (the UE pools on the active core node)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The other pair's node"
+          },
+          "up_since": {
+            "description": "When the session came up; absent when it is not Established",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ClusterHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The nodes hear each other",
+            "type": "boolean"
+          },
+          "last_pulse": {
+            "description": "When the active node last heard its peer's heartbeat",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link_up": {
+            "description": "The pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's data follows the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ClusterModel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterModel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the reporting core node built the model",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bgp": {
+            "description": "Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBGPSession"
+            },
+            "type": "array"
+          },
+          "pairs": {
+            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterPair"
+            },
+            "type": "array"
+          },
+          "reporter": {
+            "description": "The core node that built the model: a or b; empty on a single core",
+            "examples": [
+              "a"
+            ],
+            "type": "string"
+          },
+          "schema": {
+            "description": "The model's version",
+            "examples": [
+              "easycore.cluster/v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "at",
+          "reporter",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "ClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "The node answered the last read; absent when it was not asked",
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the node is not answering or its role is unknown",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The node: a or b (a single node is a, with role single)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "last_heard": {
+            "description": "When the pair last heard this node (its peer's heartbeat), or the core last reached it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its address inside the pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address (web UI and API)",
+            "type": "string"
+          },
+          "ns_name": {
+            "description": "EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)",
+            "examples": [
+              "ns1.dns.example.net."
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting, fault, single (a node without a pair) or unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network (its OSPF router ID)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ClusterPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The node that serves now (holds the floating addresses); empty when none is known",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "description": "When the entry's data was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "degraded": {
+            "description": "The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)",
+            "type": "boolean"
+          },
+          "floating": {
+            "description": "The floating service addresses the active node announces",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAddress"
+            },
+            "type": "array"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ClusterHealth",
+            "description": "The pair's own links as it reports them; absent when it does not"
+          },
+          "kind": {
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The pair's name (its first node's host name); empty when unknown",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/ClusterNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "Two nodes form a pair; false: a single node (nodes then lists one)",
+            "type": "boolean"
+          },
+          "product": {
+            "description": "The product's name",
+            "examples": [
+              "EasyDNS"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the pair is degraded, down or unknown, in words",
+            "type": "string"
+          },
+          "source": {
+            "description": "local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read",
+            "enum": [
+              "local",
+              "link",
+              "owner",
+              "poll",
+              "none"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "state",
+          "paired",
+          "degraded",
+          "floating",
+          "nodes",
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active: it must be the pair's standby, heard, eligible and caught up",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SwitchOrigin",
+            "description": "The owning core only: who asked and where (kept in the audit log). Ignored on a user's request"
+          },
+          "pair": {
+            "description": "The pair to switch over: core (the packet core), ims (EasyIMS), epdg or dns (this EasyDNS pair)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
       "ComponentInfo": {
         "additionalProperties": false,
         "properties": {
@@ -14413,6 +14830,32 @@
         ],
         "type": "object"
       },
+      "Signed": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Signed.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
       "SoftwareVersion": {
         "additionalProperties": false,
         "properties": {
@@ -15184,6 +15627,37 @@
         "required": [
           "name",
           "state"
+        ],
+        "type": "object"
+      },
+      "SwitchOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "description": "Its host name",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "product": {
+            "description": "The product the request started on: EasyOpen5GS, EasyIMS or EasyDNS",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "user": {
+            "description": "The signed-in user who asked",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "via": {
+            "description": "The path the request took before this hop",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "host",
+          "user"
         ],
         "type": "object"
       },
@@ -20373,6 +20847,115 @@
         "x-permission": "ha.read"
       }
     },
+    "/ha/cluster": {
+      "get": {
+        "description": "The cluster model easycore.cluster/v1: four pairs in the order core, ims, epdg, dns, each with its state, active node, floating addresses and nodes, in the same shape the packet core serves. The core's own, EasyIMS's and the ePDG's pairs come from the packet core this EasyDNS is linked to (read live from its link, falling back to the last view it sent); EasyDNS's own pair is this node's local, fresher view (source local). Without a core link, with a core that sends no cluster view, or when it cannot be read, the other three pairs answer state unknown with the reason. Lists are never null. The standby serves the same answer without a sign-in, from the active node's signed report. Needs ha.read.",
+        "operationId": "getHACluster",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The whole stack's high-availability pairs (the EasyCore cluster view)",
+        "tags": [
+          "ha"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster-report": {
+      "get": {
+        "description": "Needs no sign-in. The cluster model (see GET /ha/cluster) and a MAC under a key both nodes derive from the pair key. The standby reads it over the pair link and serves it as its own GET /ha/cluster (it has no database and no core link). A single node answers 404 ha.not_paired.",
+        "operationId": "getHAClusterReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The active node's cluster view, signed for its peer (public)",
+        "tags": [
+          "ha"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/cluster/switchover": {
+      "post": {
+        "description": "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owning core asks (its owner token, with the origin of the request); everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local administrator may still ask: the core decides).",
+        "operationId": "switchoverHACluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a node of any pair of the cluster active",
+        "tags": [
+          "ha"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
     "/ha/dissolve": {
       "post": {
         "description": "Runs easydns-agent ha dissolve: only on the active node while the peer is silent and announces nothing (power it off first). The controller stops, the identity and keys move aside, the HA units and the pair link go, and the plan in force is redeployed as a single node (the web UI restarts). dry_run lists the steps; a real run needs the confirmation \"dissolve the pair\" and runs in the background (GET /ha/operation). Audited as ha.dissolve. Needs ha.write.",
@@ -20687,6 +21270,39 @@
           "ha"
         ],
         "x-permission": "ha.write"
+      }
+    },
+    "/ha/node-report": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. The version this node runs and whether it hears its peer on the pair link, with a MAC under a key both nodes derive from the pair key. The active node reads the standby's report so the cluster view shows the standby's version and link. A single node answers 404.",
+        "operationId": "getHANodeReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's own facts, signed for its peer (public)",
+        "tags": [
+          "ha"
+        ],
+        "x-public": true
       }
     },
     "/ha/operation": {

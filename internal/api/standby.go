@@ -18,8 +18,9 @@ import (
 // read-only replica, so there are no sessions and nothing may write. It
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
-// GET /api/v1/ha/status and GET /api/v1/ha/endpoint (this node's API
-// endpoint record), all without a sign-in (none holds a secret), the end of
+// GET /api/v1/ha/status, GET /api/v1/ha/cluster (the active node's signed
+// cluster view) and GET /api/v1/ha/endpoint (this node's API endpoint record), all without a sign-in (none holds a secret), a refusal of
+// POST /api/v1/ha/cluster/switchover (503 ha.cluster_switchover), the end of
 // a pairing: the join's progress and node a's retry of a failed join (see
 // standbyPairing), Leave the pair (see standbyLeave), and the active node's
 // standby render over the pair link (see standbyRender).
@@ -42,6 +43,13 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
 	r.Get("/api/v1/ha/endpoint", func(w http.ResponseWriter, req *http.Request) { s.standbyEndpoint(w, req, writeJSON) })
+	r.Get("/api/v1/ha/cluster", func(w http.ResponseWriter, req *http.Request) { s.standbyCluster(w, req, writeJSON) })
+	r.Get("/api/v1/ha/node-report", func(w http.ResponseWriter, req *http.Request) { s.standbyNodeReport(w, req, writeJSON) })
+	// The cluster switchover takes a sign-in, which the standby has not.
+	r.Post("/api/v1/ha/cluster/switchover", func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, problem(http.StatusServiceUnavailable, "ha.cluster_switchover",
+			"this node is the standby of the EasyDNS pair: sign in on the active node to switch a pair over"))
+	})
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
 	s.standbyRender(r, writeJSON)

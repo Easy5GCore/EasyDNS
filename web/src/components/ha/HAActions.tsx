@@ -306,7 +306,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
       >
         <p>{switchoverWarning(SWITCHOVER_SECONDS)}</p>
         <p className="mt-2 text-fg-muted">
-          Node {s.peer.node || "?"} becomes active; this node becomes its standby and keeps answering as {s.node === "a" ? "ns1" : "ns2"}. This page then shows the
+          Node {(s.peer.node || "?").toUpperCase()} becomes active; this node becomes its standby and keeps answering as {s.node === "a" ? "ns1" : "ns2"}. This page then shows the
           standby page with a link to the new active node.
         </p>
         <ErrorBox error={switchover.error} className="mt-3" />
@@ -341,7 +341,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
         onConfirm={() => reseed.mutate(undefined, { onSuccess: () => setRsOpen(false) })}
       >
         <p>
-          Node {s.peer.node || "?"} archives its data and rebuilds it from this node: no failover is possible until it is done (minutes, with the size of the
+          Node {(s.peer.node || "?").toUpperCase()} archives its data and rebuilds it from this node: no failover is possible until it is done (minutes, with the size of the
           data). This node keeps serving; no client notices.
         </p>
       </Confirm>
@@ -362,7 +362,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
         onConfirm={() => release.mutate(undefined, { onSuccess: () => setFrOpen(false) })}
       >
         <p>
-          Node {s.node} stops announcing the floating service addresses now. Node {s.peer.node || "?"} takes over only if it can; otherwise they stay unanswered
+          Node {(s.node || "?").toUpperCase()} stops announcing the floating service addresses now. Node {(s.peer.node || "?").toUpperCase()} takes over only if it can; otherwise they stay unanswered
           until a node is promoted. Both nodes keep answering on their own addresses.
         </p>
         <Field label={`Type "${phrase}" to confirm`}>
@@ -384,7 +384,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
         onConfirm={() => dissolve.mutate()}
       >
         <p>
-          Node {s.node} becomes a single node and keeps serving; the web UI restarts during the redeploy. Node {s.peer.node || "?"} must stay off until it
+          Node {(s.node || "?").toUpperCase()} becomes a single node and keeps serving; the web UI restarts during the redeploy. Node {(s.peer.node || "?").toUpperCase()} must stay off until it
           leaves the pair (Leave the pair on its standby page, or {PRODUCT.agent} ha leave there): it still holds a copy of the DNS configuration and would
           answer on its own address. To have a pair again, make it anew from the Pairing tab.
         </p>

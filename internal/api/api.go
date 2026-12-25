@@ -89,6 +89,12 @@ type Deps struct {
 	// (POST /ha/standby/sync; nil: 501). See SetHAPair.
 	PairState   HAPairStater
 	StandbySync HAStandbySyncer
+	// Cluster reads the core's cluster view for GET /ha/cluster (nil:
+	// Sources, else none).
+	Cluster ClusterReader
+	// CoreSwitch passes a cluster switchover on to the packet core (nil:
+	// Sources, else none).
+	CoreSwitch CoreSwitcher
 }
 
 // StandbyVerifier checks credentials against a standby's read-only replica
@@ -269,6 +275,11 @@ func (s *Server) handler() http.Handler {
 			if (strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") || strings.HasSuffix(t.PkgPath(), "/internal/hapeer")) && !strings.HasPrefix(name, "HA") {
 				return "HA" + name
 			}
+			// The EasyCore cluster model: ClusterModel, ClusterPair,
+			// ClusterNode, ClusterHealth...
+			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+				return "Cluster" + name
+			}
 			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
@@ -313,6 +324,8 @@ func (s *Server) handler() http.Handler {
 		s.registerServiceAccounts()
 		s.registerHA()
 		s.registerHAEndpoint()
+		s.registerHACluster()
+		s.registerClusterSwitchover()
 		s.registerHAStandbyRender()
 		s.registerOwner()
 	})
