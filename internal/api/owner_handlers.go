@@ -13,9 +13,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
 )
 
 // Ownership by EasyOpen5GS (/owner, architecture §7.2): the node's owner

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/testdb"
 )
@@ -42,7 +42,7 @@ func TestOwnerCLIRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := ownerclaim.NewClaimer(nc.Code)
+	c, err := ownerclaim.EasyDNS.NewClaimer(nc.Code)
 	if err != nil {
 		t.Fatal(err)
 	}

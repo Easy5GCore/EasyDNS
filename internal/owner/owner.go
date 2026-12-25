@@ -25,9 +25,9 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
-	"github.com/Easy5GCore/EasyDNS/internal/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 )
 
@@ -265,7 +265,7 @@ func (s *Service) MakeCode(ctx context.Context, addr netip.AddrPort, fingerprint
 	if rec != nil {
 		return nil, fmt.Errorf("%w: EasyOpen5GS %s; release it there first", ErrOwned, rec.Name)
 	}
-	o, err := ownerclaim.NewOffer(netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port()), fingerprint, s.now(), s.o.CodeTTL)
+	o, err := ownerclaim.EasyDNS.NewOffer(netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port()), fingerprint, s.now(), s.o.CodeTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func (s *Service) RevokeCode(ctx context.Context, actor audit.Actor) error {
 		return err
 	}
 	if o == nil {
-		return ownerclaim.ErrNoCode
+		return ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
 	}
 	if _, err := s.deleteOffer(ctx, s.o.DB); err != nil {
 		return err
@@ -341,7 +341,7 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 		return nil, err
 	}
 	if o == nil {
-		return nil, ownerclaim.ErrNoCode
+		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
 	}
 	r, perr := o.AcceptHello(h, s.self(ctx, o), s.now())
 	if err := s.saveOfferState(ctx, s.o.DB, o); err != nil {
@@ -357,7 +357,7 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 // refused audits a wrong proof (each counts toward burning the code).
 func (s *Service) refused(ctx context.Context, ip, step string, core ownerclaim.CoreInfo, o *ownerclaim.Offer, err error) {
 	var pe *ownerclaim.Error
-	if !errors.As(err, &pe) || pe != ownerclaim.ErrBadProof {
+	if !errors.As(err, &pe) || pe.Code != ownerclaim.ErrBadProof.Code {
 		return
 	}
 	s.audit(ctx, audit.Entry{Actor: audit.Actor{Type: "anonymous", IP: ip}, Action: "owner.claim", TargetType: "owner_code", TargetID: o.ID,
@@ -383,7 +383,7 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 		return nil, err
 	}
 	if o == nil {
-		return nil, ownerclaim.ErrNoCode
+		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
 	}
 	now := s.now()
 	acc, perr := o.AcceptClaim(c, now)
