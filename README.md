@@ -98,7 +98,9 @@ shows the same two HA diagrams.
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF. ns1 and ns2
 answer on their own loopbacks, and the authoritative and recursive /32s float on the active node. The
-core owns the pair and feeds it its records over HTTPS 8443.
+core owns the pair and feeds it its records over HTTPS 8443. Each EasyDNS node also peers over eBGP
+with each core node, loopback to loopback: the core announces the UE pools and accepts nothing back,
+as it does with EasyIMS.
 
 ![HA L3 logical: four active/standby pairs, OSPF for every service /32, the core owning the EasyDNS pair](docs/images/architecture/ha-l3-logical.png)
 
