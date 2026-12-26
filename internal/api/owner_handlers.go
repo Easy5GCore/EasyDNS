@@ -14,8 +14,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
+	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
+	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
 )
 
 // Ownership by EasyOpen5GS (/owner, architecture §7.2): the node's owner
@@ -429,6 +431,42 @@ func (s *Server) registerOwner() {
 			return &struct{ Body *owner.SSOTicket }{Body: t}, nil
 		})
 
+	type pinAckIn struct {
+		Body struct {
+			SPKI string `json:"spki" doc:"The staged key (next_spki of GET /owner/nodes or POST /system/tls/stage) that the owner has recorded as the next pin"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "createOwnerPinAck", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/pins/ack", Tags: tags,
+		Summary: "The owner confirms it recorded the staged TLS key as the next pin (owner token only)",
+		Description: "After POST /system/tls/stage the node shows next_spki. The owner (EasyManager) records it as the next pin of this node and acknowledges here; " +
+			"POST /system/tls/activate switches only after the acknowledgement (or with force). 404 owner.not_owned, 409 tls.not_staged, 422 for another SPKI than the staged one."},
+		func(ctx context.Context, in *pinAckIn) (*struct{ Body tlsutil.Staged }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			if _, err := s.ownerOnly(ctx, "acknowledge a staged TLS key"); err != nil {
+				return nil, err
+			}
+			if s.d.TLS == nil {
+				return nil, huma.Error409Conflict("the UI is served without TLS")
+			}
+			st, err := s.d.TLS.Ack(in.Body.SPKI, "owner")
+			switch {
+			case errors.Is(err, tlsutil.ErrNotStaged):
+				return nil, problem(http.StatusConflict, "tls.not_staged", err.Error())
+			case errors.Is(err, tlsutil.ErrStageMismatch):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case err != nil:
+				return nil, s.internal(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "owner.pin_ack", TargetType: "certificate", TargetID: st.Fingerprint, Result: audit.ResultSuccess,
+				Details: map[string]any{"next_spki": st.SPKI}})
+			return &struct{ Body tlsutil.Staged }{Body: *st}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getOwnerRole", Method: http.MethodGet, Path: "/owner/role", Tags: tags,
 		Summary: "What the caller is on this node: owner, delegate or neither",
 		Description: "How the EasyOpen5GS core learns that EasyManager took over: role owner (the caller's token is the owner's), delegate (the caller is the " +
@@ -446,6 +484,11 @@ func (s *Server) registerOwner() {
 			r, err := s.d.Owner.RoleOf(ctx, p)
 			if err != nil {
 				return nil, s.internal(err)
+			}
+			if s.d.TLS != nil {
+				if ci, err := s.d.TLS.Info(); err == nil {
+					r.TLS = &owner.RoleTLS{SPKI: ci.SPKI, NextSPKI: ci.NextSPKI, NextFingerprint: ci.NextFingerprint}
+				}
 			}
 			return &struct{ Body *owner.Role }{Body: r}, nil
 		})
