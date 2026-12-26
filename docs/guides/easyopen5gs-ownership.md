@@ -18,6 +18,7 @@ The high-availability operations are in [the HA guide](high-availability.md) (`a
 - [An EasyDNS HA pair and the owner token](#an-easydns-ha-pair-and-the-owner-token)
 - [Operating the pair](#operating-the-pair)
 - [Later changes](#later-changes)
+- [Signing a person in (EasyManager's console)](#signing-a-person-in-easymanagers-console)
 - [Problem codes](#problem-codes)
 - [Security notes](#security-notes)
 
@@ -356,6 +357,47 @@ the High availability page shows the same.
 `PUT /owner`, `POST /owner/token/rotate` and `POST /owner/release` accept only the owner token (marked
 `x-owner-token` in the spec); anyone else gets 409 `owner.managed`.
 
+## Signing a person in (EasyManager's console)
+
+EasyManager shows this EasyDNS's own pages inside its console, through its reverse proxy. The core (acting
+for EasyManager) signs the person in with the owner token; no password is shared.
+
+- `POST /api/v1/owner/sso` with `{"user": "ann", "display_name": "Ann Example", "role": "operator",
+  "return_to": "/zones"}` (owner token only, `x-owner-token`): 200 with `{"url": "/sso?ticket=...",
+  "expires_at": ...}`. The URL is relative. The ticket works once, for 60 seconds.
+- `return_to` is a path on this node: one leading `/`, no scheme or host, no `//`, backslash, space or dot
+  segment (422 `owner.invalid_return_to` otherwise). Leave out the proxy's base path: the redirect adds the
+  request's `X-Forwarded-Prefix`.
+- `role` is `admin`, `operator` or `viewer`; any other value becomes `viewer`. The session never holds more
+  than the owner account does: an `admin` session has no user administration, full backups, reboot or
+  Advanced mode.
+- `GET /sso?ticket=...` (no sign-in) redeems the ticket: 303 to `<X-Forwarded-Prefix><return_to>` with the
+  session cookie. A used, expired or made-up ticket is 401 `owner.sso_ticket`. A proxy redeems it itself
+  (server side), keeps the cookie and strips `Set-Cookie` from what it sends the browser.
+- The session is marked via-owner (`via_owner: true` in `GET /auth/me`). It may make the owned writes the
+  owner token may make (network, HA, appliances, handover). It can't change the owner record, rotate or release
+  (409 `owner.managed`), and can't manage API tokens or the sign-in settings of the owner's account (403
+  `owner.sso_session`). Releasing the node ends these sessions.
+- The audit log names the chain: `ann via EasyOpen5GS owner (EasyManager)` for the sign-in (`auth.login`,
+  method `owner_sso`) and for every change the session makes; the ticket itself is `owner.sso_ticket`.
+
+### Embedding
+
+The proxy sets `X-Forwarded-Prefix: /p/<name>` (only `^/[A-Za-z0-9/_-]{1,64}$` without `//` counts; anything
+else is ignored) and `X-Easy-Embed: 1` on every request. The server then writes the prefix into the page's
+asset URLs and into `window.__EASY__ = {base, embed}`, and the UI draws no sidebar, top bar or sign-in page.
+With `X-Easy-Embed: 1` the pages send `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` (otherwise
+`'none'` and `DENY`).
+
+The UI talks to its parent window (same origin only): it posts `{source: "easy-app", type: "ready"}` when it
+starts, `{type: "route", path, title}` on every navigation and `{type: "auth"}` when a request answers 401; it
+accepts `{source: "easymanager", type: "navigate", path}`.
+
+`GET /api/v1/ui/nav` (any signed-in user) is the sidebar as data: `{product: "easydns", sections: [{id, title,
+items: [{path, label, icon, permission?, scope, children?}]}]}`. `scope` is `pair` (the same on both nodes of
+an HA pair; open it on the active node) or `node` (shows the node you open it on). The Components section is
+built from the components this node manages.
+
 ## Problem codes
 
 Errors are `application/problem+json` with a stable `code` (see the API reference). The claim's:
@@ -373,6 +415,9 @@ Errors are `application/problem+json` with a stable `code` (see the API referenc
 | 422 | `owner.version` | another protocol version or product |
 | 422 | `owner.malformed` | a malformed message, or a claim for another core than the hello's |
 | 422 | `owner.invalid` | a bad owner record, or caller addresses that miss the claim's address |
+| 422 | `owner.invalid_return_to` | `POST /owner/sso`: `return_to` is not a path on this node |
+| 401 | `owner.sso_ticket` | `GET /sso`: the ticket is unknown, expired or already used |
+| 403 | `owner.sso_session` | a session the owner opened tried to manage API tokens or the owner account's sign-in settings |
 | 409 | `owner.account_exists` | a service account named `easyopen5gs-owner` exists that no claim made |
 | 429 | `owner.rate_limited` | too many claim requests from this address (`Retry-After`) |
 

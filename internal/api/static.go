@@ -34,6 +34,10 @@ func (s *Server) staticHandler() http.Handler {
 		if p == "" {
 			p = "index.html"
 		}
+		if p == "index.html" {
+			serveIndex(w, r, root)
+			return
+		}
 		if st, err := fs.Stat(root, p); err != nil || st.IsDir() {
 			if _, err := fs.Stat(root, "index.html"); err != nil {
 				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -41,9 +45,8 @@ func (s *Server) staticHandler() http.Handler {
 				_, _ = w.Write([]byte("The EasyDNS web UI was not included in this build. The API is described at /api/v1/openapi.json.\n"))
 				return
 			}
-			r = r.Clone(r.Context())
-			r.URL.Path = "/"
-			w.Header().Set("Cache-Control", "no-cache")
+			serveIndex(w, r, root)
+			return
 		} else if strings.HasPrefix(p, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}

@@ -158,6 +158,11 @@ type Service struct {
 
 	lmu      sync.Mutex
 	limiters map[string]*limiter
+
+	// smu guards tickets: the open SSO tickets (in memory; a ticket lasts
+	// 60 seconds and is redeemed on the node that made it).
+	smu     sync.Mutex
+	tickets map[[32]byte]ssoEntry
 }
 
 type limiter struct {

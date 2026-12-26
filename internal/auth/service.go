@@ -59,6 +59,12 @@ type Principal struct {
 	// token used (Via "token").
 	Kind    string
 	TokenID uint64
+	// ViaOwner: the session was opened by the owning core's SSO for a
+	// person using EasyManager's console. UserID is then the owner's
+	// service account; Username and DisplayName are the person's, Roles
+	// the one given, Permissions that role's capped at the owner
+	// account's.
+	ViaOwner bool
 }
 
 // Can reports whether the principal holds permission p.
@@ -235,11 +241,12 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 		mfaOK    bool
 		lastSeen time.Time
 		expires  time.Time
+		sso      ownerSSO
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT s.user_id, s.csrf_token, s.mfa_ok, s.last_seen_at, s.expires_at
+		`SELECT s.user_id, s.csrf_token, s.mfa_ok, s.last_seen_at, s.expires_at, s.sso_user, s.sso_display, s.sso_role
 		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &mfaOK, &lastSeen, &expires)
+		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &mfaOK, &lastSeen, &expires, &sso.user, &sso.display, &sso.role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthenticated
 	}
@@ -262,6 +269,9 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 	p.SessionHash = h
 	p.CSRFToken = csrf
 	p.MFASetupRequired = !mfaOK && s.Policy(ctx).Require2FA
+	if sso.user.Valid {
+		sso.apply(p)
+	}
 	return p, nil
 }
 
