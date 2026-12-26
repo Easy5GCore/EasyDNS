@@ -29,6 +29,8 @@ type ProblemDetails struct {
 	Errors []*huma.ErrorDetail `json:"errors,omitempty" doc:"Field-level details: location is a JSON path into the request (body.roles[0])"`
 	// RetryAfter is also sent as the Retry-After header.
 	RetryAfter int `json:"retry_after,omitempty" doc:"Seconds to wait before retrying (also sent as the Retry-After header)" example:"30"`
+	// ManagerURL is set on managed_by_easymanager.
+	ManagerURL string `json:"manager_url,omitempty" doc:"On managed_by_easymanager: the owning EasyManager's URL, where the setting is changed" example:"https://192.0.2.5:8443"`
 
 	headers http.Header
 }

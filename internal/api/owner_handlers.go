@@ -56,10 +56,28 @@ func ownedCheck(ctx context.Context, area owner.Area) error {
 	if rec == nil || owner.MayWriteOwned(rec, principalFrom(ctx)) {
 		return nil
 	}
+	// The core after EasyManager took over: a delegate changes only what its
+	// DNS plan is built from.
+	if area == owner.AreaSources && rec.Product == owner.ProductManager {
+		del, err := svc.Delegate(ctx)
+		if err != nil {
+			return problem(http.StatusInternalServerError, "", "reading the owner record failed; see the easydns-api log")
+		}
+		if owner.MayWriteDelegated(del, principalFrom(ctx), area) {
+			return nil
+		}
+	}
 	return managedProblem(rec, "change "+area.Label()+" there")
 }
 
+// managedProblem is 409 owner.managed (an EasyOpen5GS core owns the node)
+// or managed_by_easymanager with manager_url (EasyManager does).
 func managedProblem(rec *owner.Record, what string) *ProblemDetails {
+	if rec.Product == owner.ProductManager {
+		p := problem(http.StatusConflict, "managed_by_easymanager", fmt.Sprintf("managed by EasyManager %s: %s", rec.Name, what))
+		p.ManagerURL = owner.ManagerURL(rec)
+		return p
+	}
 	return problem(http.StatusConflict, "owner.managed", fmt.Sprintf("managed by EasyOpen5GS %s: %s", rec.Name, what))
 }
 
@@ -73,10 +91,19 @@ func (s *Server) ownerAccountGuard(ctx context.Context, userID uint64) error {
 	if err != nil {
 		return s.internal(err)
 	}
-	if rec == nil || rec.AccountID != userID {
+	if rec == nil {
 		return nil
 	}
-	return managedProblem(rec, "its service account belongs to the ownership (release it from EasyOpen5GS, or easydnsctl owner release in an emergency)")
+	if rec.AccountID != userID {
+		del, err := s.d.Owner.Delegate(ctx)
+		if err != nil {
+			return s.internal(err)
+		}
+		if del == nil || del.AccountID != userID {
+			return nil
+		}
+	}
+	return managedProblem(rec, "its service account belongs to the ownership (release it from the owner, or easydnsctl owner release in an emergency)")
 }
 
 // ownerTokenGuard is ownerAccountGuard for a token named by its ID.
@@ -91,12 +118,20 @@ func (s *Server) ownerTokenGuard(ctx context.Context, tokenID uint64) error {
 	if rec == nil {
 		return nil
 	}
-	toks, err := s.d.Auth.ListAPITokens(ctx, rec.AccountID)
-	if err != nil {
+	ids := []uint64{rec.AccountID}
+	if del, err := s.d.Owner.Delegate(ctx); err != nil {
 		return s.internal(err)
+	} else if del != nil {
+		ids = append(ids, del.AccountID)
 	}
-	if slices.ContainsFunc(toks, func(t auth.APIToken) bool { return t.ID == tokenID }) {
-		return s.ownerAccountGuard(ctx, rec.AccountID)
+	for _, id := range ids {
+		toks, err := s.d.Auth.ListAPITokens(ctx, id)
+		if err != nil {
+			return s.internal(err)
+		}
+		if slices.ContainsFunc(toks, func(t auth.APIToken) bool { return t.ID == tokenID }) {
+			return s.ownerAccountGuard(ctx, id)
+		}
 	}
 	return nil
 }
@@ -116,6 +151,8 @@ func (s *Server) ownerErr(err error) error {
 		return err
 	case errors.As(err, &pe):
 		return problem(pe.Status, pe.Code, err.Error())
+	case errors.Is(err, owner.ErrTransfer):
+		return problem(http.StatusConflict, "owner.transfer_unavailable", err.Error())
 	case errors.Is(err, owner.ErrOwned):
 		return problem(http.StatusConflict, "owner.already_owned", err.Error())
 	case errors.Is(err, owner.ErrNotOwned):
@@ -392,10 +429,94 @@ func (s *Server) registerOwner() {
 			return &struct{ Body *owner.SSOTicket }{Body: t}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getOwnerRole", Method: http.MethodGet, Path: "/owner/role", Tags: tags,
+		Summary: "What the caller is on this node: owner, delegate or neither",
+		Description: "How the EasyOpen5GS core learns that EasyManager took over: role owner (the caller's token is the owner's), delegate (the caller is the " +
+			"previous owner, kept with the role core-delegate: it manages the DNS plan and the appliances and telecom DNS, and the network, high availability " +
+			"and handover are the manager's), none (anyone else on an owned node) or unowned. owner_product, owner_name and manager_url name the owner; " +
+			"manages and managed_by_owner list the owned areas the caller may and may not change. Any signed-in user or token."},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *owner.Role }, error) {
+			p, err := require(ctx, "")
+			if err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			r, err := s.d.Owner.RoleOf(ctx, p)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body *owner.Role }{Body: r}, nil
+		})
+
+	type ownerTransferIn struct {
+		Body struct {
+			ToProduct string `json:"to_product" enum:"easymanager" doc:"The product that takes over: easymanager"`
+			Address   string `json:"address,omitempty" required:"false" maxLength:"64" example:"192.0.2.10" doc:"The management address EasyManager reaches this node on (IP, or IP:port); absent: the address and port this request came in on"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "createOwnerTransfer", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/transfer", Tags: tags,
+		Summary: "The owner hands this node to EasyManager: a one-use claim code (owner token only)",
+		Description: "201 with a transfer code (valid one hour, one use, burnt after 5 wrong attempts; a new one replaces the open one) and its description, " +
+			"which carries the certificate fingerprint EasyManager pins. The caller stays the owner until EasyManager claims with the code (the standard " +
+			"claim, hello and claim, with the claimer's product easymanager). The claim makes EasyManager the owner, and turns the previous owner (the core) " +
+			"into a delegate: its service account keeps its token and gets the role core-delegate (DNS plan, appliances and telecom DNS; network, high " +
+			"availability and handover answer 409 managed_by_easymanager with manager_url). If EasyManager releases, ownership goes back to the delegate. " +
+			"409 owner.managed for any other caller, 409 owner.transfer_unavailable when EasyManager already owns the node, 422 owner.address_needed.",
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, in *ownerTransferIn) (*struct{ Body *owner.NewCode }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			if _, err := s.ownerOnly(ctx, "hand this node to EasyManager"); err != nil {
+				return nil, err
+			}
+			ap, err := s.codeAddress(ctx, in.Body.Address)
+			if err != nil {
+				return nil, s.ownerErr(err)
+			}
+			fp := ""
+			if s.d.TLS != nil {
+				if ci, err := s.d.TLS.Info(); err == nil {
+					fp = ci.Fingerprint
+				}
+			}
+			nc, err := s.d.Owner.MakeTransfer(ctx, in.Body.ToProduct, ap, fp, actorOf(ctx))
+			if err != nil {
+				return nil, s.ownerErr(err)
+			}
+			return &struct{ Body *owner.NewCode }{Body: nc}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "revokeOwnerTransfer", Extensions: ownerTokenOnly, Method: http.MethodDelete, Path: "/owner/transfer", Tags: tags,
+		Summary:       "The owner withdraws its transfer code (owner token only)",
+		Description:   "204: the transfer code stops working at once. 404 owner.no_code when there is none, 409 owner.managed for any other caller.",
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			if _, err := s.ownerOnly(ctx, "withdraw the transfer code"); err != nil {
+				return nil, err
+			}
+			if err := s.d.Owner.RevokeCode(ctx, actorOf(ctx)); err != nil {
+				return nil, s.ownerErr(err)
+			}
+			return nil, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "releaseOwner", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/release", Tags: tags,
 		Summary: "The owner releases this node (owner token only)",
 		Description: "200 with the released owner record. The owner record, the owner's service account and its tokens go; every setting " +
-			"stays (network, HA pair, appliances, zones) and EasyDNS runs standalone. 409 owner.managed for any other caller (in an " +
+			"stays (network, HA pair, appliances, zones). When EasyManager owns the node by a transfer from the core, the release hands the node back: the " +
+			"delegate (the core) becomes the owner again with the token it kept, so the cluster is never left unowned by surprise; otherwise EasyDNS runs standalone. 409 owner.managed for any other caller (in an " +
 			"emergency, root on the node runs easydnsctl owner release)."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body *owner.Record }, error) {
 			if _, err := require(ctx, auth.PermSystemRead); err != nil {

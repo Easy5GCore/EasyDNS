@@ -42,6 +42,9 @@ read-only there. The operator's own extra zones stay editable on EasyDNS. Releas
 core, or `easydnsctl owner release` on the node in an emergency) leaves EasyDNS standalone with its whole
 configuration intact.
 
+> **EasyManager owns EasyDNS directly.** A core's ownership can be transferred to EasyManager, which turns the
+> core into a scoped delegate; see [EasyManager ownership](easymanager-ownership.md).
+
 ## The owner code
 
 One pasteable string per node:

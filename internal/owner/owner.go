@@ -31,8 +31,25 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 )
 
-// AccountName names the owner's service account and its token.
+// AccountName names the service account and the token of an EasyOpen5GS
+// core that owns the node (or is its delegate).
 const AccountName = "easyopen5gs-owner"
+
+// ManagerAccountName names the service account and the token of an
+// EasyManager that owns the node.
+const ManagerAccountName = "easymanager-owner"
+
+// ProductManager is the Product of an EasyManager's owner record: the one
+// product an owner transfer hands the node to.
+const ProductManager = "easymanager"
+
+// accountFor is the service account name of an owner of product.
+func accountFor(product string) string {
+	if product == ProductManager {
+		return ManagerAccountName
+	}
+	return AccountName
+}
 
 // Area is a part of the configuration the owner alone changes.
 type Area string
@@ -71,7 +88,8 @@ var (
 	ErrAddress   = errors.New("the owner code needs the node's management address: give it (the address the core reaches this node on)")
 	ErrInvalid   = errors.New("invalid owner record")
 	ErrRateLimit = errors.New("too many claim attempts from this address: wait and try again")
-	ErrAccount   = errors.New("a service account named " + AccountName + " exists that no claim made: rename or delete it first")
+	ErrAccount   = errors.New("a service account named " + AccountName + " or " + ManagerAccountName + " exists that no claim made: rename or delete it first")
+	ErrTransfer  = errors.New("an owner transfer needs an owner that is not the new owner yet, and no delegate")
 )
 
 // Record is the owner of this node. Nothing in it is secret.
@@ -102,12 +120,18 @@ type CodeInfo struct {
 	Failures    int                  `json:"failures" doc:"Wrong proofs so far (the code is burnt at 5)"`
 	ContactedBy *ownerclaim.CoreInfo `json:"contacted_by,omitempty" doc:"The last core that proved the code"`
 	ContactedAt *time.Time           `json:"contacted_at,omitempty"`
+	// TransferTo is set for a code the owner's transfer made.
+	TransferTo string `json:"transfer_to,omitempty" doc:"Set for a code made by POST /owner/transfer: the product that may claim it (easymanager)"`
 }
 
 // Status is who owns this node and its owner code.
 type Status struct {
 	Owned bool    `json:"owned"`
-	Owner *Record `json:"owner,omitempty" doc:"The owning core (absent when standalone)"`
+	Owner *Record `json:"owner,omitempty" doc:"The owner: an EasyOpen5GS core or an EasyManager (absent when standalone)"`
+	// Delegate is the previous owner after a transfer.
+	Delegate *Record `json:"delegate,omitempty" doc:"The EasyOpen5GS core that owned this node before EasyManager took it over: it keeps its token with the role core-delegate and manages the DNS plan only (absent: none)"`
+	// ManagerURL is the owning manager's URL (empty unless a manager owns the node).
+	ManagerURL string `json:"manager_url,omitempty" doc:"The owning EasyManager's URL, for the Open EasyManager link (absent unless EasyManager owns this node)"`
 	// Areas are the owned areas (empty when standalone).
 	Areas []Area    `json:"areas" doc:"The areas only the owner changes: network, ha, sources (appliances and telecom DNS), handover"`
 	Code  *CodeInfo `json:"code,omitempty" doc:"The node's owner code, without its secret (absent: none made)"`
@@ -121,6 +145,7 @@ type Accounts interface {
 	CreateServiceAccount(ctx context.Context, name, description string, roles []string) (uint64, error)
 	SetServiceAccountDescription(ctx context.Context, id uint64, description string) error
 	DeleteServiceAccount(ctx context.Context, id uint64) error
+	SetServiceAccountRoles(ctx context.Context, id uint64, roles []string) error
 	CreateToken(ctx context.Context, userID uint64, name string, o auth.TokenOptions) (*auth.CreatedToken, error)
 	ListAPITokens(ctx context.Context, userID uint64) ([]auth.APIToken, error)
 	RevokeAPIToken(ctx context.Context, id, userID uint64) error
@@ -221,9 +246,12 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &Status{Owned: rec != nil, Owner: rec, Areas: []Area{}, InstanceID: s.instance(ctx)}
+	st := &Status{Owned: rec != nil, Owner: rec, Areas: []Area{}, InstanceID: s.instance(ctx), ManagerURL: ManagerURL(rec)}
 	if rec != nil {
 		st.Areas = slices.Clone(Areas)
+		if st.Delegate, err = s.loadDelegate(ctx, s.o.DB); err != nil {
+			return nil, err
+		}
 	}
 	o, by, err := s.loadOffer(ctx, s.o.DB)
 	if err != nil {
@@ -231,6 +259,9 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	}
 	if o != nil {
 		st.Code = s.codeInfo(o, by)
+		if st.Code.TransferTo, _, err = s.loadTransfer(ctx, s.o.DB); err != nil {
+			return nil, err
+		}
 	}
 	return st, nil
 }
@@ -268,7 +299,7 @@ func (s *Service) MakeCode(ctx context.Context, addr netip.AddrPort, fingerprint
 		return nil, err
 	}
 	if rec != nil {
-		return nil, fmt.Errorf("%w: EasyOpen5GS %s; release it there first", ErrOwned, rec.Name)
+		return nil, fmt.Errorf("%w: %s %s; release it there first", ErrOwned, productLabel(rec.Product), rec.Name)
 	}
 	o, err := ownerclaim.EasyDNS.NewOffer(netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port()), fingerprint, s.now(), s.o.CodeTTL)
 	if err != nil {
@@ -338,8 +369,12 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 	if err != nil {
 		return nil, err
 	}
-	if rec != nil {
-		return nil, fmt.Errorf("%w: EasyOpen5GS %s", ErrOwned, rec.Name)
+	toProduct, fromInstance, err := s.loadTransfer(ctx, s.o.DB)
+	if err != nil {
+		return nil, err
+	}
+	if rec != nil && toProduct == "" {
+		return nil, fmt.Errorf("%w: %s %s", ErrOwned, productLabel(rec.Product), rec.Name)
 	}
 	o, _, err := s.loadOffer(ctx, s.o.DB)
 	if err != nil {
@@ -347,6 +382,9 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 	}
 	if o == nil {
 		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
+	}
+	if err := checkTransfer(rec, toProduct, fromInstance, h.Core.Product); err != nil {
+		return nil, err
 	}
 	r, perr := o.AcceptHello(h, s.self(ctx, o), s.now())
 	if err := s.saveOfferState(ctx, s.o.DB, o); err != nil {
@@ -380,8 +418,12 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 	if err != nil {
 		return nil, err
 	}
-	if rec != nil {
-		return nil, fmt.Errorf("%w: EasyOpen5GS %s", ErrOwned, rec.Name)
+	toProduct, fromInstance, err := s.loadTransfer(ctx, s.o.DB)
+	if err != nil {
+		return nil, err
+	}
+	if rec != nil && toProduct == "" {
+		return nil, fmt.Errorf("%w: %s %s", ErrOwned, productLabel(rec.Product), rec.Name)
 	}
 	o, _, err := s.loadOffer(ctx, s.o.DB)
 	if err != nil {
@@ -389,6 +431,9 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 	}
 	if o == nil {
 		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
+	}
+	if err := checkTransfer(rec, toProduct, fromInstance, c.Owner.Product); err != nil {
+		return nil, err
 	}
 	now := s.now()
 	acc, perr := o.AcceptClaim(c, now)
@@ -409,7 +454,12 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 		}
 	}
 	r.ClaimedAt, r.UpdatedAt, r.ClaimedFrom = now, now, ip
-	tok, err := s.makeOwner(ctx, r)
+	var tok *auth.CreatedToken
+	if rec != nil {
+		tok, err = s.transferOwner(ctx, rec, r)
+	} else {
+		tok, err = s.makeOwner(ctx, r)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -417,45 +467,28 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 	if err := s.saveOfferState(ctx, s.o.DB, o); err != nil {
 		s.o.Log.Error("owner: spend the code", "err", err)
 	}
-	reply, err := acc.Reply(tok.Token, tok.Prefix, AccountName, s.self(ctx, o))
+	reply, err := acc.Reply(tok.Token, tok.Prefix, r.Account, s.self(ctx, o))
 	if err != nil {
 		return nil, err
 	}
-	s.audit(ctx, audit.Entry{Actor: audit.Actor{Type: "anonymous", IP: ip, Name: "EasyOpen5GS " + r.Name}, Action: "owner.claim",
-		TargetType: "owner", TargetID: r.InstanceID, Details: map[string]any{"name": r.Name, "nodes": r.Nodes,
-			"caller_addresses": r.CallerAddresses, "account": AccountName, "token_prefix": tok.Prefix, "code_id": o.ID}})
+	details := map[string]any{"name": r.Name, "product": r.Product, "nodes": r.Nodes,
+		"caller_addresses": r.CallerAddresses, "account": r.Account, "token_prefix": tok.Prefix, "code_id": o.ID}
+	if rec != nil {
+		details["transfer_from"] = rec.Name
+		details["delegate_account"] = rec.Account
+	}
+	s.audit(ctx, audit.Entry{Actor: audit.Actor{Type: "anonymous", IP: ip, Name: productLabel(r.Product) + " " + r.Name}, Action: "owner.claim",
+		TargetType: "owner", TargetID: r.InstanceID, Details: details})
 	s.o.Log.Info("owner: claimed", "core", r.Name, "instance_id", r.InstanceID, "from", ip, "token_prefix", tok.Prefix)
 	return &reply, nil
 }
 
 // makeOwner creates the service account, its token and the owner record.
 func (s *Service) makeOwner(ctx context.Context, r *Record) (*auth.CreatedToken, error) {
-	accts, err := s.o.Accounts.ServiceAccounts(ctx)
+	id, tok, err := s.newOwnerAccount(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	for _, a := range accts {
-		if a.Name != AccountName {
-			continue
-		}
-		// One left by an earlier claim (its record gone): replace it.
-		if !slices.Contains(a.Roles, auth.RoleOwner) {
-			return nil, ErrAccount
-		}
-		if err := s.o.Accounts.DeleteServiceAccount(ctx, a.ID); err != nil {
-			return nil, err
-		}
-	}
-	id, err := s.o.Accounts.CreateServiceAccount(ctx, AccountName, describe(r), []string{auth.RoleOwner})
-	if err != nil {
-		return nil, err
-	}
-	tok, err := s.o.Accounts.CreateToken(ctx, id, AccountName, auth.TokenOptions{AllowedSources: sourcesOf(r.CallerAddresses)})
-	if err != nil {
-		_ = s.o.Accounts.DeleteServiceAccount(ctx, id)
-		return nil, err
-	}
-	r.AccountID, r.Account, r.TokenPrefix = id, AccountName, tok.Prefix
 	if err := s.insertRecord(ctx, r); err != nil {
 		_ = s.o.Accounts.DeleteServiceAccount(ctx, id)
 		return nil, err
@@ -463,8 +496,41 @@ func (s *Service) makeOwner(ctx context.Context, r *Record) (*auth.CreatedToken,
 	return tok, nil
 }
 
+// newOwnerAccount creates the owner's service account and its token and
+// sets them in r (the record is not stored).
+func (s *Service) newOwnerAccount(ctx context.Context, r *Record) (uint64, *auth.CreatedToken, error) {
+	name := accountFor(r.Product)
+	accts, err := s.o.Accounts.ServiceAccounts(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+	for _, a := range accts {
+		if a.Name != name {
+			continue
+		}
+		// One left by an earlier claim (its record gone): replace it.
+		if !slices.Contains(a.Roles, auth.RoleOwner) {
+			return 0, nil, ErrAccount
+		}
+		if err := s.o.Accounts.DeleteServiceAccount(ctx, a.ID); err != nil {
+			return 0, nil, err
+		}
+	}
+	id, err := s.o.Accounts.CreateServiceAccount(ctx, name, describe(r), []string{auth.RoleOwner})
+	if err != nil {
+		return 0, nil, err
+	}
+	tok, err := s.o.Accounts.CreateToken(ctx, id, name, auth.TokenOptions{AllowedSources: sourcesOf(r.CallerAddresses)})
+	if err != nil {
+		_ = s.o.Accounts.DeleteServiceAccount(ctx, id)
+		return 0, nil, err
+	}
+	r.AccountID, r.Account, r.TokenPrefix = id, name, tok.Prefix
+	return id, tok, nil
+}
+
 func describe(r *Record) string {
-	d := "EasyOpen5GS " + r.Name + " owns this appliance (instance " + r.InstanceID + "); made by its claim"
+	d := productLabel(r.Product) + " " + r.Name + " owns this appliance (instance " + r.InstanceID + "); made by its claim"
 	if len(d) > 200 {
 		d = d[:200]
 	}
@@ -612,7 +678,7 @@ func (s *Service) RotateToken(ctx context.Context, graceMinutes int, actor audit
 	if err != nil {
 		return nil, err
 	}
-	tok, err := s.o.Accounts.CreateToken(ctx, rec.AccountID, AccountName, auth.TokenOptions{AllowedSources: sourcesOf(rec.CallerAddresses)})
+	tok, err := s.o.Accounts.CreateToken(ctx, rec.AccountID, rec.Account, auth.TokenOptions{AllowedSources: sourcesOf(rec.CallerAddresses)})
 	if err != nil {
 		return nil, err
 	}
@@ -634,14 +700,23 @@ func (s *Service) RotateToken(ctx context.Context, graceMinutes int, actor audit
 		return nil, err
 	}
 	s.audit(ctx, audit.Entry{Actor: actor, Action: "owner.token_rotate", TargetType: "token", TargetID: tok.Prefix,
-		Details: map[string]any{"account": AccountName, "old_prefix": out.OldPrefix, "grace_minutes": graceMinutes}})
+		Details: map[string]any{"account": rec.Account, "old_prefix": out.OldPrefix, "grace_minutes": graceMinutes}})
 	return out, nil
 }
 
-// Release ends the ownership: the owner record, the owner's service
-// account (with its tokens) and the code go; every setting stays, and
-// EasyDNS runs standalone. how is "owner" (the core) or "cli" (easydnsctl,
-// the emergency path).
+// Release ends the ownership. how is "owner" (the owner itself) or "cli"
+// (easydnsctl, the emergency path).
+//
+// While a delegate exists (EasyManager owns the node by a transfer from the
+// core), a release by the owner hands the node back: the delegate (the
+// core) becomes the owner again with the same token, the manager's account
+// and tokens go, and every setting stays. The cluster is never left
+// unowned by surprise. The emergency "cli" release ends every ownership:
+// the manager and the delegate both go and EasyDNS runs standalone.
+//
+// Without a delegate the owner record, the owner's service account (with
+// its tokens) and the code go; every setting stays, and EasyDNS runs
+// standalone.
 func (s *Service) Release(ctx context.Context, how string, actor audit.Actor) (*Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -652,17 +727,36 @@ func (s *Service) Release(ctx context.Context, how string, actor audit.Actor) (*
 	if rec == nil {
 		return nil, ErrNotOwned
 	}
-	if err := s.deleteRecord(ctx); err != nil {
+	del, err := s.loadDelegate(ctx, s.o.DB)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.o.Accounts.DeleteServiceAccount(ctx, rec.AccountID); err != nil && !errors.Is(err, auth.ErrNotFound) {
-		return nil, err
+	handBack := del != nil && how != "cli"
+	if handBack {
+		if err := s.handBack(ctx, rec, del); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := s.deleteRecord(ctx); err != nil {
+			return nil, err
+		}
+		if err := s.o.Accounts.DeleteServiceAccount(ctx, rec.AccountID); err != nil && !errors.Is(err, auth.ErrNotFound) {
+			return nil, err
+		}
+		if del != nil {
+			if err := s.o.Accounts.DeleteServiceAccount(ctx, del.AccountID); err != nil && !errors.Is(err, auth.ErrNotFound) {
+				return nil, err
+			}
+		}
 	}
 	if _, err := s.deleteOffer(ctx, s.o.DB); err != nil {
 		return nil, err
 	}
-	s.audit(ctx, audit.Entry{Actor: actor, Action: "owner.release", TargetType: "owner", TargetID: rec.InstanceID,
-		Details: map[string]any{"name": rec.Name, "by": how, "account": rec.Account, "token_prefix": rec.TokenPrefix}})
-	s.o.Log.Info("owner: released", "core", rec.Name, "instance_id", rec.InstanceID, "by", how)
+	d := map[string]any{"name": rec.Name, "product": rec.Product, "by": how, "account": rec.Account, "token_prefix": rec.TokenPrefix}
+	if handBack {
+		d["handed_back_to"] = del.Name
+	}
+	s.audit(ctx, audit.Entry{Actor: actor, Action: "owner.release", TargetType: "owner", TargetID: rec.InstanceID, Details: d})
+	s.o.Log.Info("owner: released", "owner", rec.Name, "product", rec.Product, "instance_id", rec.InstanceID, "by", how, "handed_back", handBack)
 	return rec, nil
 }

@@ -34,3 +34,28 @@ func TestOwnerRoleHolds(t *testing.T) {
 		}
 	}
 }
+
+// The core-delegate role holds what the owner role holds (the owned-area
+// check narrows it) and never user administration.
+func TestCoreDelegateRole(t *testing.T) {
+	var owner, del *BuiltinRole
+	for i := range BuiltinRoles {
+		switch BuiltinRoles[i].Name {
+		case RoleOwner:
+			owner = &BuiltinRoles[i]
+		case RoleCoreDelegate:
+			del = &BuiltinRoles[i]
+		}
+	}
+	if owner == nil || del == nil {
+		t.Fatal("owner or core-delegate role missing")
+	}
+	if !slices.Equal(owner.Permissions, del.Permissions) {
+		t.Errorf("core-delegate %v differs from owner %v", del.Permissions, owner.Permissions)
+	}
+	for _, p := range del.Permissions {
+		if strings.HasPrefix(string(p), "users.") || strings.HasPrefix(string(p), "backup.") {
+			t.Errorf("core-delegate holds %s", p)
+		}
+	}
+}
