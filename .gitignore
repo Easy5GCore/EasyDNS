@@ -39,3 +39,7 @@ coverage.*
 /easydns-agent
 /easydns-api
 /easydnsctl
+
+# Release signing keys (make release-keygen): never committed
+release-key.pem
+release-key.pub

@@ -53,6 +53,9 @@ Commands:
   owner release [--confirm NAME]  end the ownership by EasyOpen5GS here (emergency): the owner
                                   record and its service account and token go, every setting
                                   stays; the core is not told (release it there too)
+  hostjob run|revert|confirm ID | process | guard | reconcile
+                                  root job runner (the release-push upgrade's detached units and the
+                                  agent's helpers run it; not for typing by hand)
   kek generate                    print a new random key-encryption key (hex)
   backup create [--include-history] [--passphrase-file FILE | --recipient AGE1KEY]
                                   make a full backup (stored in /var/lib/easydns-backups)
@@ -96,6 +99,8 @@ func run(cfgPath string, args []string) error {
 		return nil
 	case "backup":
 		return backupCmd(cfgPath, args[1:])
+	case "hostjob":
+		return hostjobCmd(cfgPath, args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)

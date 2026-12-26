@@ -351,13 +351,15 @@ After the setup (or after the core's first deployment):
 
 ## Upgrading
 
-Build or fetch the new release (see [Get the release tarball](#get-the-release-tarball)) and run the
-installer again from it. The short version, with rollback, is in
-[Upgrade and roll back](upgrading.md).
+The way to upgrade is by API: push the release to the node and start the install
+([Upgrade by API](upgrade.md); EasyManager does it standby first). Running the installer again from
+the extracted release is the break-glass way, for a node whose API is down (build or fetch the
+release, see [Get the release tarball](#get-the-release-tarball)). The short version, with
+rollback, is in [Upgrade and roll back](upgrading.md).
 
 ```sh
 tar -xzf easydns-NEW-linux-amd64.tar.gz && cd easydns-NEW-linux-amd64
-sudo ./install.sh --yes
+sudo ./install.sh --yes --upgrade
 ```
 
 - It upgrades EasyDNS in place. The configuration, the database, the encryption key and the deployed

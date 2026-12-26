@@ -14,11 +14,22 @@
 #
 # Run it from the extracted release directory:
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes] [--answers FILE]
+#                     [--upgrade] [--offline] [--job ID]
 #
 # Unattended (cloud-init): --answers FILE reads a JSON answer file (the address,
 # the host name, a preseeded setup token hash, the owner preseed for claim at
 # birth; see packaging/answers.sh and docs/guides/unattended-install.md), so the
 # node comes up with no shell and EasyManager finishes the setup by API.
+#
+# Upgrade from a pushed release (EasyManager, POST /system/upgrade; the node's
+# root agent runs exactly this):
+#   sudo ./install.sh --yes --upgrade --offline --job ID
+# --upgrade refuses a host with no EasyDNS on it and never prompts;
+# --offline fetches nothing from the internet (the third-party Grafana
+# repository is not touched when Grafana is installed; Ubuntu's own archive may
+# still be asked for a package that is missing); --job ID prints
+# "EASYJOB progress=N step=..." lines the agent turns into the job's progress.
+# Over SSH this is still the break-glass way: extract the tarball and run it.
 #
 # Running it again upgrades EasyDNS in place: configuration, the database,
 # the encryption key and the deployed DNS configuration are kept. Only the
@@ -61,6 +72,9 @@ FORCE_OS=0
 PORT_SET=0
 ANSWERS=""
 KEEP_ANSWERS=0
+UPGRADE=0
+OFFLINE="${EASY_OFFLINE:-0}"
+JOB=""
 
 usage() {
 	cat <<'EOF'
@@ -76,6 +90,10 @@ Usage: sudo ./install.sh [options]
                        Flags win over the file. A file with an owner preseed is
                        shredded once its contents are in place (--keep-answers: not).
   --keep-answers       Do not shred the answer file.
+  --upgrade            Only upgrade an installed EasyDNS (refuse a first install); implies --yes.
+  --offline            Fetch nothing from the internet: no third-party package repositories
+                       (Ubuntu's archive is asked only for a package that is missing).
+  --job ID             Print "EASYJOB progress=N step=TEXT" lines for the node agent (job ID).
 EOF
 }
 
@@ -87,6 +105,9 @@ while [ $# -gt 0 ]; do
 	--keep-answers) KEEP_ANSWERS=1; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
+	--upgrade) UPGRADE=1; ASSUME_YES=1; shift ;;
+	--offline) OFFLINE=1; shift ;;
+	--job) JOB="${2:?--job needs an id}"; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
@@ -94,7 +115,16 @@ done
 
 bold=$(tput bold 2>/dev/null || true)
 reset=$(tput sgr0 2>/dev/null || true)
-step() { printf '%s==>%s %s\n' "$bold" "$reset" "$*"; echo "==> $*" >>"$LOG"; }
+# step prints a heading; with --job it also prints the progress line the node
+# agent parses (10 to 95 over the 12 steps of an upgrade, never past 95: the
+# agent adds the health gate and the final 100).
+STEPS_DONE=0
+step() {
+	printf '%s==>%s %s\n' "$bold" "$reset" "$*"
+	echo "==> $*" >>"$LOG"
+	STEPS_DONE=$((STEPS_DONE + 1))
+	[ -z "$JOB" ] || printf 'EASYJOB progress=%d step=%s\n' "$((10 + STEPS_DONE * 85 / 12 > 95 ? 95 : 10 + STEPS_DONE * 85 / 12))" "$*"
+}
 note() { printf '    %s\n' "$*"; echo "    $*" >>"$LOG"; }
 die() {
 	printf 'install: %s\n' "$*" >&2
@@ -115,6 +145,13 @@ run() {
 # ---------------------------------------------------------------- pre-flight
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
+case "$JOB" in *[!A-Za-z0-9]*) die "--job: the id must be letters and digits" ;; esac
+if [ "$UPGRADE" -eq 1 ]; then
+	[ -x /usr/bin/easydns-api ] && [ -f /etc/easydns/easydns.yaml ] ||
+		die "--upgrade: EasyDNS is not installed on this host (run ./install.sh without --upgrade for a first install)"
+	exec </dev/null
+fi
+if [ "$OFFLINE" -eq 1 ]; then export EASY_OFFLINE=1; fi
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easydns install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
@@ -287,9 +324,18 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
 HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 wireguard-tools)
 
+# installed PKG: dpkg says it is installed.
+installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$'; }
+# have_pkgs PKG...: every one is installed (offline, nothing then needs the archive).
+have_pkgs() { local p; for p in "$@"; do installed "$p" || return 1; done; }
+
 step "Installing host services (MariaDB, chrony, nftables)"
-run apt_update
-run "${APT[@]}" install "${HOST_PKGS[@]}"
+if [ "$OFFLINE" -eq 1 ] && have_pkgs "${HOST_PKGS[@]}"; then
+	note "offline: the host packages are installed"
+else
+	run apt_update
+	run "${APT[@]}" install "${HOST_PKGS[@]}"
+fi
 run systemctl enable --now mariadb.service chrony.service
 
 # Crashes: systemd-coredump records each one in the journal and keeps the
@@ -316,6 +362,8 @@ run install -m 0755 "$HERE"/bin/easydns-api "$HERE"/bin/easydns-agent "$HERE"/bi
 run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easydns /etc/easydns
 run install -d -m 0700 /etc/easydns/credentials
+# The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.
+run install -d -m 0755 -o root -g easydns /etc/easydns/release-keys.d
 run install -d -m 0750 -o easydns -g easydns /var/lib/easydns
 if [ -n "$ANSWERS" ]; then
 	# The setup token hash and the owner preseed go where the (unprivileged) API

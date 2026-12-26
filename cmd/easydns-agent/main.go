@@ -18,6 +18,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/backup"
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
+	"github.com/Easy5GCore/EasyDNS/internal/relenv"
 	"github.com/Easy5GCore/EasyDNS/internal/version"
 )
 
@@ -82,6 +83,12 @@ func run(cfgPath, serviceUser string) error {
 	srv := agent.New(log, uids)
 	agent.HAPairEnv = haPairEnv(cfg, log)
 	agent.HAGUIPort = guiPort(cfg.HTTP.Listen)
+	// Typed host jobs: the release-push upgrade (release.stage, release.install ...).
+	if err := relenv.PrepareDirs(relenv.New(cfg), gid); err != nil {
+		log.Warn("host jobs unavailable", "err", err)
+	} else {
+		srv.SetHostjobs(relenv.Executor(cfg))
+	}
 	// Full backups and restores (ADR-0032).
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {

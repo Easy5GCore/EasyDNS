@@ -273,3 +273,9 @@ func (c *Client) Reboot(ctx context.Context, req RebootRequest) (*RebootResult, 
 	var out RebootResult
 	return &out, c.do(ctx, "POST", "/v1/host/reboot", req, &out)
 }
+
+// DispatchHostjob asks the agent to start a queued host job now (it also
+// sweeps by itself every few seconds).
+func (c *Client) DispatchHostjob(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/v1/hostjobs/dispatch", map[string]string{"id": id}, nil)
+}

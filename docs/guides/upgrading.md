@@ -5,6 +5,25 @@ installer's behaviour is also summarised in the [installation guide](installatio
 
 ## Upgrade
 
+The way to upgrade is **by API**: push the release to the node and start the install
+([Upgrade by API](upgrade.md)). EasyManager does it for you, standby first, and the node needs no
+shell:
+
+```sh
+curl -sk -H "Authorization: Bearer $TOKEN" -H "X-Release-SHA256: $(sha256sum easydns-<version>-linux-amd64.tar.gz | cut -d' ' -f1)" \
+  -H "Content-Type: application/gzip" --data-binary @easydns-<version>-linux-amd64.tar.gz https://NODE:8443/api/v1/system/releases
+curl -sk -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"version": "<version>"}' https://NODE:8443/api/v1/system/upgrade        # 202 {job_id}
+curl -sk -H "Authorization: Bearer $TOKEN" https://NODE:8443/api/v1/system/upgrade   # progress
+```
+
+The release is checked (signature, sha256, every file) before anything is unpacked, a local safety
+backup is taken, and a release that does not come up healthy is rolled back by the node itself.
+
+## Break-glass: install over SSH
+
+Use this only when the node's API cannot be reached (it is down, or nothing can sign in):
+
 1. Back up first if the appliance is in use: `sudo easydnsctl backup create` (see
    [Backups](installation.md#backups)). Keep the file and its passphrase off the host.
 2. Build the new `easydns-<version>-linux-amd64.tar.gz` with `make dist`, or take one built the same
@@ -21,11 +40,14 @@ installer's behaviour is also summarised in the [installation guide](installatio
    ```sh
    tar -xzf easydns-<version>-linux-amd64.tar.gz
    cd easydns-<version>-linux-amd64
-   sudo ./install.sh --yes
+   sudo ./install.sh --yes --upgrade
    ```
 
+   `--upgrade` refuses a host with no EasyDNS on it. `--offline` fetches nothing from the internet
+   when the host packages are installed already (an upgrade always has them).
+
 The configuration, the database, the encryption key and the deployed DNS configuration are kept.
-Database migrations run when the API starts. The web GUI keeps listening on the address already
+Database migrations run when the API starts. On a node of a pair the installer puts the pair in maintenance mode for the upgrade; upgrade the standby first and do not leave the pair half upgraded. The web GUI keeps listening on the address already
 configured unless you pass `--listen`.
 
 ## What an upgrade restarts
@@ -50,7 +72,8 @@ next to it as `FILE.easydns-new`.
 
 ## Roll back
 
-Database migrations only go forward, so going back to an older release means going back to the data
+By API: `POST /system/upgrade/rollback` reinstalls the previous release ([Upgrade by API](upgrade.md#rollback)).
+By hand (break-glass): database migrations only go forward, so going back to an older release means going back to the data
 from before the upgrade too:
 
 1. Install the old release's tarball with `sudo ./install.sh --yes`.
