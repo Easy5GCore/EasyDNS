@@ -9,7 +9,9 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/user"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
+	"github.com/Easy5GCore/EasyDNS/internal/osnode"
 	"github.com/Easy5GCore/EasyDNS/internal/relnode"
 
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
@@ -144,7 +147,37 @@ func Executor(cfg appconfig.Config) *hostjob.Executor {
 			uids = append(uids, n)
 		}
 	}
-	return env.Executor(env.NewRegistry(), uids)
+	reg := env.NewRegistry()
+	if err := OSNode(cfg).Register(reg); err != nil {
+		panic(err) // a programming error: the kinds are static
+	}
+	return env.Executor(reg, uids)
+}
+
+// SysctlFile is the operator's kernel parameter file; it loads after the
+// product's own (90-easydns.conf).
+const SysctlFile = "/etc/sysctl.d/95-easydns-operator.conf"
+
+// Held are the packages the product pins: an unplanned update of the DNS
+// server would change the service under the plan.
+var Held = []string{"bind9"}
+
+// OSNode returns the Env of the OS settings (swap, sysctl, SSH access,
+// storage, the update run, shutdown).
+func OSNode(cfg appconfig.Config) osnode.Env {
+	state := cfg.StateDir
+	if state == "" {
+		state = "/var/lib/easydns"
+	}
+	return osnode.Env{Product: Product, StateDir: state, Held: Held, SysctlFile: SysctlFile,
+		MgmtAddr: func() netip.Addr {
+			host, _, err := net.SplitHostPort(cfg.HTTP.Listen)
+			if err != nil {
+				return netip.Addr{}
+			}
+			a, _ := netip.ParseAddr(host)
+			return a
+		}}
 }
 
 // PrepareDirs creates the hostjob directory (0770 root:<gid>) and the releases

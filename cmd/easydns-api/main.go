@@ -43,6 +43,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/osnode"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/relenv"
 	"github.com/Easy5GCore/EasyDNS/internal/relnode"
@@ -314,6 +315,7 @@ func run(cfgPath string) error {
 	}
 	// An HA pair's API endpoints: this node's record, and the peer's read
 	// and verified every minute.
+	deps.OSNode = newOSNode(cfg, agent)
 	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
@@ -438,14 +440,12 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	lns, err := listeners(cfg, mode, log)
-	if err != nil {
-		return err
-	}
+	lns := linkListeners(cfg, mode, log)
 	if cfg.HTTP.Insecure {
 		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
 	}
-	errCh := serve(srv, lns, cfg, tlsStore)
+	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
+	errCh := serve(ctx, log, srv, lns, cfg, tlsStore)
 
 	select {
 	case <-ctx.Done():
@@ -548,7 +548,8 @@ func (s *setupToken) done() {
 func netServices(cfg appconfig.Config, prov **deploy.Provisioner) func(ctx context.Context) network.Services {
 	return func(ctx context.Context) network.Services {
 		out := network.Services{}
-		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		if host, port, err := net.SplitHostPort(currentListen(cfg)); err == nil {
+			out.UIListen = net.JoinHostPort(host, port)
 			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyDNS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
 		}
 		if p := *prov; p != nil {
@@ -673,4 +674,17 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 // jobs it queues.
 func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
 	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newOSNode is the OS settings' API side; the agent starts the jobs it queues.
+func newOSNode(cfg appconfig.Config, agent *agentapi.Client) *osnode.Manager {
+	return &osnode.Manager{Env: relenv.OSNode(cfg), Kick: agent.DispatchHostjob}
+}
+
+// stateDirOf is the state directory of a configuration.
+func stateDirOf(cfg appconfig.Config) string {
+	if cfg.StateDir != "" {
+		return cfg.StateDir
+	}
+	return "/var/lib/easydns"
 }

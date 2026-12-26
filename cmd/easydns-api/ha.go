@@ -22,33 +22,30 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/listenfollow"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
 )
 
-// listeners are the API's listeners: http.listen, and on a node of a pair
-// also the node's pair link address (ha0) on the same port, where the active
-// node reaches its standby (the standby render, the endpoint record). The
-// link address may not be up yet (ha0 comes with the controller), so it is
-// bound with IP_FREEBIND. A listen address that is unspecified covers the
-// link already.
-func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.Listener, error) {
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
-	if err != nil {
-		return nil, err
-	}
-	out := []net.Listener{ln}
+// linkListeners are the API's listeners beside http.listen (which follows the
+// management address, see serve): on a node of a pair the node's pair link
+// address (ha0) on the same port, where the active node reaches its standby
+// (the standby render, the endpoint record). The link address may not be up
+// yet (ha0 comes with the controller), so it is bound with IP_FREEBIND. A
+// listen address that is unspecified covers the link already.
+func linkListeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) []net.Listener {
+	var out []net.Listener
 	link := mode.Node.Link
 	if !mode.Paired || !link.IsValid() {
-		return out, nil
+		return out
 	}
 	host, port, err := net.SplitHostPort(cfg.HTTP.Listen)
 	if err != nil {
-		return out, nil
+		return out
 	}
 	if a, err := netip.ParseAddr(host); host == "" || (err == nil && (a.IsUnspecified() || a.Unmap() == link)) {
-		return out, nil
+		return out
 	}
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
@@ -65,32 +62,33 @@ func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.L
 		// The management listener serves on; the active node cannot reach
 		// this node over the pair link until the API restarts.
 		log.Error("high availability: listening on the pair link address failed", "addr", addr, "err", err)
-		return out, nil
+		return out
 	}
 	log.Info("high availability: also listening on the pair link", "addr", addr)
-	return append(out, l2), nil
+	return append(out, l2)
 }
 
-// serve serves srv on every listener (TLS unless http.insecure); the first
-// error of any is sent on the channel.
-func serve(srv *http.Server, lns []net.Listener, cfg appconfig.Config, tlsStore *tlsutil.Store) <-chan error {
-	errCh := make(chan error, len(lns))
-	if !cfg.HTTP.Insecure {
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return errCh
-		}
+// serve serves srv on http.listen, which follows a change of the management
+// address (listen-follow: the old and the new address while a network change
+// waits for its confirm), and on the extra listeners (TLS unless
+// http.insecure); the first error of any is sent on the channel.
+func serve(ctx context.Context, log *slog.Logger, srv *http.Server, extra []net.Listener, cfg appconfig.Config, tlsStore *tlsutil.Store) <-chan error {
+	errCh := make(chan error, len(extra)+1)
+	var one func(net.Listener) error
+	switch {
+	case cfg.HTTP.Insecure:
+		one = srv.Serve
+	case tlsStore == nil:
+		errCh <- errors.New("tls: no certificate store")
+		return errCh
+	default:
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+		one = func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }
 	}
-	for _, ln := range lns {
-		go func(ln net.Listener) {
-			if cfg.HTTP.Insecure {
-				errCh <- srv.Serve(ln)
-				return
-			}
-			errCh <- srv.ServeTLS(ln, "", "")
-		}(ln)
+	for _, ln := range extra {
+		go func(ln net.Listener) { errCh <- one(ln) }(ln)
 	}
+	go func() { errCh <- listenfollow.Run(ctx, log, stateDirOf(cfg), cfg.HTTP.Listen, one, 0) }()
 	return errCh
 }
 
@@ -113,7 +111,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent)})
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),
@@ -121,10 +119,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	lns, err := listeners(cfg, mode, log)
-	if err != nil {
-		return err
-	}
+	lns := linkListeners(cfg, mode, log)
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
@@ -135,7 +130,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 			stop()
 		}
 	}()
-	errCh := serve(srv, lns, cfg, tlsStore)
+	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
+	errCh := serve(ctx, log, srv, lns, cfg, tlsStore)
 	select {
 	case <-ctx.Done():
 	case err := <-errCh:

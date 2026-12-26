@@ -33,6 +33,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
+	"github.com/Easy5GCore/EasyDNS/internal/osnode"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/relnode"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
@@ -72,6 +73,10 @@ type Deps struct {
 	Owner *owner.Service
 	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
 	Releases *relnode.Manager
+	// OSNode is the node's OS settings beyond the host and time pages: swap,
+	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
+	// answer 503).
+	OSNode *osnode.Manager
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
 	Log     *slog.Logger
@@ -118,6 +123,13 @@ type Server struct {
 	bk backupRuntime
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// power replaces the HA controller for reboot and shutdown (tests);
+	// switchWait and switchPoll bound and pace the wait for the peer to be
+	// active, osWaitFor how long an OS job request waits for its job.
+	power      powerHA
+	switchWait time.Duration
+	switchPoll time.Duration
+	osWaitFor  time.Duration
 	// leaveTokens are the standby's CSRF tokens for Leave the pair.
 	leaveTokens standbyTokens
 	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
@@ -277,6 +289,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerOSUpdates()
 		s.registerHostReboot()
+		s.registerOSNode()
 		s.registerReleases()
 		s.registerSecrets()
 		s.registerServices()

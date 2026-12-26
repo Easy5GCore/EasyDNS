@@ -36,6 +36,8 @@ import {
   Th,
 } from "@/components/ui";
 import { withBase } from "@/lib/base";
+import { ShutdownButton, SwitchFirst, UpdateRun, usePowerRole } from "@/components/system/OSPower";
+import { powerBody } from "@/lib/ossettings";
 
 /** useOSUpdates reads GET /system/os-updates (needs system.read). */
 export function useOSUpdates() {
@@ -225,6 +227,13 @@ export function OSUpdatesCard() {
                 <span className="text-fg-muted">No reboot is pending. DNS stops answering during a reboot.</span>
               </div>
             )}
+            {can("system.write") || can("system.read") ? <UpdateRun /> : null}
+            {canReboot && (
+              <div className="flex flex-wrap items-center gap-3">
+                <ShutdownButton />
+                <span className="text-fg-muted">The host stays off until the hypervisor starts it again.</span>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">
               The policy lives in /etc/needrestart/conf.d/50-easydns.conf and
               /etc/apt/apt.conf.d/52easydns-os-updates; install.sh restores them. Services EasyDNS does not
@@ -283,9 +292,10 @@ function RebootDialog({
 }) {
   const [typed, setTyped] = useState("");
   const [reason, setReason] = useState("");
+  const role = usePowerRole();
+  const [first, setFirst] = useState(true);
   const reboot = useMutation({
-    mutationFn: () =>
-      unwrap(api.POST("/system/reboot", { body: { acknowledge: true, reason: reason.trim() || undefined } })),
+    mutationFn: () => unwrap(api.POST("/system/reboot", { body: powerBody(role.data, first, reason) })),
     onSuccess: onScheduled,
   });
   useEffect(() => {
@@ -312,6 +322,7 @@ function RebootDialog({
         This host answers no DNS queries until it is back, usually one to two minutes: clients fall back to their other
         name servers. The web UI is unavailable meanwhile too.
       </p>
+      <SwitchFirst role={role.data} value={first} onChange={setFirst} />
       <div className="mt-3 space-y-3">
         <Field label="Reason (optional)" hint="Recorded in the audit log.">
           <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
