@@ -116,7 +116,7 @@ func (s *Service) loadRecordFrom(ctx context.Context, q queryer, table string) (
 		return nil, err
 	}
 	if r.Nodes == nil {
-		r.Nodes = []ownerclaim.OwnerNode{}
+		r.Nodes = []ManagerNode{}
 	}
 	if r.CallerAddresses == nil {
 		r.CallerAddresses = []string{}

@@ -7887,6 +7887,30 @@ export interface components {
             /** @description Set for a code made by POST /owner/transfer: the product that may claim it (easymanager) */
             transfer_to?: string;
         };
+        OwnerManagerNode: {
+            /** @description SHA-256 fingerprint of the node's HTTPS certificate */
+            fingerprint: string;
+            /**
+             * @description The node's health as EasyManager last told
+             * @enum {string}
+             */
+            health?: "ok" | "failing" | "unknown" | "";
+            /** @description The node's loopback /32 */
+            loopback?: string;
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's name */
+            name?: string;
+            /**
+             * @description The node's role in EasyManager's pair, as EasyManager last told (empty: not told)
+             * @enum {string}
+             */
+            role?: "active" | "standby" | "unknown" | "";
+            /** @description The node's address on the transit network */
+            transit?: string;
+            /** @description The node's web/API base URL (https) */
+            url: string;
+        };
         OwnerNewCode: {
             /**
              * Format: uri
@@ -7925,8 +7949,8 @@ export interface components {
             instance_id: string;
             /** @description The owning core's display name */
             name: string;
-            /** @description The core's nodes: API URL and certificate pin each */
-            nodes: components["schemas"]["ClaimOwnerNode"][];
+            /** @description EasyManager's nodes: API URL and certificate pin each, and for a pair each node's role, addresses and health as EasyManager last told */
+            nodes: components["schemas"]["OwnerManagerNode"][];
             /** @description easyopen5gs */
             product: string;
             /** @description The owner token's prefix (edns_<prefix>_...); never the token */
@@ -8074,7 +8098,7 @@ export interface components {
             /** @description The owner token's allowed sources are replaced with these (empty: from anywhere) */
             caller_addresses: string[];
             name: string;
-            nodes: components["schemas"]["ClaimOwnerNode"][];
+            nodes: components["schemas"]["OwnerManagerNode"][];
             product?: string;
             version?: string;
         };

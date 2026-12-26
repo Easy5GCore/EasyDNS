@@ -473,7 +473,12 @@ func TestOwnedAreas(t *testing.T) {
 	wantProblem(t, "owner makes a code", st, out, 403, "forbidden")
 
 	// The token works only from the core's addresses.
-	if _, err := e.owner.UpdateRecord(context.Background(), owner.Update{Name: "core-west", Nodes: e.ownerOf().Nodes,
+	if _, err := e.owner.UpdateRecord(context.Background(), owner.Update{Name: "core-west", Nodes: func() (o []owner.ManagerNode) {
+		for _, n := range e.ownerOf().Nodes {
+			o = append(o, owner.ManagerNode{Name: n.Name, URL: n.URL, Fingerprint: n.Fingerprint})
+		}
+		return o
+	}(),
 		CallerAddresses: []string{"198.51.100.7"}}, audit.Actor{Type: "system"}); err != nil {
 		t.Fatal(err)
 	}
