@@ -1428,7 +1428,7 @@ export interface paths {
         put?: never;
         /**
          * Make a node of any pair of the cluster active
-         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owning core asks (its owner token, with the origin of the request); everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local administrator may still ask: the core decides).
+         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owner asks (its owner token, with the origin of the request: the owning core, or EasyManager); once EasyManager owns this node, the core (its delegate) may ask the same way, so Make Active works from every host's diagram; everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local administrator may still ask: the core decides).
          */
         post: operations["switchoverHACluster"];
         delete?: never;
@@ -2020,7 +2020,7 @@ export interface paths {
         put?: never;
         /**
          * Switch the pair over to the other node
-         * @description Asks the controller for a planned switchover: this active node releases the floating DNS addresses and the API, and the standby takes over once it is eligible and exclusive. Both nodes keep answering DNS on their own node addresses throughout; clients of a floating address see a gap of about 20 s. Allowed in maintenance mode. Audited as ha.switchover. Needs ha.write (admin role; an API token of a service account with that role works the same way).
+         * @description Asks the controller for a planned switchover: this active node releases the floating DNS addresses and the API, and the standby takes over once it is eligible and exclusive. Both nodes keep answering DNS on their own node addresses throughout; clients of a floating address see a gap of about 20 s. Allowed in maintenance mode. Audited as ha.switchover. Needs ha.write (admin role; an API token of a service account with that role works the same way). While EasyManager owns this node, the owner and the core (its delegate) may switch over; every other HA write is the owner's alone.
          */
         post: operations["switchoverHA"];
         delete?: never;
@@ -7970,8 +7970,10 @@ export interface components {
             managed_by_owner: string[];
             /** @description The owning EasyManager's URL (absent unless EasyManager owns this node) */
             manager_url?: string;
-            /** @description The owned areas the caller may change (owner: all; delegate: sources only; others: none) */
+            /** @description The owned areas the caller may change (owner: all; delegate: sources only; others: none); the delegate also switches the pair over (operations) */
             manages: string[];
+            /** @description The operations (not configuration) the caller may do on an owned node: switchover (Make Active) for the owner and the delegate */
+            operations: string[];
             owned: boolean;
             owner_name?: string;
             /** @description The owner's product: easyopen5gs or easymanager */

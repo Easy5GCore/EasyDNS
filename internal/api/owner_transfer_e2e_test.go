@@ -119,7 +119,7 @@ func TestOwnerTransferToManager(t *testing.T) {
 
 	// The manager's account holds the manager role (every permission: full backups, reboots, Advanced mode); the core's
 	// stays core-delegate. An older claim (the narrower owner role) is corrected at start, no re-claim.
-	st, out = e.call("GET", "/service-accounts", e.admin, nil)
+	_, out = e.call("GET", "/service-accounts", e.admin, nil)
 	if raw := out["_raw"].(string); !strings.Contains(raw, `"easymanager-owner"`) || strings.Contains(raw, `"roles":["owner"]`) {
 		t.Errorf("roles after the claim: %s", raw)
 	}
