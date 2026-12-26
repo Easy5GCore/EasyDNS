@@ -145,7 +145,7 @@ type dirSource struct {
 
 // hostOwned are /var/lib/easydns paths that describe what is installed
 // on this host (install.sh writes them): never restored, never backed up.
-var hostOwned = []string{"build", "setup-token", "observability-installed"}
+var hostOwned = []string{"build", "setup-token", "setup-token.sha256", "owner-preseed.json", "observability-installed"}
 
 // dirSources are what a full backup copies. They cover every file the
 // configuration engine manages (configengine.DefaultComponents; a test

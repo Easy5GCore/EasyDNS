@@ -19,9 +19,12 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 )
 
-const ownerUsage = "usage: easydnsctl owner <status | release [--confirm NAME]>"
+const ownerUsage = "usage: easydnsctl owner <status | code [--json] [--address IP[:PORT]] | release [--confirm NAME]>"
 
 func ownerCmd(ctx context.Context, cfg appconfig.Config, d *sql.DB, args []string) error {
+	if len(args) > 0 && args[0] == "code" {
+		return ownerCodeCmd(ctx, cfg, d, args, os.Stdout)
+	}
 	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
 	if err != nil {
 		return fmt.Errorf("load key-encryption key: %w", err)

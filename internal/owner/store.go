@@ -36,7 +36,12 @@ func (s *Service) loadOffer(ctx context.Context, q queryer) (*ownerclaim.Offer, 
 	if err != nil {
 		return nil, "", err
 	}
-	o.Secret = secret
+	if o.Preseed != nil {
+		// A preseed offer keeps its verifier where a code keeps its secret.
+		o.Verifier = secret
+	} else {
+		o.Secret = secret
+	}
 	ownerclaim.EasyDNS.Bind(&o)
 	return &o, createBy, nil
 }
@@ -57,7 +62,11 @@ func (s *Service) putOffer(ctx context.Context, o *ownerclaim.Offer, createdBy s
 // putOfferFor stores the offer; transferTo and transferFrom are set for a
 // code the owner's transfer made.
 func (s *Service) putOfferFor(ctx context.Context, o *ownerclaim.Offer, createdBy, transferTo, transferFrom string) error {
-	sealed, err := s.o.Box.Seal(codeIdentity+":"+o.ID, o.Secret)
+	secret := o.Secret
+	if o.Preseeded() {
+		secret = o.Verifier
+	}
+	sealed, err := s.o.Box.Seal(codeIdentity+":"+o.ID, secret)
 	if err != nil {
 		return err
 	}

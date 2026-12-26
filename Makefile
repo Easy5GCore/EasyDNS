@@ -28,6 +28,7 @@ lint: vet
 
 test:
 	go test ./...
+	scripts/test-install-answers.sh
 
 # openapi regenerates the API spec and the web client's types from the
 # handlers (run after any API change).
@@ -55,6 +56,7 @@ dist: build
 	install -m 0755 packaging/frr/install-frr.sh $(DIST)/packaging/frr/
 	install -D -m 0755 packaging/bind/install-bind.sh $(DIST)/packaging/bind/install-bind.sh
 	install -m 0755 packaging/coredump/setup-coredump.sh $(DIST)/packaging/coredump/
+	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/packaging/observability/dashboards
 	cp internal/observability/dashboards/*.json $(DIST)/packaging/observability/dashboards/

@@ -423,6 +423,9 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 	if o == nil {
 		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
 	}
+	if err := s.callerOK(ctx, ip, "hello", o); err != nil {
+		return nil, err
+	}
 	if err := checkTransfer(rec, toProduct, fromInstance, h.Core.Product); err != nil {
 		return nil, err
 	}
@@ -471,6 +474,9 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 	}
 	if o == nil {
 		return nil, ownerclaim.EasyDNS.Err(ownerclaim.ErrNoCode)
+	}
+	if err := s.callerOK(ctx, ip, "claim", o); err != nil {
+		return nil, err
 	}
 	if err := checkTransfer(rec, toProduct, fromInstance, c.Owner.Product); err != nil {
 		return nil, err

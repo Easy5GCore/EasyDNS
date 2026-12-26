@@ -47,6 +47,9 @@ Commands:
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
   owner status                    show who owns this node (EasyOpen5GS) and its owner code
+  owner code [--json] [--address IP[:PORT]]
+                                  make an owner code (the break-glass way to claim this node;
+                                  --json for a guest agent: code, address, fingerprint, expires)
   owner release [--confirm NAME]  end the ownership by EasyOpen5GS here (emergency): the owner
                                   record and its service account and token go, every setting
                                   stays; the core is not told (release it there too)

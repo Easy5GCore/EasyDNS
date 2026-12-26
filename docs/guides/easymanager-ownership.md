@@ -9,7 +9,7 @@ differs (`easymanager`). Addresses below are documentation addresses (RFC 5737).
 
 | Situation | Path |
 |---|---|
-| EasyDNS has no owner (fresh install) | Make a local owner code on the node (`POST /api/v1/owner/code`, or first-run setup). EasyManager claims with it. |
+| EasyDNS has no owner (fresh install) | Make a local owner code on the node (`POST /api/v1/owner/code`, first-run setup, or `easydnsctl owner code --json` as root). EasyManager claims with it. A node EasyManager creates needs no code: **claim at birth** with the answer file's `owner_preseed` ([Unattended install](unattended-install.md)); a caller outside its `caller_addresses` gets `403 owner.caller_not_allowed`. |
 | An EasyOpen5GS core owns EasyDNS | **Transfer.** The core's owner token asks for a transfer code; EasyManager claims with it. |
 
 Both end the same way: EasyManager owns EasyDNS with its own service account `easymanager-owner` and token.
@@ -88,4 +88,5 @@ EasyManager is the owner, so it uses EasyDNS's own owner SSO (`POST /api/v1/owne
 | `managed_by_easymanager` | 409 | An owned write by anyone but the owner (and, for `sources`, the delegate); `manager_url` says where. |
 | `owner.managed` | 409 | The same while an EasyOpen5GS core owns the node. |
 | `owner.transfer_unavailable` | 409 | A transfer needs an owner that is not EasyManager, and no delegate. |
+| `owner.caller_not_allowed` | 403 | A claim from an address the owner preseed does not allow. It does not burn the offer. |
 | `owner.invalid` | 422 | A transfer code claimed by another product, or after its owner changed. |
