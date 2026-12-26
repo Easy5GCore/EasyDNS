@@ -227,6 +227,12 @@ type HAForceInput struct {
 	OverrideRouting bool   `json:"override_routing,omitempty" required:"false" doc:"Never for a release"`
 }
 
+// HARekeyInput is POST /ha/rekey.
+type HARekeyInput struct {
+	Node   string `json:"node,omitempty" required:"false" enum:"both,this,peer" default:"both" doc:"Whose WireGuard key is replaced: both nodes (default), this node only, or the other node only"`
+	DryRun bool   `json:"dry_run" required:"false" doc:"List the steps only: nothing is changed and the other node is not contacted"`
+}
+
 // HADissolveInput is POST /ha/dissolve.
 type HADissolveInput struct {
 	DryRun  bool   `json:"dry_run" doc:"List the steps only"`
@@ -503,6 +509,30 @@ func (s *Server) registerHAPage() {
 				return nil, haAgentErr(err)
 			}
 			return &resultOut{Body: HASwitchoverResult{Accepted: res.Accepted, Reason: res.Reason}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "rekeyHAPairLink", Method: http.MethodPost, Path: "/ha/rekey", Tags: tags,
+		Summary: "Rotate the pair link's WireGuard keys",
+		Description: "Runs easydns-agent ha rekey on this node, either role: new keys are made and staged on both nodes, the public keys are exchanged over the management network " +
+			"(each message carries a proof made with the pair key), then both nodes switch together and the pair link ha0 is made again. ha0 is down for about 2 to 5 seconds; the management heartbeat keeps the pair up " +
+			"(the controller counts the peer lost only when neither heartbeat path hears it for 3 s). The old keys stay on each node until the other confirmed the new link and are put back if it does not. " +
+			"Runs in the background (GET /ha/operation); dry_run lists the steps. Audited as ha.rekey (and ha.rekey.finished with the outcome). Needs ha.write."},
+		func(ctx context.Context, in *struct{ Body HARekeyInput }) (*progressOut, error) {
+			if _, err := haAuthorize(ctx, auth.PermHAWrite); err != nil {
+				return nil, err
+			}
+			a, err := agent()
+			if err != nil {
+				return nil, err
+			}
+			p, err := a.HARekey(ctx, agentapi.HARekeyRequest{Scope: in.Body.Node, DryRun: in.Body.DryRun})
+			if !in.Body.DryRun {
+				audited(ctx, "ha.rekey", err, map[string]any{"node": in.Body.Node})
+			}
+			if err != nil {
+				return nil, haAgentErr(err)
+			}
+			return &progressOut{Body: *p}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "dissolveHAPair", Method: http.MethodPost, Path: "/ha/dissolve", Tags: tags,
@@ -864,6 +894,23 @@ func (s *Server) registerHAPage() {
 			err := s.d.Agent.HAPeerRetry(ctx, in.Body)
 			audited(ctx, "ha.pairing.peer_retry", err, nil)
 			return nil, haAgentErr(err)
+		})
+	type rekeyOut struct{ Body hajoin.RekeyReply }
+	huma.Register(s.api, huma.Operation{OperationID: "haPeerRekey", Method: http.MethodPost, Path: "/ha/pairing/peer/rekey", Tags: tags,
+		Summary: "Pair link key rotation, other node's message (public)",
+		Description: "No sign-in: the other node of the pair sends the steps of a key rotation (prepare, commit, confirm, abort). Each message carries an HMAC made with a key derived from the pair key, " +
+			"a time within two minutes of this node's clock and a one-time nonce; a message without a valid proof is refused without a reason, and the reply carries a proof of its own. " +
+			"The messages hold public keys only. Rate limited per source address. Audited as ha.pairing.peer_rekey."},
+		func(ctx context.Context, in *struct{ Body hajoin.RekeyMsg }) (*rekeyOut, error) {
+			if err := peer(ctx); err != nil {
+				return nil, err
+			}
+			r, err := s.d.Agent.HAPeerRekey(ctx, in.Body)
+			audited(ctx, "ha.pairing.peer_rekey", err, map[string]any{"op": in.Body.Op})
+			if err != nil {
+				return nil, haAgentErr(err)
+			}
+			return &rekeyOut{Body: *r}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "haJoinProgress", Method: http.MethodGet, Path: "/ha/pairing/progress", Tags: tags,
 		Summary:     "Pairing, joining node: the join's progress (public)",

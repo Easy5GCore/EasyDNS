@@ -25,6 +25,7 @@ var haWrites = []struct {
 	{http.MethodPost, "/ha/reseed", nil},
 	{http.MethodPost, "/ha/force", map[string]any{"action": "release", "confirm": "release node a"}},
 	{http.MethodPost, "/ha/dissolve", map[string]any{"dry_run": true}},
+	{http.MethodPost, "/ha/rekey", map[string]any{"dry_run": true}},
 	{http.MethodPost, "/ha/leave/finish", nil},
 	{http.MethodPut, "/ha/settings/upstream", map[string]any{"upstream_rid": "198.51.100.1"}},
 	{http.MethodPut, "/ha/settings/transit-bfd", map[string]any{"enabled": true}},

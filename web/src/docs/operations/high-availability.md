@@ -124,7 +124,10 @@ to promote.
 ## The standby page
 
 On the standby the API is read-only: it answers `503 ha.standby` on everything but its role and
-status, the pairing's last steps and Leave the pair, and the web UI shows the standby page: the
+status, the pairing's last steps, Leave the pair and, for the owner's API token only, the standby
+node scope (status, services and logs with restart only, time, host name, reboot and TLS; its
+audit entries go to the active node over the pair, and wait there if the link is down), and the
+web UI shows the standby page: the
 node's role, the active node's address (sign in there), the join's steps and the same status. An
 app open on a node that steps down moves to the standby page by itself.
 
@@ -143,6 +146,15 @@ app open on a node that steps down moves to the standby page by itself.
 
 The same works on the command line (`easydns-agent ha keygen`, `ha adopt`, `ha bundle`, `ha join`)
 and through the API.
+
+## Rotating the pair link keys
+
+`POST /api/v1/ha/rekey` (or `easydns-agent ha rekey` as root) replaces the WireGuard keys of the
+pair link on both nodes, or one (`node`: `both`, `this`, `peer`). The nodes exchange the new public
+keys over the management network, each message proved with the pair key, and switch together:
+`ha0` is down for about 2 to 5 seconds, the management heartbeat keeps the pair up and nothing
+fails over. The old keys are put back if the other node does not confirm the new link. A dry run
+lists the steps. The pair key, the replication passwords and the certificates do not change.
 
 ## Leaving a pair
 

@@ -28,7 +28,6 @@ import (
 // and another service account's (account 9, also with every permission).
 type scopeVerifier struct {
 	fakeVerifier
-	callers []string
 	rec     *owner.Record
 }
 

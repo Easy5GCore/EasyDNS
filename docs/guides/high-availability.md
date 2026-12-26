@@ -472,8 +472,37 @@ sign-in:
 | `GET /api/v1/ha/leave/token`, `POST /api/v1/ha/leave` | Leave the pair (the token is the browser's CSRF token). |
 | `GET` / `POST /api/v1/ha/standby/render` | The pair deploy, for the active node over the pair link only. |
 
-Every other `/api/` path answers 503 with the code `ha.standby`. An API client that stores both
-nodes' addresses asks `GET /api/v1/ha/role` and uses the node that answers `active`.
+Every other `/api/` path answers 503 with the code `ha.standby`, except the **standby node scope**
+below. An API client that stores both nodes' addresses asks `GET /api/v1/ha/role` and uses the node
+that answers `active`.
+
+### The standby node scope (the owner token)
+
+An owned node's owner (EasyManager) manages a standby node directly, without a switchover. The
+standby accepts **only the owner's API token** as a bearer token (no session, no cookie, no other
+token however privileged), and only from the caller addresses in the owner record. The
+operations are the active node's own, run on this node's agent; an operation outside the list
+stays `503 ha.standby`, whoever asks. `x-standby: true` marks them in the OpenAPI document.
+
+| Area | Operations |
+|---|---|
+| Status | `GET /system`, `GET /system/versions` |
+| Services and logs | `GET /services`, `GET /services/{unit}/logs`, `POST /services/{unit}/action` (**restart only**, and never a unit of the active target: a standby runs none of those) |
+| Time, host name, reboot | `GET`/`PUT /system/time`, `POST /system/time/sync`, `POST /system/time/set`, `GET /system/timezones`, `PUT /system/host`, `POST /system/reboot`, `GET /system/os-updates` |
+| TLS | `GET`/`PUT /system/tls`, `POST /system/tls/issue`, `GET /system/tls/ca.pem` |
+
+Refusals: `401 standby.auth_required` / `standby.invalid_token`, `403 standby.not_owner` (another
+account's token) / `standby.source_not_allowed` / `standby.forbidden`, `409 standby.not_owned` (an
+unowned node), `429 standby.rate_limited`, `503 standby.unavailable` (the replica did not answer).
+
+The standby writes nothing to its replica. Each refusal and each change is written to the audit
+queue `standby-audit.jsonl` in the state directory and sent to the active node over the pair
+(`POST /api/v1/ha/peer/audit`: a batch signed with a MAC under the pair's endpoint key, accepted
+only from the peer, within ten minutes, each entry once). The active node writes the entries to
+its audit log with `details.at` (when it happened), `details.standby` (the node) and
+`details.forwarded`. While the pair link is down the queue only grows; the backlog is sent when it
+is back (every 15 s, oldest first). A standby that is promoted before that imports its own queue.
+The time settings' configuration-history entry is not written for a change made on a standby.
 
 ## How split brain is prevented without fencing
 
@@ -555,6 +584,18 @@ reboots within 30 minutes the controller does not arm it again, stays in Fault a
 `/etc/modprobe.d/easydns-ha-softdog.conf` (the unit also loads the module at every start, since
 Ubuntu blacklists it), and keep unattended-upgrades away from the packages the pair upgrades itself
 (`/etc/apt/apt.conf.d/51easydns-ha-no-auto-upgrade`: FRR, BIND, MariaDB, Galera and EasyDNS).
+
+### Rotating the pair link keys
+
+`POST /api/v1/ha/rekey` (`ha.write`, owner token for an owned node) runs `easydns-agent ha rekey` on
+this node, either role: new WireGuard keys are made and staged on both nodes (`node`: `both`, the
+default, `this` or `peer`), the public keys are exchanged over the management network between the
+two APIs (`POST /ha/pairing/peer/rekey`, each message with a proof made with the pair key), then
+both nodes switch together. `ha0` is down for about 2 to 5 seconds; the management heartbeat
+keeps the pair up and nothing fails over. Each node keeps its old keys until the other confirmed
+the new link and puts them back if it does not (a node left alone does so after 90 seconds).
+`dry_run` lists the steps. It runs in the background (`GET /ha/operation`) and is audited as
+`ha.rekey`. The command line equivalent is `easydns-agent ha rekey [--node both|this|peer] [--yes]`.
 
 ### Commands for the exceptional case
 

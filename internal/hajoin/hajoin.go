@@ -59,9 +59,12 @@ const (
 
 // The peer endpoints of the product API (under the API prefix).
 const (
-	PathHello    = "/api/v1/ha/pairing/peer/hello"
-	PathBundle   = "/api/v1/ha/pairing/peer/bundle"
-	PathRetry    = "/api/v1/ha/pairing/peer/retry"
+	PathHello  = "/api/v1/ha/pairing/peer/hello"
+	PathBundle = "/api/v1/ha/pairing/peer/bundle"
+	PathRetry  = "/api/v1/ha/pairing/peer/retry"
+	// PathRekey takes the other node's pair link key rotation messages
+	// (served by both roles).
+	PathRekey    = "/api/v1/ha/pairing/peer/rekey"
 	PathProgress = "/api/v1/ha/pairing/progress"
 )
 

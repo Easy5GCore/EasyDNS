@@ -40,6 +40,7 @@ func TestHAPagePermissions(t *testing.T) {
 		{http.MethodPost, "/ha/reseed", nil},
 		{http.MethodPost, "/ha/force", map[string]any{"action": "release", "confirm": "release node a"}},
 		{http.MethodPost, "/ha/dissolve", map[string]any{"dry_run": true}},
+		{http.MethodPost, "/ha/rekey", map[string]any{"dry_run": true}},
 		{http.MethodPost, "/ha/leave/finish", nil},
 		{http.MethodPut, "/ha/settings/upstream", map[string]any{"upstream_rid": "198.51.100.1"}},
 		{http.MethodPut, "/ha/settings/transit-bfd", map[string]any{"enabled": true}},
@@ -98,6 +99,13 @@ func TestHAPageConfirmations(t *testing.T) {
 	}
 	if r := admin.Post("/ha/dissolve", map[string]any{"dry_run": false, "confirm": "dissolve the pair"}); r.Code != http.StatusServiceUnavailable {
 		t.Errorf("dissolve with the confirmation: %d", r.Code)
+	}
+	// Rekey: ha.write only, a dry run reaches the agent (absent here: 503).
+	if r := admin.Post("/ha/rekey", map[string]any{"node": "everyone", "dry_run": true}); r.Code != http.StatusUnprocessableEntity {
+		t.Errorf("rekey of an unknown scope: %d", r.Code)
+	}
+	if r := admin.Post("/ha/rekey", map[string]any{"node": "this", "dry_run": true}); r.Code != http.StatusServiceUnavailable {
+		t.Errorf("rekey dry run: %d", r.Code)
 	}
 	// Finishing a leave is for a node that already left: a node of a pair
 	// is refused before the agent is asked.

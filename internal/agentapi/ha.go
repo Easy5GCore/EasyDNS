@@ -376,3 +376,22 @@ func (c *Client) HAStandbyRenderToken(ctx context.Context) (string, error) {
 func (c *Client) HAStandbyRender(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/ha/standby-render", struct{}{}, nil)
 }
+
+// HARekeyRequest is POST /v1/ha/rekey: rotate the pair link's WireGuard keys.
+type HARekeyRequest struct {
+	Scope  string `json:"scope"`
+	DryRun bool   `json:"dry_run"`
+}
+
+// HARekey runs (or, dry, lists) the rotation of the pair link's keys.
+func (c *Client) HARekey(ctx context.Context, req HARekeyRequest) (*hajoin.Progress, error) {
+	var out hajoin.Progress
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/rekey", req, &out)
+}
+
+// HAPeerRekey relays the other node's rotation message (authenticated with
+// the pair key).
+func (c *Client) HAPeerRekey(ctx context.Context, m hajoin.RekeyMsg) (*hajoin.RekeyReply, error) {
+	var out hajoin.RekeyReply
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/pair/peer/rekey", m, &out)
+}
