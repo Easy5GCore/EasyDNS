@@ -51,6 +51,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { fieldValueText, parseLogLine } from "@/lib/logline";
 import { LOGS_SEARCH_KEYS, validateLogsSearch, type LogsSearch } from "@/lib/routesearch";
+import { withBase } from "@/lib/base";
 
 type LogLine = Schemas["LogLine"];
 
@@ -851,7 +852,7 @@ function LiveLog({
 
 function download(href: string) {
   const a = document.createElement("a");
-  a.href = href;
+  a.href = withBase(href);
   a.rel = "noopener";
   document.body.appendChild(a);
   a.click();

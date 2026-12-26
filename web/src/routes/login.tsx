@@ -13,6 +13,7 @@ import { getPasskey, passkeyError, passkeysSupported } from "@/lib/webauthn";
 import { Button, Callout, ErrorBox, Field, Input } from "@/components/ui";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { readRestoreTicket } from "@/components/backup/common";
+import { withBase } from "@/lib/base";
 
 export function AuthFrame({
   title,
@@ -81,7 +82,7 @@ export function LoginPage() {
     if (!res.me) throw new Error("Sign-in didn't complete.");
     setCsrf(res.me.csrf_token);
     qc.setQueryData(meKey, res.me);
-    window.location.assign(nextPath());
+    window.location.assign(withBase(nextPath()));
   };
 
   const run = async (
@@ -298,7 +299,7 @@ export function LoginPage() {
           className="mb-4"
           title="A restore was started here"
         >
-          <a href="/restore" className="text-accent hover:underline">
+          <a href={withBase("/restore")} className="text-accent hover:underline">
             Follow its progress
           </a>
         </Callout>

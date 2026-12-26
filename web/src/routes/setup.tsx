@@ -16,6 +16,7 @@ import {
 import { OwnerCodePanel } from "@/components/owner/OwnerCard";
 import { useOwner } from "@/components/owner/useOwner";
 import { AuthFrame } from "./login";
+import { withBase } from "@/lib/base";
 
 const PATH_ICONS: Record<SetupPath, ReactNode> = { managed: <Router />, standalone: <Server /> };
 
@@ -63,7 +64,7 @@ function OwnerCodeStep() {
           The core sets this server up now.
         </Callout>
       )}
-      <Button variant="primary" className="w-full" onClick={() => window.location.assign("/")}>
+      <Button variant="primary" className="w-full" onClick={() => window.location.assign(withBase("/"))}>
         Continue to EasyDNS <ArrowRight className="size-4" />
       </Button>
     </div>
@@ -101,7 +102,7 @@ export function SetupPage() {
     );
   }
   if (status.data && !status.data.needs_setup) {
-    window.location.replace("/login");
+    window.location.replace(withBase("/login"));
     return null;
   }
 
@@ -134,7 +135,7 @@ export function SetupPage() {
           return;
         }
       }
-      window.location.assign("/");
+      window.location.assign(withBase("/"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

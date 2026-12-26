@@ -1,5 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from '@/api/schema'
+import { BASE, EMBED, stripBase, withBase } from './base.ts'
+import { post } from './embedbridge.ts'
 
 export type Schemas = components['schemas']
 export type Me = Schemas['MeBody']
@@ -62,7 +64,7 @@ const csrf: Middleware = {
   },
 }
 
-export const api = createClient<paths>({ baseUrl: '/api/v1', credentials: 'same-origin' })
+export const api = createClient<paths>({ baseUrl: withBase('/api/v1'), credentials: 'same-origin' })
 api.use(csrf)
 
 type Result<T> = { data?: T; error?: unknown; response: Response }
@@ -76,8 +78,11 @@ export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
     if (e?.errors?.length) {
       msg += ': ' + e.errors.map((x) => [x.location, x.message].filter(Boolean).join(' ')).join('; ')
     }
-    if (response.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
-      window.dispatchEvent(new CustomEvent('easydns:unauthorized'))
+    const here = stripBase(location.pathname, BASE)
+    if (response.status === 401 && !here.startsWith('/login') && !here.startsWith('/setup')) {
+      // Embedded: the console signs in again; otherwise the app shows its sign-in page.
+      if (EMBED) post({ type: 'auth' })
+      else window.dispatchEvent(new CustomEvent('easydns:unauthorized'))
     }
     // This node became the standby of a pair: the app shows the standby page.
     if (response.status === 503 && e?.code === 'ha.standby') {

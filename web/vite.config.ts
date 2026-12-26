@@ -9,6 +9,9 @@ import { docsMeta } from './docs-meta-plugin'
 const target = process.env.EASYDNS_API ?? 'https://127.0.0.1:8443'
 
 export default defineConfig({
+  // Relative asset URLs: the server writes the proxy's prefix into index.html
+  // (internal/api/embed.go), so the app can sit under any path.
+  base: './',
   plugins: [react(), tailwindcss(), docsMeta()],
   resolve: {
     alias: [

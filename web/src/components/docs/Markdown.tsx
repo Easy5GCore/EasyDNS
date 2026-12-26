@@ -21,6 +21,7 @@ import { highlight } from "@/lib/docs/highlight";
 import { imageName } from "@/lib/docs/model";
 import { images } from "./content";
 import { remarkCallouts, remarkHeadingIds, type CalloutKind } from "./remark";
+import { withBase } from "@/lib/base";
 
 const remarkPlugins = [remarkGfm, remarkHeadingIds, remarkCallouts];
 
@@ -51,7 +52,7 @@ export function DocMarkdown({ body, path }: { body: string; path: string }) {
       if (href.startsWith("/")) {
         return (
           <a
-            href={href}
+            href={withBase(href)}
             onClick={(e) => {
               if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();

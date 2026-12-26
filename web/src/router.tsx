@@ -29,6 +29,9 @@ import {
   validateZoneSearch,
 } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
+import { BASE, EMBED } from "@/lib/base";
+import { post } from "@/lib/embedbridge";
+import { EmbedSignInPage } from "@/routes/embed-signin";
 
 // Every signed-in page loads on demand (the app shell's Suspense shows a
 // spinner meanwhile): several pull in Monaco or other large modules, and the
@@ -97,6 +100,12 @@ export function makeRouter(qc: QueryClient) {
     path: "/setup",
     component: SetupPage,
   });
+  // Embedded in EasyManager and not signed in: waits for the console.
+  const embedSignIn = createRoute({
+    getParentRoute: () => root,
+    path: "/embed-signin",
+    component: EmbedSignInPage,
+  });
   // A full restore's progress: no sign-in (the restore ends every session).
   const restore = createRoute({
     getParentRoute: () => root,
@@ -128,6 +137,12 @@ export function makeRouter(qc: QueryClient) {
         staleTime: 60_000,
       });
       if (!me) {
+        // Inside EasyManager's console there is no sign-in page: the console
+        // signs the person in (owner SSO) and reloads the page.
+        if (EMBED) {
+          post({ type: "auth" });
+          throw redirect({ to: "/embed-signin" });
+        }
         const { data } = await api.GET("/setup/status");
         if (data?.needs_setup) throw redirect({ to: "/setup" });
         throw redirect({
@@ -159,6 +174,7 @@ export function makeRouter(qc: QueryClient) {
     login,
     setup,
     restore,
+    embedSignIn,
     securitySetup,
     app.addChildren([
       route("/", () => <OverviewPage />),
@@ -257,6 +273,9 @@ export function makeRouter(qc: QueryClient) {
 
   return createRouter({
     routeTree: tree,
+    // Served under a proxy's prefix (X-Forwarded-Prefix): every route and
+    // link is relative to it.
+    basepath: BASE || undefined,
     defaultPreload: "intent",
     context: {},
   });

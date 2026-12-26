@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   Globe,
@@ -34,13 +35,15 @@ import {
   RadioTower,
   Cable,
 } from "lucide-react";
-import { DNS_READ, HA_READ, SOURCES_READ } from "@/lib/permissions";
+import { navSections, type NavDefItem } from "@/lib/nav";
+import { EMBED, withBase } from "@/lib/base";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { groupComponents } from "@/lib/componentNav";
+import { componentsDef } from "@/lib/nav";
 import { Badge, Dot, Tip } from "@/components/ui";
 import { ManagedBadge } from "@/components/owner/Managed";
 
@@ -52,13 +55,46 @@ type NavItem = {
   exact?: boolean;
 };
 
+/** The icons the sidebar draws, by the lucide names nav.json gives them.
+ * Typed loosely on purpose: nav.test.ts checks every name nav.json uses is
+ * a key here. */
+const navIcons: Record<string, LucideIcon> = {
+  Gauge,
+  HeartPulse,
+  Search,
+  LineChart,
+  ScrollText,
+  ListChecks,
+  Globe,
+  RadioTower,
+  ServerCog,
+  LockKeyhole,
+  Rocket,
+  Cable,
+  Network,
+  Server,
+  Settings2,
+  Layers,
+  UserRound,
+  Bot,
+  KeyRound,
+  ShieldCheck,
+  FileCog,
+  Clock,
+};
+
+function iconNode(name: string, size: string): ReactNode {
+  const I = navIcons[name] ?? FileCog;
+  return <I className={size} />;
+}
+
 /** The icon of a component in the sidebar, by its name and subgroup
- * (lib/componentNav). */
+ * (lib/componentNav; the icons are named in nav.json). */
 function componentIcon(sub: string, name: string): ReactNode {
-  if (sub === "dns") return <Globe className="size-3.5" />;
-  if (name === "chrony") return <Clock className="size-3.5" />;
-  if (name === "grafana" || name === "prometheus") return <LineChart className="size-3.5" />;
-  return <FileCog className="size-3.5" />;
+  const d = componentsDef;
+  const member = (d.memberIcons as Record<string, string>)[name];
+  const group = d.groups.find((g) => g.key === sub)?.icon ?? d.otherGroup.icon;
+  return iconNode(member ?? group, "size-3.5");
 }
 
 /**
@@ -78,18 +114,18 @@ export function Logo({
   const word = cn("w-auto", large ? "h-10" : "h-7");
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <img src="/logo.svg" alt="" className={cn("shrink-0", mark)} />
+      <img src={withBase("/logo.svg")} alt="" className={cn("shrink-0", mark)} />
       {onDark ? (
-        <img src="/wordmark.svg" alt="EasyDNS" className={word} />
+        <img src={withBase("/wordmark.svg")} alt="EasyDNS" className={word} />
       ) : (
         <>
           <img
-            src="/wordmark.svg"
+            src={withBase("/wordmark.svg")}
             alt="EasyDNS"
             className={cn("hidden dark:block", word)}
           />
           <img
-            src="/wordmark-light.svg"
+            src={withBase("/wordmark-light.svg")}
             alt="EasyDNS"
             className={cn("dark:hidden", word)}
           />
@@ -136,38 +172,20 @@ const isActive = (item: NavItem, path: string) =>
     ? path === item.to
     : path === item.to || path.startsWith(item.to + "/");
 
-/** The sidebar's sections, in order; items are listed by path. An item no
- * section lists still shows, in a section of its own at the end. */
-// The groups of the architecture's UI plan: Monitoring, DNS, Integrations,
-// System, Administration. Handover joins Integrations when its page
-// exists; Components follow System (ComponentNav).
-const navSections: { key: string; title?: string; items: string[] }[] = [
-  {
-    key: "monitoring",
-    title: "Monitoring",
-    items: ["/", "/health", "/lookup", "/dashboards", "/logs", "/jobs"],
-  },
-  {
-    key: "dns",
-    title: "DNS",
-    items: ["/zones", "/telecom", "/server", "/dnssec", "/deployments"],
-  },
-  {
-    key: "integrations",
-    title: "Integrations",
-    items: ["/integrations"],
-  },
-  {
-    key: "system",
-    title: "System",
-    items: ["/network", "/services", "/system", "/ha"],
-  },
-  {
-    key: "admin",
-    title: "Administration",
-    items: ["/users", "/service-accounts", "/secrets", "/audit"],
-  },
-];
+/** The sidebar's pages, from nav.json (the same list GET /api/v1/ui/nav
+ * serves). */
+const toNavItem = (i: NavDefItem): NavItem => ({
+  to: i.path,
+  label: i.label,
+  icon: iconNode(i.icon, "size-4"),
+  perm: i.permission,
+  exact: i.exact,
+});
+const navItems: { key: string; title: string; items: NavItem[] }[] = navSections.map((s) => ({
+  key: s.id,
+  title: s.title,
+  items: s.items.map(toNavItem),
+}));
 
 const collapsedKey = "easydns.nav.collapsed";
 
@@ -380,146 +398,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: sys } = useQuery({
     queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
-    enabled: can("system.read"),
+    enabled: can("system.read") && !EMBED,
     refetchInterval: 30_000,
   });
 
-  const nav: NavItem[] = [
-    {
-      to: "/",
-      label: "Overview",
-      icon: <Gauge className="size-4" />,
-      exact: true,
-    },
-    {
-      to: "/health",
-      label: "Health",
-      icon: <HeartPulse className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/services",
-      label: "Services",
-      icon: <Server className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/lookup",
-      label: "Lookup",
-      icon: <Search className="size-4" />,
-      perm: DNS_READ,
-    },
-    {
-      to: "/zones",
-      label: "Zones",
-      icon: <Globe className="size-4" />,
-      perm: DNS_READ,
-    },
-    {
-      to: "/telecom",
-      label: "Telecom DNS",
-      icon: <RadioTower className="size-4" />,
-      perm: SOURCES_READ,
-    },
-    {
-      to: "/integrations",
-      label: "Appliances",
-      icon: <Cable className="size-4" />,
-      perm: SOURCES_READ,
-    },
-    {
-      to: "/server",
-      label: "DNS server",
-      icon: <ServerCog className="size-4" />,
-      perm: DNS_READ,
-    },
-    {
-      to: "/dnssec",
-      label: "DNSSEC",
-      icon: <LockKeyhole className="size-4" />,
-      perm: DNS_READ,
-    },
-    {
-      to: "/deployments",
-      label: "Deployments",
-      icon: <Rocket className="size-4" />,
-      perm: DNS_READ,
-    },
-    {
-      to: "/dashboards",
-      label: "Dashboards",
-      icon: <LineChart className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/logs",
-      label: "Logs",
-      icon: <ScrollText className="size-4" />,
-      perm: "logs.read",
-    },
-    {
-      to: "/jobs",
-      label: "Jobs",
-      icon: <ListChecks className="size-4" />,
-      perm: "jobs.read",
-    },
-    {
-      to: "/network",
-      label: "Network",
-      icon: <Network className="size-4" />,
-      perm: "network.read",
-    },
-    {
-      to: "/system",
-      label: "System",
-      icon: <Settings2 className="size-4" />,
-      perm: "system.read",
-    },
-    {
-      to: "/ha",
-      label: "High availability",
-      icon: <Layers className="size-4" />,
-      perm: HA_READ,
-    },
-    {
-      to: "/users",
-      label: "Users",
-      icon: <UserRound className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/service-accounts",
-      label: "Service accounts",
-      icon: <Bot className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/secrets",
-      label: "Secrets",
-      icon: <KeyRound className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/audit",
-      label: "Audit log",
-      icon: <ShieldCheck className="size-4" />,
-      perm: "audit.read",
-    },
-  ];
-
-  const visible = nav.filter((n) => !n.perm || can(n.perm));
-  const listed = new Set(navSections.flatMap((s) => s.items));
-  const sections = [
-    ...navSections.map((s) => ({
-      ...s,
-      items: s.items.flatMap((to) => visible.filter((n) => n.to === to)),
-    })),
-    {
-      key: "other",
-      title: "Other",
-      items: visible.filter((n) => !listed.has(n.to)),
-    },
-  ].filter((s) => s.items.length > 0);
+  const sections = navItems
+    .map((sec) => ({ ...sec, items: sec.items.filter((n) => !n.perm || can(n.perm)) }))
+    .filter((sec) => sec.items.length > 0);
 
   const name = me?.display_name || me?.username;
   const sidebar = (
@@ -601,6 +486,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </nav>
   );
+
+  // Shown inside EasyManager's console: the page only. The console has the
+  // navigation, the header and the sign-out.
+  if (EMBED) {
+    return (
+      <main id="main" className="h-full overflow-y-auto">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div className="flex h-full">
