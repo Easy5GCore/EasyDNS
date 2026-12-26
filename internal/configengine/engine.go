@@ -28,6 +28,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/catalog"
 	"github.com/Easy5GCore/EasyDNS/internal/cfgformat"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
+	"github.com/Easy5GCore/EasyDNS/internal/live"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/ws"
 )
@@ -534,6 +535,7 @@ func (e *Engine) DiscardDraft(ctx context.Context, name, path string, userID uin
 }
 
 func (e *Engine) publish(component, typ string, data any) {
+	live.Changed("status:services", "status:dns")
 	if e.hub != nil {
 		e.hub.Publish(ws.Event{Topic: "config:" + component, Type: typ, Data: data})
 	}

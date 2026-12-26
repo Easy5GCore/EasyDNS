@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Easy5GCore/EasyDNS/internal/live"
 	"github.com/Easy5GCore/EasyDNS/internal/ws"
 )
 
@@ -265,6 +266,15 @@ func (r *Runner) create(ctx context.Context, spec Spec) (uint64, *Log, error) {
 }
 
 func (r *Runner) publish(id uint64, typ string, data any) {
+	// The jobs list and the status a job changes (services, DNS, network,
+	// HA) refresh at once.
+	live.Changed("status:jobs")
+	if m, ok := data.(map[string]any); ok && typ == "status" {
+		switch m["status"] {
+		case "succeeded", "failed", "partial":
+			live.ChangedAll()
+		}
+	}
 	if r.hub == nil {
 		return
 	}

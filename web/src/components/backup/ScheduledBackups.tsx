@@ -107,7 +107,7 @@ function StatusCard() {
   const q = useQuery({
     queryKey: statusKey,
     queryFn: () => unwrap(api.GET("/backup/status")),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const [jobs, setJobs] = useState<Partial<Record<Kind, number>>>({});
   const run = useMutation({
@@ -1391,7 +1391,7 @@ function RunsCard() {
   const q = useQuery({
     queryKey: runsKey,
     queryFn: () => unwrap(api.GET("/backup/runs")),
-    refetchInterval: 20000,
+    refetchInterval: 5000,
   });
   const runs: Run[] = q.data ?? [];
   if (runs.length === 0) return null;

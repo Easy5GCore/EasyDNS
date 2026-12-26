@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
@@ -395,11 +396,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, toggleSection] = useCollapsedSections();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => setMobileOpen(false), [path]);
-  const { data: sys } = useQuery({
+  const { data: sys } = useLiveQuery({
+    topic: "status:system",
     queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read") && !EMBED,
-    refetchInterval: 30_000,
   });
 
   const sections = navItems

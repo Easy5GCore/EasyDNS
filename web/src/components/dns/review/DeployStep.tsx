@@ -52,7 +52,7 @@ function Follow({ jobId, onBack, success }: { jobId: number; onBack?: () => void
     enabled: access.read,
     refetchInterval: (q) => {
       const rec = deployOfJob(q.state.data, jobId);
-      return !done || !rec || rec.status === "running" ? 2000 : 10_000;
+      return !done || !rec || rec.status === "running" ? 2000 : 5000;
     },
   });
   useEffect(() => {

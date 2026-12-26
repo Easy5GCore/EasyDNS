@@ -33,7 +33,7 @@ export function DeploymentsPage() {
   const navigate = useNavigate();
   const access = useDnsAccess();
   const st = useDnsPlan(access.read);
-  const status = useDnsStatus(10_000, access.read);
+  const status = useDnsStatus(access.read);
   const tab = search.tab ?? "pending";
   const state = st.data?.state;
   const running = status.data?.running || undefined;

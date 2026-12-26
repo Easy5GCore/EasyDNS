@@ -1,11 +1,17 @@
 // A single shared WebSocket to /api/v1/ws with topic subscriptions and
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
-// "logs:<unit>", "logs:?<filter query>" (central log), "services".
+// "logs:<unit>", "logs:?<filter query>" (central log), "services", "status:<name>" (live status; see live.ts).
 
-import { withBase } from './base.ts'
+import { BASE, withBase } from './base.ts'
 
 export type WsEvent = { topic: string; type: string; ts: string; data?: unknown }
 type Handler = (e: WsEvent) => void
+
+/** wsUrl is the socket's address: under EasyManager's /p/<seg>/ proxy it carries the prefix. */
+export function wsUrl(loc: { protocol: string; host: string }, base: string): string {
+  const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${loc.host}${withBase('/api/v1/ws', base)}`
+}
 
 /** The link's state: idle (nobody subscribed, no socket), connecting (before
  * the first open), up, or reconnecting (it was up and dropped, or the server
@@ -24,8 +30,7 @@ class Socket {
   state: SocketState = 'idle'
 
   private url() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.host}${withBase('/api/v1/ws')}`
+    return wsUrl(location, BASE)
   }
 
   private connect() {

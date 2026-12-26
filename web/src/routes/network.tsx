@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -136,10 +137,10 @@ export function NetworkPage() {
     data: st,
     error,
     isLoading,
-  } = useQuery({
+  } = useLiveQuery({
+    topic: "status:network",
     queryKey: ["network"],
     queryFn: () => unwrap(api.GET("/network")),
-    refetchInterval: 3000,
   });
   const [draft, setDraft] = useState<Model | null>(null);
   // The open tab is in the address (/network?tab=routing), so other pages

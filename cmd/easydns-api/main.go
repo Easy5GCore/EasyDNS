@@ -39,6 +39,7 @@ import (
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names, before anything reads them
 	"github.com/Easy5GCore/EasyDNS/internal/hasync"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
+	"github.com/Easy5GCore/EasyDNS/internal/live"
 	"github.com/Easy5GCore/EasyDNS/internal/logging"
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
@@ -299,6 +300,14 @@ func run(cfgPath string) error {
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
+	// Live status: one shared poller per status topic while a browser
+	// subscribes; event sources call live.Changed.
+	liveMgr := live.New(hub, nil)
+	apiServer.LiveManager(liveMgr)
+	hub.SetStreamStarter(liveMgr.Starter(api.LogStreamStarter(agent, func(u string) bool { return known[u] }, logSvc.StartStream)))
+	hub.SetInitial(liveMgr.Current)
+	live.SetDefault(liveMgr)
+	go apiServer.WatchHARole(ctx)
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 

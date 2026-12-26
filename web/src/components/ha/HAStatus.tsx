@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { Info } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { HA_WRITE } from "@/lib/permissions";
@@ -115,7 +116,7 @@ function ReasonText({ text }: { text: string }) {
  * every product's HA page draws.
  */
 export function useCluster() {
-  return useQuery({ queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
+  return useLiveQuery({ topic: "status:ha-cluster", queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), retry: false });
 }
 
 /**

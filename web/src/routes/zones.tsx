@@ -32,7 +32,7 @@ function NotReady({ d }: { d: DnsDraft }) {
 
 export function ZonesPage() {
   const d = useDnsDraft();
-  const status = useDnsStatus(10_000, d.access.read);
+  const status = useDnsStatus(d.access.read);
   const header = (
     <PageHeader
       icon={<Globe className="size-4.5" />}
@@ -68,7 +68,7 @@ export function ZonePage() {
   const navigate = useNavigate();
   const name = zoneFromParam(params.zone);
   const d = useDnsDraft();
-  const status = useDnsStatus(10_000, d.access.read);
+  const status = useDnsStatus(d.access.read);
   const tab: ZoneTab = search.tab ?? "records";
   const setTab = (t: ZoneTab) =>
     void navigate({

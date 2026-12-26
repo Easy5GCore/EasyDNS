@@ -12,7 +12,7 @@ import { ApproveButton, HeldTitle } from "./HeldPanel";
 
 export function TelecomWaitingCard({ onJob }: { onJob: (job: number) => void }) {
   const access = useSourcesAccess();
-  const q = useTelecom(access.read, 15_000);
+  const q = useTelecom(access.read);
   const v = q.data;
   const n = telecomCounts(v);
   if (q.error) return <ErrorBox error={q.error} className="mb-4" />;
