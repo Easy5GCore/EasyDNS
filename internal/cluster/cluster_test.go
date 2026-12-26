@@ -146,3 +146,16 @@ func TestFallback(t *testing.T) {
 		t.Errorf("round trip: %v", err)
 	}
 }
+
+func TestMergeKeepsTheCoresManager(t *testing.T) {
+	seen := t0.Add(-time.Minute)
+	core := &Model{SchemaID: Schema, At: t0, Reporter: "a", Pairs: []Pair{{Kind: KindCore, Product: "EasyOpen5GS", State: "ok", Source: "local"}},
+		Manager: &Manager{Name: "EASYMANAGER-00101", Version: "v0.1.0", Management: "192.0.2.50", URL: "https://192.0.2.50:8443", Health: "ok", SeenAt: &seen}}
+	m := Merge(core, pairLocal().Pair())
+	if m.Manager == nil || m.Manager.Name != "EASYMANAGER-00101" || m.Manager.Health != "ok" {
+		t.Fatalf("the core's EasyManager is passed through: %+v", m.Manager)
+	}
+	if Merge(&Model{SchemaID: Schema, At: t0}, pairLocal().Pair()).Manager != nil {
+		t.Error("no EasyManager when the core reports none")
+	}
+}

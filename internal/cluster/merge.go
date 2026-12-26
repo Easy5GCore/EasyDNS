@@ -32,7 +32,7 @@ func Fallback(local Pair, reason string, now time.Time) *Model {
 // The input is not changed. A pair the core's model lacks is filled in as
 // unknown.
 func Merge(core *Model, local Pair) *Model {
-	m := &Model{SchemaID: core.SchemaID, At: core.At, Reporter: core.Reporter, Pairs: []Pair{}, BGP: append([]BGPSession{}, core.BGP...)}
+	m := &Model{SchemaID: core.SchemaID, At: core.At, Reporter: core.Reporter, Pairs: []Pair{}, BGP: append([]BGPSession{}, core.BGP...), Manager: core.Manager}
 	if m.SchemaID == "" {
 		m.SchemaID = Schema
 	}
