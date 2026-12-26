@@ -44,6 +44,8 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
+	"github.com/Easy5GCore/EasyDNS/internal/relenv"
+	"github.com/Easy5GCore/EasyDNS/internal/relnode"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
@@ -307,6 +309,7 @@ func run(cfgPath string) error {
 	}
 	// An HA pair's API endpoints: this node's record, and the peer's read
 	// and verified every minute.
+	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
 	apiServer := api.NewServer(deps)
@@ -659,4 +662,10 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 		}()
 	}
 	return tlsStore, nil
+}
+
+// newReleases is the release-push upgrade's API side; the agent starts the
+// jobs it queues.
+func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
+	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
 }

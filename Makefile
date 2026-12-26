@@ -5,7 +5,16 @@ LDFLAGS := -s -w -X github.com/Easy5GCore/EasyDNS/internal/version.Version=$(VER
 GOFLAGS := -trimpath
 BINS    := easydns-api easydns-agent easydnsctl
 
-.PHONY: all build web go vet lint test openapi catalog clean dist
+# Release trust (make dist). RELEASE_SIGNING_KEY_FILE (a file) or RELEASE_SIGNING_KEY
+# (the key's text, for CI) signs release.json into release.sig; neither is ever
+# committed. Without one the release is unsigned: a node takes it only on the
+# owner's pinned sha256. OFFLINE=1 marks the release as needing no internet
+# (EasyDNS fetches nothing outside the Ubuntu archive, so there is no payload
+# to add; see docs/guides/upgrade.md).
+OFFLINE ?= 0
+MIN_UPGRADE_FROM ?=
+
+.PHONY: all build web go vet lint test openapi catalog clean dist release-keygen
 
 all: build
 
@@ -62,9 +71,21 @@ dist: build
 	cp internal/observability/dashboards/*.json $(DIST)/packaging/observability/dashboards/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
+	go run ./cmd/releasetool manifest -dir $(DIST) -product easydns -version $(VERSION) -commit $(COMMIT) \
+	  $(if $(filter 1,$(OFFLINE)),-offline) -migrations migrations $(if $(MIN_UPGRADE_FROM),-min-upgrade-from $(MIN_UPGRADE_FROM)) \
+	  -requires ubuntu=26.04
+	@if [ -n "$$RELEASE_SIGNING_KEY_FILE$$RELEASE_SIGNING_KEY" ]; then \
+		go run ./cmd/releasetool sign -in $(DIST)/release.json -out $(DIST)/release.sig; \
+	else echo "no RELEASE_SIGNING_KEY_FILE or RELEASE_SIGNING_KEY: the release is unsigned (a node takes it only on the owner's pinned sha256)"; fi
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))
 	rm -rf $(DIST)
-	@echo $(DIST).tar.gz
+	@echo $(DIST).tar.gz "($$(du -h $(DIST).tar.gz | cut -f1))"
+
+# release-keygen makes the release key pair: the private key stays with the
+# release engineer (a CI secret), the public key goes to every node's
+# /etc/easydns/release-keys.d/ (docs/guides/upgrade.md).
+release-keygen:
+	go run ./cmd/releasetool keygen -private release-key.pem -public release-key.pub
 
 clean:
 	rm -rf bin dist

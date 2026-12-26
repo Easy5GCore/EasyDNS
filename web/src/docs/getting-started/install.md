@@ -39,7 +39,7 @@ The installer:
 4. installs EasyDNS: the API and web interface, the privileged agent that writes configuration files and restarts services, the network guard and the firewall unit;
 5. prints the web interface's address and a one-time **setup token**.
 
-Running the installer again upgrades EasyDNS in place. The configuration, the database, the encryption key and the deployed DNS configuration are kept; only the EasyDNS API and agent restart, and a running `named` is not touched. The install log is `/var/log/easydns-install.log`.
+Later releases are installed by API (see [Upgrades](/docs/operations/upgrades)); running the installer again from a release is the break-glass way. Either way EasyDNS is upgraded in place. The configuration, the database, the encryption key and the deployed DNS configuration are kept; only the EasyDNS API and agent restart, and a running `named` is not touched. The install log is `/var/log/easydns-install.log`.
 
 ## The first administrator
 

@@ -21,6 +21,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/backup"
 )
@@ -33,6 +35,8 @@ type Server struct {
 	backup      *backup.Engine
 	// bind deploys the DNS plan's BIND files (bind.go).
 	bind *bindOps
+	// hostjobs is the root executor of the typed host jobs (hostjob.go).
+	hostjobs *hostjob.Executor
 }
 
 // New returns an agent server.
@@ -107,6 +111,8 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	go s.rekeyWatchdog(ctx)
 	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
+	s.hostjobRoutes(mux)
+	go s.hostjobLoop(ctx)
 	s.bindRoutes(mux)
 	s.lookupRoutes(mux)
 
@@ -212,6 +218,7 @@ func statusFor(err error) (int, string) {
 }
 
 var (
+	errHostjobs = errors.New("host jobs are not configured")
 	errConflict = errors.New("conflict")
 	errInvalid  = errors.New("invalid request")
 )

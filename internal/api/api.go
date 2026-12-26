@@ -34,6 +34,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
+	"github.com/Easy5GCore/EasyDNS/internal/relnode"
 	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/sources"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
@@ -69,6 +70,8 @@ type Deps struct {
 	// Owner is the EasyOpen5GS ownership (nil: the /owner operations
 	// answer 503 and nothing is owned).
 	Owner *owner.Service
+	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
+	Releases *relnode.Manager
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
 	Log     *slog.Logger
@@ -274,6 +277,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerOSUpdates()
 		s.registerHostReboot()
+		s.registerReleases()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()
