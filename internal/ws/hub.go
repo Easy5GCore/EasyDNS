@@ -43,6 +43,7 @@ type Hub struct {
 	clients map[*client]struct{}
 	streams map[string]*stream // topic -> running on-demand stream
 	starter StreamStarter
+	initial func(topic string) (Event, bool)
 }
 
 type stream struct {
@@ -64,6 +65,11 @@ func NewHub(log *slog.Logger) *Hub {
 
 // SetStreamStarter installs the on-demand stream factory.
 func (h *Hub) SetStreamStarter(s StreamStarter) { h.starter = s }
+
+// SetInitial installs the lookup of a topic's current value: a client that
+// subscribes to a status topic gets it at once, without waiting for the
+// next change.
+func (h *Hub) SetInitial(f func(topic string) (Event, bool)) { h.initial = f }
 
 // Publish sends an event to every client subscribed to its topic, or to a
 // parent topic (subscribers of "jobs" receive "job:42").
@@ -128,11 +134,20 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, authz Authorizer) {
 			switch m.Op {
 			case "subscribe":
 				if !c.authz(t) {
-					c.trySend(Event{Topic: t, Type: "error", Data: "forbidden"})
+					if strings.HasPrefix(t, "status:") {
+						c.trySend(Event{Topic: t, Type: "denied"})
+					} else {
+						c.trySend(Event{Topic: t, Type: "error", Data: "forbidden"})
+					}
 					continue
 				}
 				h.subscribe(c, t)
 				c.trySend(Event{Topic: t, Type: "subscribed"})
+				if h.initial != nil {
+					if e, ok := h.initial(t); ok {
+						c.trySend(e)
+					}
+				}
 			case "unsubscribe":
 				h.unsubscribe(c, t)
 			}

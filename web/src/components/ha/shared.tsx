@@ -2,6 +2,7 @@
 // of a pairing or an operation (adopt, join, dissolve...), the pair deploy's
 // Bring the standby up to date, and an error box that explains HA codes.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveQuery } from "@/lib/live";
 import { CheckCircle2, Circle, CircleX, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, api, unwrap, type Schemas } from "@/lib/api";
@@ -33,17 +34,17 @@ export function useHAWrite(): boolean {
 }
 
 export function useHAStatus(poll = 2_000) {
-  return useQuery({ queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
+  return useLiveQuery({ topic: "status:ha", queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), fallbackInterval: poll });
 }
 
 /** The pair's settings; a standby does not serve them (enabled false there). */
 export function useHASettings(enabled = true) {
-  return useQuery({ queryKey: ["ha-settings"], queryFn: () => unwrap(api.GET("/ha/settings")), refetchInterval: 10_000, enabled });
+  return useLiveQuery({ topic: "status:ha-settings", queryKey: ["ha-settings"], queryFn: () => unwrap(api.GET("/ha/settings")), enabled });
 }
 
 /** What a single node still needs before it can pair (GET /ha/prerequisites). */
 export function useHAPrerequisites(enabled = true) {
-  return useQuery({ queryKey: ["ha-prerequisites"], queryFn: () => unwrap(api.GET("/ha/prerequisites")), refetchInterval: 15_000, enabled });
+  return useLiveQuery({ topic: "status:ha-prerequisites", queryKey: ["ha-prerequisites"], queryFn: () => unwrap(api.GET("/ha/prerequisites")), enabled });
 }
 
 /**
@@ -80,14 +81,14 @@ export function HAErrorBox({ error, className }: { error: unknown; className?: s
 }
 
 export function useHAPairing(poll: number | false = 3_000) {
-  return useQuery({ queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")), refetchInterval: poll });
+  return useLiveQuery({ topic: "status:ha-pairing", queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")), fallbackInterval: poll || undefined });
 }
 
 export function useHAEvents(kind: "all" | "role" | "alert" | "action" = "all", days = 14) {
   return useQuery({
     queryKey: ["ha-events", kind, days],
     queryFn: () => unwrap(api.GET("/ha/events", { params: { query: { kind, days, limit: 500 } } })),
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
 }
 

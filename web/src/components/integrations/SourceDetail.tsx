@@ -47,7 +47,7 @@ function LiveLink({ id }: { id: string }) {
       if (!r.response.ok || !r.data) throw new Error(problemOf(r.error, r.response.status));
       return r.data;
     },
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
     retry: false,
   });
   if (q.isPending) return <Spinner className="size-3.5" />;

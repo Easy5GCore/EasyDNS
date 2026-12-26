@@ -104,7 +104,7 @@ export function HealthPage() {
   const groups = groupServices(units);
   const known = !!svc.data;
   const dnsRead = can("dns.read");
-  const dns = useDnsStatus(10_000, dnsRead);
+  const dns = useDnsStatus(dnsRead);
 
   return (
     <Page>

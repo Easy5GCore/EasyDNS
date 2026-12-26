@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, DatabaseBackup, ListChecks, LogOut, Replace, Unlink, Wrench } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
@@ -79,10 +80,10 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
       setDRunning(true);
     },
   });
-  const op = useQuery({
+  const op = useLiveQuery({
+    topic: "status:ha-operation",
     queryKey: ["ha-operation"],
     queryFn: () => unwrap(api.GET("/ha/operation")),
-    refetchInterval: dRunning ? 2_000 : false,
     enabled: dRunning,
     retry: true,
   });

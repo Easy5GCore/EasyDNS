@@ -5,6 +5,7 @@
 // Saving writes EasyDNS's own chrony files (sources.d/easydns.sources,
 // conf.d/easydns.conf), which the Configuration files view shows too.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
@@ -118,10 +119,10 @@ export function ChronyTimePanel({ bar }: { bar?: ReactNode }) {
   const can = useCan();
   const write = can("system.write");
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:host-time",
     queryKey: ["host-time"],
     queryFn: () => unwrap(api.GET("/system/time")),
-    refetchInterval: 5_000,
   });
   const net = useQuery({
     queryKey: ["network"],

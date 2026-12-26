@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Layers, Link2, UserPlus } from "lucide-react";
@@ -46,8 +47,8 @@ function Unfinished() {
   const haWrite = useHAWrite();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
-  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 10_000 });
+  const op = useLiveQuery({ topic: "status:ha-operation", queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")) });
+  const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 30_000 });
   const finish = useMutation({
     mutationFn: (kind: "dissolve" | "leave") =>
       kind === "dissolve" ? unwrap(api.POST("/ha/dissolve", { body: { dry_run: false, confirm: "dissolve the pair" } })) : unwrap(api.POST("/ha/leave/finish")),
@@ -153,7 +154,7 @@ export function HAPage() {
   const tab: HATab = search.tab && tabs.includes(search.tab) ? search.tab : "overview";
   const [pairMode, setPairMode] = useState<"make" | "join" | undefined>();
   const setTab = (t: HATab) => void navigate({ to: "/ha", search: t === "overview" ? {} : { tab: t }, replace: true });
-  const status = useHAStatus(paired ? 2_000 : 30_000);
+  const status = useHAStatus();
   const events = useHAEvents("action", 30);
   const reason = maintenanceReason(events.data?.events ?? []);
   const s = status.data?.paired ? (status.data.status as unknown as HAStatusLike) : null;

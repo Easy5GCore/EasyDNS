@@ -56,7 +56,7 @@ export function Review({
   const access = useDnsAccess();
   const qc = useQueryClient();
   const st = useDnsPlan(access.read);
-  const status = useDnsStatus(10_000, access.read);
+  const status = useDnsStatus(access.read);
   const state = st.data?.state;
   const [overwrite, setOverwrite] = useState<string[]>([]);
   const [refused, setRefused] = useState<DeployErrorView>();

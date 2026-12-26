@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useLiveQuery } from "@/lib/live";
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, FileCog, Gauge, ListChecks, Server } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
@@ -23,7 +24,7 @@ import { onManagedPath } from "@/lib/owner";
 export function OverviewPage() {
   const can = useCan();
   const dnsRead = can("dns.read");
-  const dns = useDnsStatus(10_000, dnsRead);
+  const dns = useDnsStatus(dnsRead);
   // On the managed path the core sets the server up: no DNS setup hero.
   const managed = onManagedPath(useOwner().data);
   return (
@@ -115,12 +116,13 @@ function ServicesCard() {
 /** Recent is the latest jobs and configuration changes. */
 function Recent() {
   const can = useCan();
-  const jobs = useQuery({
-    queryKey: ["jobs", "recent"],
-    queryFn: () => unwrap(api.GET("/jobs", { params: { query: { limit: 8 } } })),
+  const jobsAll = useLiveQuery({
+    topic: "status:jobs",
+    queryKey: ["jobs"],
+    queryFn: () => unwrap(api.GET("/jobs", { params: { query: { limit: 200 } } })),
     enabled: can("jobs.read"),
-    refetchInterval: 10_000,
   });
+  const jobs = { ...jobsAll, data: jobsAll.data?.slice(0, 8) };
   const changes = useQuery({
     queryKey: ["changes", "recent"],
     queryFn: () => unwrap(api.GET("/config/changes", { params: { query: { limit: 8 } } })),

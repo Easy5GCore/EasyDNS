@@ -357,6 +357,17 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermLogsRead)
 	case "services":
 		return p.Can(auth.PermServicesRead)
+	case "status":
+		perms, ok := topicPermissions(topic)
+		if !ok {
+			return false
+		}
+		for _, perm := range perms {
+			if !p.Can(auth.Permission(perm)) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

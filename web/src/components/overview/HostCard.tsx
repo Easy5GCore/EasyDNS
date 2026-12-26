@@ -1,7 +1,7 @@
 // The host card of the Overview and Health pages: load, memory, disk, uptime
 // (GET /system) and time synchronisation (GET /system/time, from chrony).
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useLiveQuery } from "@/lib/live";
 import { Clock, Gauge } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -21,22 +21,22 @@ function fmtOffset(s?: number) {
 /** useHostTime reads the host's clock state (needs system.read). */
 export function useHostTime() {
   const can = useCan();
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:host-time",
     queryKey: ["host-time"],
     queryFn: () => unwrap(api.GET("/system/time")),
     enabled: can("system.read"),
-    refetchInterval: 15_000,
   });
 }
 
 /** useSystem reads GET /system (needs system.read). */
-export function useSystem(refetchInterval = 10_000) {
+export function useSystem() {
   const can = useCan();
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:system",
     queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval,
   });
 }
 

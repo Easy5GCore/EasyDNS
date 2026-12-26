@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
@@ -28,11 +29,12 @@ type Routing = Schemas["NetworkRouting"];
 
 /** The neighbor states, every few seconds (2 s while a change is pending). */
 export function useRoutingStatus(on: boolean, pending: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:routing",
     queryKey: ["routing-status"],
     queryFn: () => unwrap(api.GET("/network/routing/status")),
     enabled: on,
-    refetchInterval: pending ? 2000 : 5000,
+    fallbackInterval: pending ? 2000 : 5000,
   });
 }
 
@@ -598,13 +600,13 @@ export function LearnedCard() {
     queryKey: ["routing-rib", proto],
     queryFn: () => unwrap(api.GET("/network/routing/rib", { params: { query: { protocol: proto } } })),
     enabled: view === "rib",
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const ospf = useQuery({
     queryKey: ["routing-ospf-routes"],
     queryFn: () => unwrap(api.GET("/network/routing/ospf/routes")),
     enabled: view === "ospf",
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   return (
     <Card>
@@ -703,7 +705,7 @@ export function EventsCard() {
   const q = useQuery({
     queryKey: ["routing-events"],
     queryFn: () => unwrap(api.GET("/network/routing/events", { params: { query: { limit: 50 } } })),
-    refetchInterval: 10000,
+    refetchInterval: 5000,
   });
   return (
     <Card>

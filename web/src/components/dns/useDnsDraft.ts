@@ -4,6 +4,7 @@
 // draft changed elsewhere since), then Review & deploy on the Deployments
 // page, which previews and deploys the saved draft.
 import { useEffect, useState } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "@/lib/api";
@@ -34,8 +35,8 @@ export function useDnsPlan(enabled = true) {
 }
 
 /** useDnsStatus is GET /dns/status: named, the last deployments, zones. */
-export function useDnsStatus(refetchInterval: number | false = 10_000, enabled = true) {
-  return useQuery({ queryKey: dnsStatusKey, queryFn: () => unwrap(api.GET("/dns/status")), refetchInterval, enabled });
+export function useDnsStatus(enabled = true) {
+  return useLiveQuery({ topic: "status:dns", queryKey: dnsStatusKey, queryFn: () => unwrap(api.GET("/dns/status")), enabled });
 }
 
 /** useDnsAccess is what the signed-in user may do with DNS. */

@@ -108,6 +108,8 @@ type StandbyVerifier interface {
 type Server struct {
 	d   Deps
 	api huma.API
+	// root is the whole handler, for the in-process status producers.
+	root http.Handler
 	// bk is the scheduled backups' runtime state (ADR-0034).
 	bk backupRuntime
 	// onAudit sees every audit entry before it is written (tests).
@@ -219,7 +221,9 @@ func NewServer(d Deps) *Server {
 
 // Handler builds the HTTP handler.
 func (s *Server) Handler() http.Handler {
-	return s.handler()
+	h := s.handler()
+	s.root = h
+	return h
 }
 
 func (s *Server) handler() http.Handler {
@@ -229,6 +233,7 @@ func (s *Server) handler() http.Handler {
 	r.Use(s.prefixLocation)
 	r.Use(s.withClientIP)
 	r.Use(s.requestLog)
+	r.Use(liveAfterWrite)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -397,7 +402,7 @@ func (s *Server) requestLog(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
-		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") {
+		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") || isInternal(r.Context()) {
 			return
 		}
 		s.d.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
@@ -409,6 +414,12 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		var p *auth.Principal
+		if isInternal(ctx) {
+			// An in-process status producer (live.go): only the process can
+			// set this context value.
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey, internalPrincipal())))
+			return
+		}
 		if r.URL.Path == hapeer.PathRender {
 			// The standby render carries the pair's token, not an API
 			// token: it is checked by the standby alone (renderAuth).

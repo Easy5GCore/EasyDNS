@@ -4,8 +4,9 @@
 // action started (approve, resolve, unpair), as the Deployments page
 // follows one (useJob: polling and the job's WebSocket topic).
 import { useEffect } from "react";
+import { useLiveQuery } from "@/lib/live";
 import { Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useMe } from "@/lib/auth";
@@ -29,13 +30,13 @@ export function useSourcesAccess() {
 }
 
 /** useSources is GET /sources: the paired appliances. */
-export function useSources(enabled = true, refetchInterval: number | false = 10_000) {
-  return useQuery({ queryKey: sourcesKey, queryFn: () => unwrap(api.GET("/sources")), enabled, refetchInterval });
+export function useSources(enabled = true) {
+  return useLiveQuery({ topic: "status:sources", queryKey: sourcesKey, queryFn: () => unwrap(api.GET("/sources")), enabled });
 }
 
 /** useTelecom is GET /telecom: the records, conflicts, held and waiting changes. */
-export function useTelecom(enabled = true, refetchInterval: number | false = 10_000) {
-  return useQuery({ queryKey: telecomKey, queryFn: () => unwrap(api.GET("/telecom")), enabled, refetchInterval });
+export function useTelecom(enabled = true) {
+  return useLiveQuery({ topic: "status:telecom", queryKey: telecomKey, queryFn: () => unwrap(api.GET("/telecom")), enabled });
 }
 
 /** useRefreshTelecom reads the appliances, the telecom view and the DNS
