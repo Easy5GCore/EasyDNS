@@ -54,10 +54,14 @@ For DNS that means two EasyDNS servers, **ns1** and **ns2**:
   55 seconds for the floating addresses) or when you switch over (about 20 seconds).
 - All service addresses are /32s announced into OSPF, so the pair needs nothing from the network
   but a router running OSPF.
-- **EasyOpen5GS owns the pair.** You make one *owner code* on each EasyDNS server and paste codes
+- **EasyOpen5GS adopts the pair.** You make one *owner code* on each EasyDNS server and paste codes
   A and B into EasyOpen5GS. The core claims both servers, pushes their network settings, forms the
   pair, registers itself as a source and runs the handover from its local BIND. A standalone core
   claims a single EasyDNS with one code in the same way.
+- **With EasyManager, EasyManager owns it.** The core's ownership is then transferred to
+  [EasyManager](https://github.com/Easy5GCore/EasyManager), and the core stays as its scoped
+  **delegate**: it keeps feeding the records ([EasyManager ownership](docs/guides/easymanager-ownership.md)).
+  Without EasyManager the core stays the owner.
 
 EasyDNS also works with no core at all: a standalone server, or a pair you form by hand from the web
 GUI or the command line.
@@ -72,7 +76,7 @@ GUI or the command line.
 | **Zones** | Primary, secondary, stub, mirror, forward and static-stub zones, record sets with TTL and origin, the SOA, DNSSEC signing and dynamic updates. |
 | **Telecom DNS** | Records generated from paired appliances' DNS manifests, with conflicts, held changes, overrides and notes. Generated records are read-only. |
 | **High availability** | Active/standby control with named serving on both nodes, floating service addresses, a pair deploy, switchover, maintenance mode, re-seed, replace, dissolve, and split-brain prevention from the routers' view and the nodes' watchdogs. No hypervisor takes part. |
-| **Owned by the core** | One owner code per node. After the claim the core drives network, HA, sources and handover with an owner token; the operator's own zones stay editable. |
+| **Owned by the core or EasyManager** | One owner code per node. After the claim the core drives network, HA, sources and handover with an owner token; with EasyManager the ownership is transferred and the core becomes EasyManager's delegate. The operator's own zones stay editable. |
 | **Routed networking** | Every service address is a /32 on a dummy interface, announced into OSPF by the built-in FRR. Network changes are reverted unless you confirm that the host is still reachable. |
 | **Lookup** | A built-in `dig`: ask any listener or another server a question, with DNSSEC, TCP and TSIG options. |
 | **Observability** | Prometheus and Grafana dashboards, live logs, health and services pages, crash recording. |
@@ -90,15 +94,18 @@ GUI or the command line.
 
 ## Architecture
 
-EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
-for the [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core,
+EasyCore deploys as one HA cluster on one routed network: an active/standby pair each for the
+[EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core,
 [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the ePDG for Wi-Fi calling
-([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and EasyDNS. Every EasyCore repository
-shows the same two HA diagrams.
+([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and EasyDNS, and
+[EasyManager](https://github.com/Easy5GCore/EasyManager), which owns them all: nine hosts, ten with an
+EasyManager pair. Every EasyCore repository shows the same two HA diagrams, and EasyManager's
+[deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md)
+give the order to deploy them (EasyDNS right after the core, adopted by it).
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF. ns1 and ns2
 answer on their own loopbacks, and the authoritative and recursive /32s float on the active node. The
-core owns the pair and feeds it its records over HTTPS 8443. Each EasyDNS node also peers over eBGP
+core feeds it its records over HTTPS 8443, as its owner or as EasyManager's delegate. Each EasyDNS node also peers over eBGP
 with each core node, loopback to loopback: the core announces the UE pools and accepts nothing back,
 as it does with EasyIMS.
 
@@ -106,7 +113,7 @@ as it does with EasyIMS.
 
 **HA, L3 physical.** Every host has a management NIC and a transit NIC.
 
-![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
+![HA L3 physical: nine hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
 
 **Standalone.** A single EasyDNS server, in L3 (service /32s over OSPF) or L2 (static service
 addresses on the host's subnet, with the router as gateway). The rest of the stack is drawn as
@@ -149,7 +156,8 @@ again upgrades EasyDNS in place and keeps the configuration, the database and th
 
 For the cluster, repeat the install on a second server and follow the
 **[HA installation guide](docs/guides/ha-installation.md)**. Full single-server walkthrough:
-**[Installation guide](docs/guides/installation.md)**.
+**[Installation guide](docs/guides/installation.md)**. A whole cluster, EasyManager first:
+**[Deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md)**.
 
 ## Guides
 
@@ -197,7 +205,8 @@ cd web && npm ci && npm run lint && npm run build && npm test   # GUI only
 
 ## Related projects
 
-- [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS): the packet core that owns EasyDNS.
+- [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS): the packet core that adopts EasyDNS and feeds it.
+- [EasyManager](https://github.com/Easy5GCore/EasyManager): the cluster's manager, EasyDNS's owner when it is used.
 - [EasyIMS](https://github.com/Easy5GCore/EasyIMS): the IMS appliance.
 - [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG): the ePDG and AAA for Wi-Fi calling.
 

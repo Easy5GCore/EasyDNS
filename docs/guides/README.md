@@ -1,6 +1,6 @@
 # EasyDNS guides
 
-Step-by-step guides for installing and upgrading EasyDNS, and the contract for the EasyOpen5GS core that owns it. Start with the installation guide for one server, or the HA installation guide for the EasyCore pair. Every
+Step-by-step guides for installing and upgrading EasyDNS, and the contracts for its owners: the EasyOpen5GS core that adopts it, and EasyManager, which takes it over from the core. For a whole cluster, start with EasyManager's [deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md); for EasyDNS alone, the installation guide for one server, or the HA installation guide for the EasyCore pair. Every
 setting these guides mention is also documented inside the GUI.
 
 | Guide | What it covers |

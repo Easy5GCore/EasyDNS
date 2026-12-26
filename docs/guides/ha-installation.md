@@ -33,10 +33,10 @@ server, see the [Installation guide](installation.md).
 flowchart LR
   R["Upstream router<br/>OSPF area 0"]
   subgraph PAIR["EasyDNS pair"]
-    A["Node a = ns1<br/>10.0.57.32"]
-    B["Node b = ns2<br/>10.0.58.30"]
+    A["Node a = ns1<br/>10.10.57.32"]
+    B["Node b = ns2<br/>10.10.58.30"]
   end
-  F["Floating /32s (active node only)<br/>authoritative 10.0.57.30<br/>recursive 10.0.57.31"]
+  F["Floating /32s (active node only)<br/>authoritative 10.10.57.30<br/>recursive 10.10.57.31"]
   R --- A
   R --- B
   A <-- "ha0 pair link" --> B
@@ -57,17 +57,17 @@ flowchart LR
 ## Plan the addresses
 
 Plan these before you install. The values below are the documentation values used throughout this
-guide; replace them with yours. The `10.0.57.x` and `10.0.58.x` service addresses are the reference
+guide; replace them with yours. The `10.10.57.x` and `10.10.58.x` service addresses are the reference
 plan's.
 
 | Address | Interface | Node a (ns1) | Node b (ns2) | Announced into OSPF |
 |---|---|---|---|---|
 | Management (web GUI, SSH) | the management interface | 192.0.2.20 | 192.0.2.21 | no |
 | Transit (OSPF to the router; the node's OSPF router ID) | the transit interface, the same name on both nodes | 198.51.100.20 | 198.51.100.21 | the connected network |
-| Node loopback: the node's own name server address | `dummy-loopback` (a /32) | 10.0.57.32 | 10.0.58.30 | always, by each node |
-| Pair link `ha0` (WireGuard, inside the pair only) | `ha0` (a /32) | 10.0.57.33 | 10.0.58.31 | never |
-| Floating authoritative | `dummy-dns-auth` (a /32) | 10.0.57.30, on the active node | | by the active node only |
-| Floating recursive | `dummy-dns-rec` (a /32) | 10.0.57.31, on the active node | | by the active node only |
+| Node loopback: the node's own name server address | `dummy-loopback` (a /32) | 10.10.57.32 | 10.10.58.30 | always, by each node |
+| Pair link `ha0` (WireGuard, inside the pair only) | `ha0` (a /32) | 10.10.57.33 | 10.10.58.31 | never |
+| Floating authoritative | `dummy-dns-auth` (a /32) | 10.10.57.30, on the active node | | by the active node only |
+| Floating recursive | `dummy-dns-rec` (a /32) | 10.10.57.31, on the active node | | by the active node only |
 | Upstream router (its OSPF router ID) | | 198.51.100.1 | | |
 
 Rules:
@@ -254,8 +254,8 @@ sudo easydns-agent ha keygen                       # prints node b's WireGuard p
 
 # node a
 sudo easydns-agent ha adopt --upstream-rid 198.51.100.1 \
-  --management 192.0.2.20 --transit 198.51.100.20 --loopback 10.0.57.32 --link 10.0.57.33 \
-  --peer-management 192.0.2.21 --peer-transit 198.51.100.21 --peer-loopback 10.0.58.30 --peer-link 10.0.58.31 \
+  --management 192.0.2.20 --transit 198.51.100.20 --loopback 10.10.57.32 --link 10.10.57.33 \
+  --peer-management 192.0.2.21 --peer-transit 198.51.100.21 --peer-loopback 10.10.58.30 --peer-link 10.10.58.31 \
   --peer-wireguard-key <node b's key>
 sudo easydns-agent ha bundle --out /root/easydns-ha-bundle.yaml
 scp /root/easydns-ha-bundle.yaml root@192.0.2.21:      # over SSH only
@@ -275,7 +275,7 @@ Delete every copy of the bundle afterwards. The details of each command are in
 The plan is saved once, on the active node, and each node renders it for itself. On **DNS server →
 Listeners**, give every node an address of its own: a listener with the **Node loopback** node (it
 resolves to ns1's address on node a and ns2's on node b), and listeners on the floating addresses
-with the **Floating** node (authoritative role on `10.0.57.30`, recursive on `10.0.57.31`). The
+with the **Floating** node (authoritative role on `10.10.57.30`, recursive on `10.10.57.31`). The
 **Name servers (HA pair)** list on the same page names `ns1` and `ns2`; they go into every primary
 zone's NS set. Then review and deploy: the standby renders the same version (the pair deploy).
 
@@ -293,14 +293,14 @@ zone's NS set. Then review and deploy: the standby renders the same version (the
 4. From a client, query every address:
 
    ```sh
-   dig +short @10.0.57.32 www.example.net A     # ns1 (node a)
-   dig +short @10.0.58.30 www.example.net A     # ns2 (node b)
-   dig +short @10.0.57.30 www.example.net A     # the floating authoritative address
-   dig +short @10.0.57.31 www.example.net A     # the floating recursive address
+   dig +short @10.10.57.32 www.example.net A     # ns1 (node a)
+   dig +short @10.10.58.30 www.example.net A     # ns2 (node b)
+   dig +short @10.10.57.30 www.example.net A     # the floating authoritative address
+   dig +short @10.10.57.31 www.example.net A     # the floating recursive address
    ```
 
-   All four answer, with the same serial: `dig +short @10.0.57.32 example.net SOA` and
-   `dig +short @10.0.58.30 example.net SOA` match.
+   All four answer, with the same serial: `dig +short @10.10.57.32 example.net SOA` and
+   `dig +short @10.10.58.30 example.net SOA` match.
 5. On the router, the floating /32s are learned from one node (the active one, at cost
    `60000 − term`), and each node's loopback from its own node.
 6. `GET https://<node>:8443/api/v1/ha/role` (no sign-in) names the node's role on either node, so a
@@ -320,7 +320,7 @@ Do this once before you rely on the pair.
 1. On the active node, open **High availability → Actions → Switch over** and confirm. Or from the
    active node: `POST /api/v1/ha/switchover`.
 2. While it runs, ask the floating authoritative address and both node addresses repeatedly
-   (`while sleep 0.5; do dig +time=1 +tries=1 +short @10.0.57.30 www.example.net; done`). The node
+   (`while sleep 0.5; do dig +time=1 +tries=1 +short @10.10.57.30 www.example.net; done`). The node
    addresses answer throughout; the floating address goes quiet for about 20 seconds, then answers
    from the other node.
 3. Sign in on the **new** active node's own address: the roles have changed. There is no automatic
