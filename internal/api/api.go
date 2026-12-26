@@ -432,8 +432,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				s.d.Log.Error("session auth failed", "err", err)
 			}
 		}
-		if p != nil && p.ViaOwner && ownerSessionDenied(r) {
-			writeProblem(w, problem(http.StatusForbidden, "owner.sso_session", "a session opened from EasyManager cannot manage API tokens or the sign-in settings of the owner's account"))
+		if p != nil && p.ViaOwner && ownerSessionDenied(r, p.UserID) {
+			writeProblem(w, problem(http.StatusForbidden, "owner.sso_session", "a session opened from EasyManager cannot act on the owner's own account (its tokens, password, roles or sign-in settings)"))
 			return
 		}
 		if p != nil && p.MFASetupRequired && !enrolAllowed(r) {

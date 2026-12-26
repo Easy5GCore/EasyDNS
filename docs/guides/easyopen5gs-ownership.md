@@ -368,16 +368,17 @@ for EasyManager) signs the person in with the owner token; no password is shared
 - `return_to` is a path on this node: one leading `/`, no scheme or host, no `//`, backslash, space or dot
   segment (422 `owner.invalid_return_to` otherwise). Leave out the proxy's base path: the redirect adds the
   request's `X-Forwarded-Prefix`.
-- `role` is `admin`, `operator` or `viewer`; any other value becomes `viewer`. The session never holds more
-  than the owner account does: an `admin` session has no user administration, full backups, reboot or
-  Advanced mode.
+- `role` is `admin`, `operator` or `viewer`; any other value becomes `viewer`. The session gets that built-in
+  role in full: an `admin` session has user administration, full backups, reboot and Advanced mode too. The
+  owner account's narrower `owner` role applies to the owner token only.
 - `GET /sso?ticket=...` (no sign-in) redeems the ticket: 303 to `<X-Forwarded-Prefix><return_to>` with the
   session cookie. A used, expired or made-up ticket is 401 `owner.sso_ticket`. A proxy redeems it itself
   (server side), keeps the cookie and strips `Set-Cookie` from what it sends the browser.
-- The session is marked via-owner (`via_owner: true` in `GET /auth/me`). It may make the owned writes the
-  owner token may make (network, HA, appliances, handover). It can't change the owner record, rotate or release
-  (409 `owner.managed`), and can't manage API tokens or the sign-in settings of the owner's account (403
-  `owner.sso_session`). Releasing the node ends these sessions.
+- The session is marked via-owner (`via_owner: true` in `GET /auth/me`). It may do anything a local
+  user of that role may, the owned writes included (network, HA, appliances, handover). Local users and other
+  service accounts stay fully manageable. It can't change the owner record, rotate or release (409
+  `owner.managed`), and can never act on the owner's own account: its API tokens, edits, password, MFA,
+  roles, disabling or deletion (403 `owner.sso_session`, or 409 `owner.managed`). Releasing the node ends these sessions.
 - The audit log names the chain: `ann via EasyOpen5GS owner (EasyManager)` for the sign-in (`auth.login`,
   method `owner_sso`) and for every change the session makes; the ticket itself is `owner.sso_ticket`.
 
@@ -417,7 +418,7 @@ Errors are `application/problem+json` with a stable `code` (see the API referenc
 | 422 | `owner.invalid` | a bad owner record, or caller addresses that miss the claim's address |
 | 422 | `owner.invalid_return_to` | `POST /owner/sso`: `return_to` is not a path on this node |
 | 401 | `owner.sso_ticket` | `GET /sso`: the ticket is unknown, expired or already used |
-| 403 | `owner.sso_session` | a session the owner opened tried to manage API tokens or the owner account's sign-in settings |
+| 403 | `owner.sso_session` | a session the owner opened tried to act on the owner's own account (tokens, password, MFA, roles, disable, delete) |
 | 409 | `owner.account_exists` | a service account named `easyopen5gs-owner` exists that no claim made |
 | 429 | `owner.rate_limited` | too many claim requests from this address (`Retry-After`) |
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestOwnerSSO(t *testing.T) {
 	}
 
 	// The session is the person's, via the owner, with the role's rights
-	// capped at the owner account's.
+	// from the built-in role.
 	st, me := e.asSession("GET", "/auth/me", cookie, "", nil)
 	perms := toStrings(me["permissions"])
 	if st != 200 || me["username"] != "ann" || me["display_name"] != "Ann Example" || me["via"] != "session" || !slices.Equal(toStrings(me["roles"]), []string{"operator"}) {
@@ -256,15 +257,10 @@ func TestOwnerSSORoles(t *testing.T) {
 	if !slices.Contains(perms, "dns.read") || slices.Contains(perms, "dns.write") || slices.Contains(perms, "network.write") {
 		t.Errorf("unknown role: %v", perms)
 	}
-	// An admin never holds more than the owner account: no user
-	// administration, full backups, reboots or Advanced mode.
+	// An admin gets the full built-in admin role, not the owner account's
+	// narrower one.
 	cookie, perms := open("admin")
-	for _, p := range []string{"users.manage", "backup.full", "system.power", "config.advanced", "system.write"} {
-		if slices.Contains(perms, p) {
-			t.Errorf("admin session holds %s", p)
-		}
-	}
-	for _, p := range []string{"ha.write", "network.write", "dns.deploy", "sources.write"} {
+	for _, p := range []string{"users.manage", "backup.full", "system.power", "config.advanced", "system.write", "ha.write", "network.write", "dns.deploy", "sources.write"} {
 		if !slices.Contains(perms, p) {
 			t.Errorf("admin session misses %s: %v", p, perms)
 		}
@@ -279,7 +275,7 @@ func TestOwnerSSORoles(t *testing.T) {
 	if st, out := e.asSession("POST", "/ha/maintenance", cookie, csrf, map[string]any{"on": true}); st == 409 && out["code"] == "owner.managed" || st == 403 {
 		t.Errorf("owner session refused an owned write: %d %v", st, out["_raw"])
 	}
-	// ... but not the owner's own operations, nor its credentials.
+	// ... but not the owner's own operations, nor its account.
 	for _, c := range []struct{ method, path string }{
 		{"POST", "/owner/release"}, {"POST", "/owner/token/rotate"}, {"POST", "/owner/sso"},
 	} {
@@ -357,9 +353,9 @@ func TestUINavFilteredBySession(t *testing.T) {
 			t.Errorf("viewer sees %s", no)
 		}
 	}
-	// An admin session is capped at the owner account: still no user administration.
-	if a := paths(open("admin")); slices.Contains(a, "/users") {
-		t.Errorf("admin session sees /users: %v", a)
+	// An admin session has the full admin role: user administration too.
+	if a := paths(open("admin")); !slices.Contains(a, "/users") || !slices.Contains(a, "/audit") {
+		t.Errorf("admin session misses /users: %v", a)
 	}
 }
 
@@ -379,4 +375,117 @@ func TestLocationPrefixed(t *testing.T) {
 		}
 	}
 	_ = h
+}
+
+// A via-owner admin does what a local admin does: user administration, full
+// backups and Advanced mode; an operator and a viewer keep their own limits.
+func TestOwnerSSOAdminFull(t *testing.T) {
+	e := newSSOEnv(t)
+	open := func(role string) (string, string) {
+		_, out := e.ticket("ann", role, "/")
+		resp := e.redeem(out["url"].(string), nil)
+		resp.Body.Close()
+		c := sessionOf(resp)
+		_, me := e.asSession("GET", "/auth/me", c, "", nil)
+		return c, me["csrf_token"].(string)
+	}
+	ac, acsrf := open("admin")
+
+	// users.manage: create, change and delete a local user.
+	st, out := e.asSession("POST", "/users", ac, acsrf, map[string]any{"username": "bob", "password": "correct-horse-battery", "roles": []string{"viewer"}})
+	if st != 201 {
+		t.Fatalf("create user: %d %v", st, out["_raw"])
+	}
+	bob := strconv.Itoa(int(out["id"].(float64)))
+	if st, out := e.asSession("POST", "/users/"+bob+"/password", ac, acsrf, map[string]any{"password": "another-long-password"}); st != 204 {
+		t.Errorf("set password: %d %v", st, out["_raw"])
+	}
+	if st, out := e.asSession("POST", "/service-accounts", ac, acsrf, map[string]any{"name": "bot", "roles": []string{"viewer"}}); st != 201 {
+		t.Errorf("create service account: %d %v", st, out["_raw"])
+	}
+	// backup.full.
+	if st, out := e.asSession("GET", "/backup/settings", ac, "", nil); st != 200 {
+		t.Errorf("backup settings: %d %v", st, out["_raw"])
+	}
+	// config.advanced: a write that passes the permission (a reserved name is refused after it).
+	st, out = e.asSession("PUT", "/secrets/logship.x", ac, acsrf, map[string]any{"value": "v"})
+	wantProblem(t, "advanced write", st, out, 422, "invalid")
+	if out["detail"] == nil || !strings.Contains(out["detail"].(string), "belongs to EasyDNS") {
+		t.Errorf("advanced write: %v", out["_raw"])
+	}
+	// The audit names the person and the chain.
+	if a := e.audits("user.create"); len(a) != 1 || a[0]["actor_name"] != "ann via EasyOpen5GS owner (EasyManager)" {
+		t.Errorf("audit: %v", a)
+	}
+	if st, _ := e.asSession("DELETE", "/users/"+bob, ac, acsrf, nil); st != 204 {
+		t.Errorf("delete user: %d", st)
+	}
+
+	// An operator and a viewer keep their roles' limits.
+	oc, ocsrf := open("operator")
+	if st, _ := e.asSession("POST", "/users", oc, ocsrf, map[string]any{"username": "carl", "password": "correct-horse-battery", "roles": []string{"viewer"}}); st != 403 {
+		t.Errorf("operator creates user: %d", st)
+	}
+	if st, _ := e.asSession("GET", "/backup/settings", oc, "", nil); st != 403 {
+		t.Errorf("operator backup: %d", st)
+	}
+	if st, _ := e.asSession("PUT", "/secrets/logship.x", oc, ocsrf, map[string]any{"value": "v"}); st != 403 {
+		t.Errorf("operator advanced: %d", st)
+	}
+}
+
+// No way of touching the owner account itself works from a via-owner
+// session, whatever its role; every other account stays manageable.
+func TestOwnerSSOOwnerAccountProtected(t *testing.T) {
+	e := newSSOEnv(t)
+	_, own := e.call("GET", "/owner", e.admin, nil)
+	oid := strconv.Itoa(int(own["owner"].(map[string]any)["account_id"].(float64)))
+	_, out := e.ticket("ann", "admin", "/")
+	resp := e.redeem(out["url"].(string), nil)
+	resp.Body.Close()
+	c := sessionOf(resp)
+	_, me := e.asSession("GET", "/auth/me", c, "", nil)
+	csrf := me["csrf_token"].(string)
+
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/tokens", map[string]any{"name": "x"}},
+		{"DELETE", "/tokens/1", nil},
+		{"PATCH", "/users/" + oid, map[string]any{"disabled": true}},
+		{"PATCH", "/users/" + oid, map[string]any{"roles": []string{"admin"}}},
+		{"POST", "/users/" + oid + "/password", map[string]any{"password": "another-long-password"}},
+		{"POST", "/users/" + oid + "/mfa/reset", nil},
+		{"DELETE", "/users/" + oid, nil},
+		{"PATCH", "/service-accounts/" + oid, map[string]any{"disabled": true}},
+		{"PATCH", "/service-accounts/" + oid, map[string]any{"roles": []string{"admin"}}},
+		{"DELETE", "/service-accounts/" + oid, nil},
+		{"POST", "/service-accounts/" + oid + "/tokens", map[string]any{"name": "x"}},
+		{"DELETE", "/service-accounts/" + oid + "/tokens/1", nil},
+		{"POST", "/service-accounts/" + oid + "/tokens/1/rotate", nil},
+		{"POST", "/auth/password", map[string]any{"current_password": "x", "new_password": "another-long-password"}},
+		{"POST", "/auth/totp/begin", nil},
+		{"POST", "/auth/passkeys/options", nil},
+	} {
+		st, out := e.asSession(r.method, r.path, c, csrf, r.body)
+		if st != 403 || out["code"] != "owner.sso_session" {
+			t.Errorf("%s %s: %d %v", r.method, r.path, st, out["_raw"])
+		}
+	}
+	// The handlers refuse it for a local administrator too (defence in depth).
+	for _, r := range []struct{ method, path string }{
+		{"POST", "/users/" + oid + "/password"}, {"POST", "/users/" + oid + "/mfa/reset"}, {"DELETE", "/users/" + oid},
+	} {
+		body := any(nil)
+		if strings.HasSuffix(r.path, "password") {
+			body = map[string]any{"password": "another-long-password"}
+		}
+		st, out := e.call(r.method, r.path, e.admin, body)
+		wantProblem(t, "local admin "+r.method+" "+r.path, st, out, 409, "owner.managed")
+	}
+	// The owner account is still there and still works.
+	if st, out := e.call("GET", "/owner", e.tok, nil); st != 200 || out["owned"] != true {
+		t.Errorf("owner after: %d %v", st, out["_raw"])
+	}
 }

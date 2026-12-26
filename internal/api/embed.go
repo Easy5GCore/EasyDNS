@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
@@ -132,12 +133,23 @@ func (s *Server) handleSSO(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownerSessionDenied lists what a session the owner opened for a person
-// may not do: it shares the owner's service account, so it must not manage
-// that account's credentials (API tokens, passkeys, two-factor, password).
-func ownerSessionDenied(r *http.Request) bool {
+// may not do: it shares the owner's service account (userID), so it must
+// never act on that account: its API tokens, its edits, password, MFA,
+// roles, disabling or deletion, nor the self-service credentials under
+// /auth. Everything else is the role's own business (the handlers' guards
+// repeat this for the owner account for every caller).
+func ownerSessionDenied(r *http.Request, userID uint64) bool {
 	p := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if p == "/tokens" || strings.HasPrefix(p, "/tokens/") {
 		return true
+	}
+	for _, pre := range []string{"/users/", "/service-accounts/"} {
+		if rest, ok := strings.CutPrefix(p, pre); ok {
+			id, _, _ := strings.Cut(rest, "/")
+			if id == strconv.FormatUint(userID, 10) && r.Method != http.MethodGet && r.Method != http.MethodHead {
+				return true
+			}
+		}
 	}
 	if !strings.HasPrefix(p, "/auth/") {
 		return false

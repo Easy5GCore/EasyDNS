@@ -2789,7 +2789,7 @@ export interface paths {
         put?: never;
         /**
          * The owner signs a person in (owner token only)
-         * @description 200 with a relative URL, /sso?ticket=..., that starts a web session for the person named: open it (GET /sso) once within 60 seconds. The session belongs to the owner's service account, is marked via-owner and is audited as "<user> via EasyOpen5GS owner (EasyManager)"; its role is the one given (admin, operator or viewer; anything else is viewer) capped at the owner account's rights, and it may make the owned writes the owner token may (network, HA, appliances, handover) but never change the owner record, rotate or release, manage API tokens or the account's sign-in settings. The redirect after opening goes to return_to under the proxy's X-Forwarded-Prefix. 422 owner.invalid_return_to unless return_to is a path on this node; 409 owner.managed for any other caller.
+         * @description 200 with a relative URL, /sso?ticket=..., that starts a web session for the person named: open it (GET /sso) once within 60 seconds. The session belongs to the owner's service account, is marked via-owner and is audited as "<user> via EasyOpen5GS owner (EasyManager)"; its role is the one given (admin, operator or viewer; anything else is viewer) with that built-in role's full permissions (an admin has users.manage, backup.full, system.power and Advanced mode too), and it may do anything a local user of that role may, owned writes included, but never act on the owner account itself (tokens, edits, password, disable, delete, roles) nor change the owner record, rotate or release. The redirect after opening goes to return_to under the proxy's X-Forwarded-Prefix. 422 owner.invalid_return_to unless return_to is a path on this node; 409 owner.managed for any other caller.
          */
         post: operations["createOwnerSSO"];
         delete?: never;
@@ -7880,7 +7880,7 @@ export interface components {
              */
             return_to: string;
             /**
-             * @description admin, operator or viewer; any other value becomes viewer. The session never holds more than the owner account does (no user administration, full backups, reboots or Advanced mode)
+             * @description admin, operator or viewer; any other value becomes viewer. The session gets that built-in role in full (an admin has user administration, full backups, reboots and Advanced mode too); it never acts on the owner account itself
              * @example operator
              */
             role: string;

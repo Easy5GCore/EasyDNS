@@ -33,7 +33,7 @@ var (
 type SSORequest struct {
 	User        string `json:"user" minLength:"1" maxLength:"64" doc:"The person's user name in EasyManager"`
 	DisplayName string `json:"display_name,omitempty" required:"false" maxLength:"128" doc:"The person's display name (default: user)"`
-	Role        string `json:"role" maxLength:"32" doc:"admin, operator or viewer; any other value becomes viewer. The session never holds more than the owner account does (no user administration, full backups, reboots or Advanced mode)" example:"operator"`
+	Role        string `json:"role" maxLength:"32" doc:"admin, operator or viewer; any other value becomes viewer. The session gets that built-in role in full (an admin has user administration, full backups, reboots and Advanced mode too); it never acts on the owner account itself" example:"operator"`
 	ReturnTo    string `json:"return_to" maxLength:"512" doc:"Where the session lands: a path on this node (one leading /, no scheme or host), without the proxy's base path (GET /sso adds X-Forwarded-Prefix)" example:"/zones"`
 }
 

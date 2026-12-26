@@ -62,8 +62,7 @@ type Principal struct {
 	// ViaOwner: the session was opened by the owning core's SSO for a
 	// person using EasyManager's console. UserID is then the owner's
 	// service account; Username and DisplayName are the person's, Roles
-	// the one given, Permissions that role's capped at the owner
-	// account's.
+	// the one given, Permissions that built-in role's.
 	ViaOwner bool
 }
 

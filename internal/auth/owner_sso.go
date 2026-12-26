@@ -35,22 +35,23 @@ func NormalizeSSORole(role string) string {
 	return SSODefaultRole
 }
 
-// apply makes p the person of the session: their name, the role, and the
-// role's permissions capped at what p (the owner's service account) holds.
+// apply makes p the person of the session: their name and the built-in
+// role they were given, with that role's permissions (an admin gets the full
+// admin role). The owner account's own, narrower role applies to the owner
+// token only; the person behind the session is an EasyManager user, audited
+// with the via chain.
 func (o ownerSSO) apply(p *Principal) {
 	role := NormalizeSSORole(o.role.String)
-	capped := map[Permission]bool{}
+	perms := map[Permission]bool{}
 	for _, br := range BuiltinRoles {
 		if br.Name != role {
 			continue
 		}
 		for _, perm := range br.Permissions {
-			if p.Permissions[perm] {
-				capped[perm] = true
-			}
+			perms[perm] = true
 		}
 	}
-	p.Permissions = capped
+	p.Permissions = perms
 	p.Roles = []string{role}
 	p.Username = o.user.String
 	p.DisplayName = o.display

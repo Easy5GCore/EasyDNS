@@ -115,6 +115,9 @@ func (s *Server) registerUsers() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			if err := s.d.Auth.SetPassword(ctx, in.ID, in.Body.Password, nil); err != nil {
 				return nil, s.authErr(err)
 			}

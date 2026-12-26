@@ -441,6 +441,9 @@ func (s *Server) registerMFA() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			u, err := s.d.Auth.GetUser(ctx, in.ID)
 			if err != nil {
 				return nil, s.authErr(err)
