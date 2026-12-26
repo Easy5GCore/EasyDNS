@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
@@ -46,6 +48,9 @@ type Services struct {
 	// UEPools are the core plan's UE pools (CIDRs): they join the firewall's
 	// "UE pools" set, so a service open to UEs answers them alone.
 	UEPools []string
+	// UIListen is host:port the web UI and API listen on now: a change that
+	// moves its address is followed (listen-follow) instead of warned about.
+	UIListen string
 }
 
 // Service manages the host network.
@@ -628,10 +633,14 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 			w = append(w, fmt.Sprintf("%s is active and has its own rules; packets must pass both. Disable it so EasyDNS's rules are the only ones.", o))
 		}
 	}
+	follow := s.listenFollow(ctx, old, m)
 	for _, b := range s.services(ctx).Bindings {
 		a, err := netip.ParseAddr(b.Address)
 		if err != nil || a.IsLoopback() || a.IsUnspecified() {
 			continue
+		}
+		if follow != nil && b.Address == hostAddr(follow.From).String() && b.Ports == portOf(follow.From) {
+			continue // the web UI moves with the change; the confirm must come in on the new address
 		}
 		if static, dyn := has(a); !static && !dyn && !kept(a) {
 			w = append(w, fmt.Sprintf("%s listens on %s, which this change removes; it will stop working until its address is changed.", b.UsedBy, a))
@@ -732,6 +741,9 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	meta := txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name}
 	areq := agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
 		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Firewall: s.firewallRuleset(ctx, req.Model)}
+	if curModel, _, _, cerr := s.current(ctx, st); cerr == nil {
+		areq.ListenFollow = s.listenFollow(ctx, curModel, req.Model)
+	}
 	if ra != nil {
 		areq.Routing = ra.req
 		meta.RoutingConf, meta.RoutingTouched = ra.conf, true
@@ -852,6 +864,9 @@ func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*T
 	if err := json.Unmarshal([]byte(st.Pending.Meta), &meta); err != nil {
 		return nil, fmt.Errorf("network change %s: %w", id, err)
 	}
+	if err := checkConfirmAddr(ctx, st.Pending.ListenFollow, st.Pending.Created, time.Now()); err != nil {
+		return nil, err
+	}
 	before, err := s.saved(ctx)
 	if err != nil {
 		return nil, err
@@ -960,4 +975,9 @@ func (s *Service) RefreshFirewall(ctx context.Context, actor audit.Actor) (bool,
 	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.firewall_refresh", TargetType: "network", TargetID: id,
 		Result: result, Error: errText})
 	return err == nil, err
+}
+
+func portOf(hostport string) string {
+	_, p, _ := net.SplitHostPort(hostport)
+	return p
 }

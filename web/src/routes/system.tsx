@@ -7,6 +7,7 @@ import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
+import { OSSettingsTab } from "@/components/system/OSSettings";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
@@ -436,7 +437,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="Host settings EasyDNS owns besides the network and time: the hostname, the GUI's certificate, the CPU and NUMA layout of the user plane, backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
+        description="Host settings EasyDNS owns besides the network and time: the hostname, storage, swap, kernel parameters and SSH access, the GUI's certificate, backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
         actions={
           <AuditHistoryButton
             title="System history"
@@ -453,6 +454,7 @@ export function SystemPage() {
           onChange={setTab}
           options={[
             { value: "host", label: "Host" },
+            { value: "os", label: "Operating system" },
             { value: "tls", label: "Certificate" },
             ...(backups
               ? [{ value: "backup" as const, label: "Backup & restore" }]
@@ -464,6 +466,11 @@ export function SystemPage() {
       {tab === "host" && (
         <PageDrafts writable={write}>
           <HostTab write={write} />
+        </PageDrafts>
+      )}
+      {tab === "os" && (
+        <PageDrafts writable={write}>
+          <OSSettingsTab write={write} />
         </PageDrafts>
       )}
       {tab === "tls" && <TLSTab write={write} />}

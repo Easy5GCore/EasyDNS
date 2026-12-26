@@ -25,6 +25,7 @@ import (
 
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/backup"
+	"github.com/Easy5GCore/EasyDNS/internal/osnode"
 )
 
 // Server is the agent.
@@ -37,6 +38,8 @@ type Server struct {
 	bind *bindOps
 	// hostjobs is the root executor of the typed host jobs (hostjob.go).
 	hostjobs *hostjob.Executor
+	// osnode is the OS settings' side (the expiry of SSH keys).
+	osnode *osnode.Env
 }
 
 // New returns an agent server.
