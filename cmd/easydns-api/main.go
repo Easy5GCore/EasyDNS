@@ -170,6 +170,12 @@ func run(cfgPath string) error {
 		importSpool(n, err)
 	}
 	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
+	// What this node, as a standby, could not send to the active node (its
+	// owner-token scope's audit entries): written to its own log now.
+	if n, err := auditLog.ImportSpool(ctx, audit.QueuePath(cfg.StateDir)); n > 0 || err != nil {
+		importSpool(n, err)
+	}
+	go audit.WatchSpool(ctx, audit.QueuePath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
 	hub := ws.NewHub(log)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {

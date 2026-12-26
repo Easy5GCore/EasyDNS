@@ -1825,6 +1825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/peer/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Active node: take the audit entries of the standby's owner-token scope (pair only)
+         * @description Called by the standby of the pair, not by clients: a batch of the audit entries the standby wrote while the owner (EasyManager) managed it with its token (it has no writable database), signed with a MAC under the pair's endpoint key. The active node checks the MAC, that the sender is its peer and that the batch is recent, and writes each entry to its audit log with details.at (when it happened on the standby), details.standby (the sending node) and details.forwarded. Answers the ids it took; the standby removes those from its queue and sends the rest again later. Entries it already has are answered, not written twice. No sign-in. 404 ha.not_paired on a single node, 401 ha.unauthorized for a MAC that does not check, 409 ha.stale for an old batch.
+         */
+        post: operations["postHAPeerAudit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/prerequisites": {
         parameters: {
             query?: never;
@@ -8190,6 +8210,16 @@ export interface components {
             };
             ticket: string;
         };
+        PeerAuditResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PeerAuditResult.json
+             */
+            readonly $schema?: string;
+            /** @description The ids of the entries now in the audit log; the standby drops exactly these */
+            accepted: string[];
+        };
         PermOut: {
             description: string;
             name: string;
@@ -13455,6 +13485,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    postHAPeerAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Signed"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerAuditResult"];
                 };
             };
             /** @description Error */

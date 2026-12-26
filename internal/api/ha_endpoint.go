@@ -33,6 +33,9 @@ type Endpoints struct {
 	// Peer tracks the peer's record (the active node runs it).
 	Peer *haendpoint.Tracker
 
+	// PeerURL, when set, is where the peer's API answers (tests).
+	PeerURL string
+
 	// FetchNode reads the peer's node report (nil: haendpoint.FetchNodeReport).
 	FetchNode func(ctx context.Context, base string, key []byte, out *haendpoint.NodeReport) error
 
@@ -119,6 +122,9 @@ func (e *Endpoints) peerBase(context.Context) (string, string, bool) {
 	mode, err := e.HA.Mode()
 	if err != nil || !mode.Paired || !mode.Node.Peer.Management.IsValid() {
 		return "", "", false
+	}
+	if e.PeerURL != "" {
+		return e.PeerURL, string(mode.Node.Peer.ID), true
 	}
 	_, port, err := net.SplitHostPort(e.Listen)
 	if err != nil {

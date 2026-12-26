@@ -27,6 +27,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/deploy"
+	"github.com/Easy5GCore/EasyDNS/internal/haendpoint"
 	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	_ "github.com/Easy5GCore/EasyDNS/internal/haprod" // the HA module's EasyDNS names
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
@@ -120,6 +121,13 @@ type Server struct {
 	leaveRuns sync.WaitGroup
 	// renderMu serialises the standby render requests.
 	renderMu sync.Mutex
+	// standby: this server is the standby node scope's copy (see
+	// standby_scope.go): it writes no database, and audits to the queue.
+	standby bool
+	// auditKick wakes the standby audit forwarder (nil: none).
+	auditKick chan struct{}
+	// peerAudit are the ids of the standby audit entries imported lately.
+	peerAudit peerAuditSeen
 }
 
 func init() {
@@ -198,6 +206,9 @@ func annotateOperation(_ *huma.OpenAPI, op *huma.Operation) {
 		op.Extensions["x-public"] = true
 		return
 	}
+	if standbyScopeOp(op.OperationID) {
+		op.Extensions["x-standby"] = true
+	}
 	op.Extensions["x-permission"] = strings.Join(a.Permissions, " ")
 	if len(a.Conditional) > 0 {
 		op.Extensions["x-permission-conditional"] = strings.Join(a.Conditional, " ")
@@ -252,60 +263,7 @@ func (s *Server) handler() http.Handler {
 			http.Redirect(w, r, "/docs/api", http.StatusFound)
 		})
 
-		cfg := huma.DefaultConfig("EasyDNS API", version.Version)
-		cfg.Info.Description = "Management API for EasyDNS, the wizard-driven BIND9 DNS appliance. The web UI uses only this API."
-		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
-		cfg.OpenAPIPath = "/openapi"
-		cfg.DocsPath = "" // see the /docs redirect above
-		cfg.SchemasPath = "/schemas"
-		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
-			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (edns_...)"},
-			// The standby render's token: derived from the pair key on both
-			// nodes of an HA pair (never an API token).
-			"pair": {Type: "http", Scheme: "bearer", Description: "The HA pair's standby render token (both nodes derive it from the pair key; pair link only)"},
-		}
-		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
-		// Types from the network package get a "Network" prefix so their
-		// short names (Model, Preview, State...) don't clash with others.
-		cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
-			name := huma.DefaultSchemaNamer(t, hint)
-			for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
-				t = t.Elem()
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/network") {
-				return "Network" + name
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
-				return "Log" + name
-			}
-			// The high-availability pair: HAStatus, HAHealth, HAOSPF...,
-			// and the pair deploy's HARenderStatus, HAPairState...
-			if (strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") || strings.HasSuffix(t.PkgPath(), "/internal/hapeer")) && !strings.HasPrefix(name, "HA") {
-				return "HA" + name
-			}
-			// The EasyCore cluster model: ClusterModel, ClusterPair,
-			// ClusterNode, ClusterHealth...
-			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
-				return "Cluster" + name
-			}
-			// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
-			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
-				return "Ssh" + name
-			}
-			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
-				return "Backup" + name
-			}
-			// Ownership: OwnerStatus, OwnerRecord...; the claim protocol's
-			// ClaimHello, ClaimOwner...
-			if strings.HasSuffix(t.PkgPath(), "/internal/owner") && !strings.HasPrefix(name, "Owner") {
-				return "Owner" + name
-			}
-			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim") && !strings.HasPrefix(name, "Claim") {
-				return "Claim" + name
-			}
-			return name
-		})
+		cfg := humaConfig()
 		s.api = humachi.New(ar, cfg)
 		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
 
@@ -336,6 +294,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHACluster()
 		s.registerClusterSwitchover()
 		s.registerHAStandbyRender()
+		s.registerHAPeerAudit()
 		s.registerOwner()
 		s.registerUINav()
 	})
@@ -420,7 +379,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, principalKey, internalPrincipal())))
 			return
 		}
-		if r.URL.Path == hapeer.PathRender {
+		if r.URL.Path == hapeer.PathRender || r.URL.Path == haendpoint.PeerAuditPath {
 			// The standby render carries the pair's token, not an API
 			// token: it is checked by the standby alone (renderAuth).
 			next.ServeHTTP(w, r)
@@ -512,6 +471,13 @@ func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
 }
 
 func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if s.standby {
+		if e.Actor.Type == "" {
+			e.Actor = actorOf(ctx)
+		}
+		s.standbyQueueAudit(ctx, e)
+		return
+	}
 	if s.onAudit != nil {
 		s.onAudit(e)
 	}
@@ -578,4 +544,64 @@ func compressConfig(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// humaConfig is the API's huma configuration: the main API's and the
+// standby scope's alike, so both name the schemas the same way.
+func humaConfig() huma.Config {
+	cfg := huma.DefaultConfig("EasyDNS API", version.Version)
+	cfg.Info.Description = "Management API for EasyDNS, the wizard-driven BIND9 DNS appliance. The web UI uses only this API."
+	cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
+	cfg.OpenAPIPath = "/openapi"
+	cfg.DocsPath = "" // see the /docs redirect above
+	cfg.SchemasPath = "/schemas"
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
+		"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (edns_...)"},
+		// The standby render's token: derived from the pair key on both
+		// nodes of an HA pair (never an API token).
+		"pair": {Type: "http", Scheme: "bearer", Description: "The HA pair's standby render token (both nodes derive it from the pair key; pair link only)"},
+	}
+	cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+	// Types from the network package get a "Network" prefix so their
+	// short names (Model, Preview, State...) don't clash with others.
+	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
+		name := huma.DefaultSchemaNamer(t, hint)
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+			t = t.Elem()
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/network") {
+			return "Network" + name
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
+			return "Log" + name
+		}
+		// The high-availability pair: HAStatus, HAHealth, HAOSPF...,
+		// and the pair deploy's HARenderStatus, HAPairState...
+		if (strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") || strings.HasSuffix(t.PkgPath(), "/internal/hapeer")) && !strings.HasPrefix(name, "HA") {
+			return "HA" + name
+		}
+		// The EasyCore cluster model: ClusterModel, ClusterPair,
+		// ClusterNode, ClusterHealth...
+		if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+			return "Cluster" + name
+		}
+		// Backups (ADR-0032/0034): BackupManifest, SshHostKeyInfo...
+		if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
+			return "Ssh" + name
+		}
+		if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
+			return "Backup" + name
+		}
+		// Ownership: OwnerStatus, OwnerRecord...; the claim protocol's
+		// ClaimHello, ClaimOwner...
+		if strings.HasSuffix(t.PkgPath(), "/internal/owner") && !strings.HasPrefix(name, "Owner") {
+			return "Owner" + name
+		}
+		if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ownerclaim") && !strings.HasPrefix(name, "Claim") {
+			return "Claim" + name
+		}
+		return name
+	})
+	return cfg
 }

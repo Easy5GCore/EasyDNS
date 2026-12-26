@@ -125,6 +125,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
+	// The owner-token scope's audit entries go to the active node.
+	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
 	go func() {
 		if ctl.Watch(ctx, false) {

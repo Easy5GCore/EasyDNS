@@ -12219,6 +12219,31 @@
         ],
         "type": "object"
       },
+      "PeerAuditResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PeerAuditResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "The ids of the entries now in the audit log; the standby drops exactly these",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "type": "object"
+      },
       "PermOut": {
         "additionalProperties": false,
         "properties": {
@@ -22273,6 +22298,54 @@
         "x-permission": "ha.write"
       }
     },
+    "/ha/peer/audit": {
+      "post": {
+        "description": "Called by the standby of the pair, not by clients: a batch of the audit entries the standby wrote while the owner (EasyManager) managed it with its token (it has no writable database), signed with a MAC under the pair's endpoint key. The active node checks the MAC, that the sender is its peer and that the batch is recent, and writes each entry to its audit log with details.at (when it happened on the standby), details.standby (the sending node) and details.forwarded. Answers the ids it took; the standby removes those from its queue and sends the rest again later. Entries it already has are answered, not written twice. No sign-in. 404 ha.not_paired on a single node, 401 ha.unauthorized for a MAC that does not check, 409 ha.stale for an old batch.",
+        "operationId": "postHAPeerAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeerAuditResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "pair-mac": []
+          }
+        ],
+        "summary": "Active node: take the audit entries of the standby's owner-token scope (pair only)",
+        "tags": [
+          "ha"
+        ],
+        "x-public": true
+      }
+    },
     "/ha/prerequisites": {
       "get": {
         "description": "Run it on both nodes before pairing (EasyOpen5GS does). Checks: not already paired; the network model in force has what a pair needs (the transit link with OSPF area 0 and priority 0, the node loopback /32 on dummy-loopback announced into OSPF, the floating service /32s on their dummies announced into OSPF: set them with POST /network/apply, for_pair=true); a Full OSPF adjacency on the transit link (with upstream_rid: with that router); no network change waiting for confirmation; an HTTPS certificate (its fingerprint); the agent; the transit interface on the host (with transit_interface: that one); the version (with version: the same). Two answers: ready_to_pair (node a: the network model's checks) and ready_to_join (node b, which joins with no network of its own: agent, certificate, not paired, the transit interface, no pending network change, version); each check's needed_for says which it counts toward. Also this node's version, hostname, WireGuard key, open join code state and interfaces. The pairing session's own checks (the walk of the OSPF database to the upstream router, the four addresses of each node, the owners) run at POST /ha/pairing/session. Needs ha.read.",
@@ -26014,7 +26087,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "services.read"
+        "x-permission": "services.read",
+        "x-standby": true
       }
     },
     "/services/{unit}/action": {
@@ -26066,7 +26140,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "services.control"
+        "x-permission": "services.control",
+        "x-standby": true
       }
     },
     "/services/{unit}/logs": {
@@ -26132,7 +26207,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "logs.read"
+        "x-permission": "logs.read",
+        "x-standby": true
       }
     },
     "/setup/admin": {
@@ -26625,7 +26701,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/host": {
@@ -26667,7 +26744,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/os-updates": {
@@ -26700,7 +26778,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/os-updates/restart": {
@@ -26786,7 +26865,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.power"
+        "x-permission": "system.power",
+        "x-standby": true
       }
     },
     "/system/time": {
@@ -26818,7 +26898,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       },
       "put": {
         "operationId": "putHostTime",
@@ -26858,7 +26939,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/time/set": {
@@ -26900,7 +26982,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/time/sync": {
@@ -26932,7 +27015,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/timezones": {
@@ -26967,7 +27051,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/tls": {
@@ -26999,7 +27084,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       },
       "put": {
         "operationId": "uploadTLS",
@@ -27039,7 +27125,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/tls/ca.pem": {
@@ -27064,7 +27151,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/tls/issue": {
@@ -27106,7 +27194,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/versions": {
@@ -27138,7 +27227,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/telecom": {

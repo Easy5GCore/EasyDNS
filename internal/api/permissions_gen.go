@@ -161,6 +161,7 @@ var operationAuth = map[string]opAuth{
 	"pairSource":                  {Permissions: []string{"sources.write"}},
 	"passkeySignIn":               {Public: true},
 	"passkeySignInOptions":        {Public: true},
+	"postHAPeerAudit":             {Public: true},
 	"previewDNSPlan":              {Permissions: []string{"dns.read"}, Conditional: []string{"dns.write"}},
 	"previewHistoryRollback":      {Conditional: []string{"dns.deploy", "network.write", "system.write", "users.manage"}},
 	"previewNetwork":              {Permissions: []string{"network.read"}},
