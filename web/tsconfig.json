@@ -15,6 +15,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "types": ["vite/client"],
+    "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
   },

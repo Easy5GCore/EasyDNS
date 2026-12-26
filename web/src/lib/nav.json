@@ -1,0 +1,68 @@
+{
+  "product": "easydns",
+  "sections": [
+    {
+      "id": "monitoring",
+      "title": "Monitoring",
+      "items": [
+        { "path": "/", "label": "Overview", "icon": "Gauge", "scope": "node", "exact": true },
+        { "path": "/health", "label": "Health", "icon": "HeartPulse", "permission": "services.read", "scope": "node" },
+        { "path": "/lookup", "label": "Lookup", "icon": "Search", "permission": "dns.read", "scope": "node" },
+        { "path": "/dashboards", "label": "Dashboards", "icon": "LineChart", "permission": "services.read", "scope": "node" },
+        { "path": "/logs", "label": "Logs", "icon": "ScrollText", "permission": "logs.read", "scope": "node" },
+        { "path": "/jobs", "label": "Jobs", "icon": "ListChecks", "permission": "jobs.read", "scope": "pair" }
+      ]
+    },
+    {
+      "id": "dns",
+      "title": "DNS",
+      "items": [
+        { "path": "/zones", "label": "Zones", "icon": "Globe", "permission": "dns.read", "scope": "pair" },
+        { "path": "/telecom", "label": "Telecom DNS", "icon": "RadioTower", "permission": "sources.read", "scope": "pair" },
+        { "path": "/server", "label": "DNS server", "icon": "ServerCog", "permission": "dns.read", "scope": "pair" },
+        { "path": "/dnssec", "label": "DNSSEC", "icon": "LockKeyhole", "permission": "dns.read", "scope": "pair" },
+        { "path": "/deployments", "label": "Deployments", "icon": "Rocket", "permission": "dns.read", "scope": "pair" }
+      ]
+    },
+    {
+      "id": "integrations",
+      "title": "Integrations",
+      "items": [
+        { "path": "/integrations", "label": "Appliances", "icon": "Cable", "permission": "sources.read", "scope": "pair" }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "System",
+      "items": [
+        { "path": "/network", "label": "Network", "icon": "Network", "permission": "network.read", "scope": "node" },
+        { "path": "/services", "label": "Services", "icon": "Server", "permission": "services.read", "scope": "node" },
+        { "path": "/system", "label": "System", "icon": "Settings2", "permission": "system.read", "scope": "node" },
+        { "path": "/ha", "label": "High availability", "icon": "Layers", "permission": "ha.read", "scope": "pair" }
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "Administration",
+      "items": [
+        { "path": "/users", "label": "Users", "icon": "UserRound", "permission": "users.manage", "scope": "pair" },
+        { "path": "/service-accounts", "label": "Service accounts", "icon": "Bot", "permission": "users.manage", "scope": "pair" },
+        { "path": "/secrets", "label": "Secrets", "icon": "KeyRound", "permission": "config.read", "scope": "pair" },
+        { "path": "/audit", "label": "Audit log", "icon": "ShieldCheck", "permission": "audit.read", "scope": "pair" }
+      ]
+    }
+  ],
+  "components": {
+    "id": "components",
+    "title": "Components",
+    "permission": "config.read",
+    "scope": "node",
+    "pathPrefix": "/config/",
+    "groups": [
+      { "key": "dns", "title": "DNS", "icon": "Globe", "members": ["dns"] },
+      { "key": "platform", "title": "Platform", "icon": "FileCog", "members": ["chrony", "prometheus", "grafana"] }
+    ],
+    "otherGroup": { "key": "other", "title": "Other", "icon": "FileCog" },
+    "memberIcons": { "chrony": "Clock", "grafana": "LineChart", "prometheus": "LineChart" }
+  }
+}

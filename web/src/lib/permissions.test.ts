@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { navSections } from "./nav.ts";
 import { DNS_PERMISSIONS, HA_PERMISSIONS, SOURCES_PERMISSIONS, dnsAccess, deployBlocked, editBlocked, pagePermission, sourcesAccess, sourcesBlocked } from "./permissions.ts";
 
 test("dns access follows the role's permissions", () => {
@@ -33,12 +34,12 @@ test("every DNS page needs dns.read", () => {
   assert.equal(pagePermission("/zonesx"), "");
 });
 
-test("the sidebar hides DNS pages without dns.read", async () => {
-  const { readFileSync } = await import("node:fs");
-  const shell = readFileSync(new URL("../components/layout/AppShell.tsx", import.meta.url), "utf8");
+// The sidebar is drawn from nav.json (lib/nav.ts), the list the server serves.
+const navPerm = (path: string) => navSections.flatMap((s) => s.items).find((i) => i.path === path)?.permission;
+
+test("the sidebar hides DNS pages without dns.read", () => {
   for (const p of ["/zones", "/server", "/dnssec", "/deployments", "/lookup"]) {
-    const item = new RegExp(`to: "${p}",[^}]*perm: DNS_READ`, "s");
-    assert.match(shell, item, `${p} is gated by dns.read in the sidebar`);
+    assert.equal(navPerm(p), "dns.read", `${p} is gated by dns.read in the sidebar`);
   }
 });
 
@@ -54,15 +55,14 @@ test("appliance access follows sources.read and sources.write", () => {
   assert.match(sourcesBlocked(sourcesAccess([])), /sources\.read/);
 });
 
-test("the sidebar hides Telecom DNS and Appliances without sources.read", async () => {
-  const { readFileSync } = await import("node:fs");
-  const shell = readFileSync(new URL("../components/layout/AppShell.tsx", import.meta.url), "utf8");
+test("the sidebar hides Telecom DNS and Appliances without sources.read", () => {
   for (const p of ["/telecom", "/integrations"]) {
-    assert.match(shell, new RegExp(`to: "${p}",[^}]*perm: SOURCES_READ`, "s"), `${p} is gated by sources.read in the sidebar`);
+    assert.equal(navPerm(p), "sources.read", `${p} is gated by sources.read in the sidebar`);
   }
   // Telecom DNS sits in the DNS group after Zones; Appliances in Integrations.
-  assert.match(shell, /items: \["\/zones", "\/telecom",/);
-  assert.match(shell, /title: "Integrations",\s*items: \["\/integrations"\]/);
+  const group = (id: string) => navSections.find((s) => s.id === id)?.items.map((i) => i.path);
+  assert.deepEqual(group("dns")?.slice(0, 2), ["/zones", "/telecom"]);
+  assert.deepEqual(group("integrations"), ["/integrations"]);
 });
 
 test("the HA permissions are the server's", () => {
