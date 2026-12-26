@@ -6,6 +6,7 @@ import { fetchMe, meKey, useLogout, useMe } from "@/lib/auth";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { AuthenticatorAppCard, PasskeysCard } from "@/components/security";
 import { Button } from "@/components/ui";
+import { withBase } from "@/lib/base";
 
 /** firstPage is where a user goes once signed in: the owner code on a
  * first run that chose the managed path, the DNS setup while no DNS
@@ -37,7 +38,7 @@ export function SecuritySetupPage() {
       queryFn: fetchMe,
       staleTime: 0,
     });
-    if (fresh && !fresh.mfa_setup_required) window.location.assign(await firstPage(fresh.permissions));
+    if (fresh && !fresh.mfa_setup_required) window.location.assign(withBase(await firstPage(fresh.permissions)));
   };
 
   return (

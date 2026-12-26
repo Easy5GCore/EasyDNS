@@ -302,7 +302,7 @@ test("docs: every image and /docs link resolves", () => {
 test("docs: every signed-in page has a guide", () => {
   // Pages outside the app shell (sign-in, first run, restore progress) and
   // the documentation itself are explained elsewhere.
-  const outside = new Set(["/login", "/setup", "/security-setup", "/restore"]);
+  const outside = new Set(["/login", "/setup", "/security-setup", "/restore", "/embed-signin"]);
   const missing = appRoutes
     .filter((r) => !outside.has(r) && r !== "/docs" && !r.startsWith("/docs/"))
     .filter((r) => docsForRoute(site.pages, r.replace(/\$[^/]+/g, "x")).length === 0);

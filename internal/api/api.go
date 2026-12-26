@@ -153,6 +153,9 @@ func actorOf(ctx context.Context) audit.Actor {
 		}
 		a.ID = p.UserID
 		a.Name = p.Username
+		if p.ViaOwner {
+			a.Name = owner.SSOActorName(p.Username)
+		}
 	}
 	return a
 }
@@ -223,6 +226,7 @@ func (s *Server) handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
+	r.Use(s.prefixLocation)
 	r.Use(s.withClientIP)
 	r.Use(s.requestLog)
 
@@ -328,6 +332,7 @@ func (s *Server) handler() http.Handler {
 		s.registerClusterSwitchover()
 		s.registerHAStandbyRender()
 		s.registerOwner()
+		s.registerUINav()
 	})
 
 	// Grafana: the EasyDNS session, no CSRF token (Grafana's frontend
@@ -336,6 +341,9 @@ func (s *Server) handler() http.Handler {
 	gp := s.grafanaProxy()
 	r.With(s.authenticate).Handle("/grafana", gp)
 	r.With(s.authenticate).Handle("/grafana/*", gp)
+
+	// The owner's SSO: opens a session from a one-time ticket (embed.go).
+	r.Get("/sso", s.handleSSO)
 
 	r.NotFound(s.staticHandler().ServeHTTP)
 	return r
@@ -356,7 +364,14 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		} else {
 			// Monaco needs blob: workers and inline styles; the Dashboards
 			// page frames /grafana/ (frame-src 'self').
-			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			ancestors := "'none'"
+			if embedded(r.Header) {
+				// EasyManager's console frames the UI through its proxy, on
+				// its own origin (X-Easy-Embed is set by that proxy only).
+				ancestors = "'self'"
+				h.Set("X-Frame-Options", "SAMEORIGIN")
+			}
+			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -416,6 +431,10 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			} else if !errors.Is(err, auth.ErrUnauthenticated) {
 				s.d.Log.Error("session auth failed", "err", err)
 			}
+		}
+		if p != nil && p.ViaOwner && ownerSessionDenied(r, p.UserID) {
+			writeProblem(w, problem(http.StatusForbidden, "owner.sso_session", "a session opened from EasyManager cannot act on the owner's own account (its tokens, password, roles or sign-in settings)"))
+			return
 		}
 		if p != nil && p.MFASetupRequired && !enrolAllowed(r) {
 			w.Header().Set("Content-Type", "application/problem+json")

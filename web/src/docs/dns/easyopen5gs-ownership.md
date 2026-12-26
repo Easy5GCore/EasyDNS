@@ -74,6 +74,14 @@ and you can't change, disable or revoke it here while the core owns the server.
 When the core forms the pair, node B takes node A's database: both nodes then show the same owner, and the
 core keeps node A's token for the pair. Node B's own token stops working; the core knows to expect it.
 
+## Opening it from EasyManager
+
+EasyManager's console shows this server's pages inside its own. The core signs you in with its owner token, so
+no password is shared: the session is yours (your name and role from EasyManager), with that role's full rights
+here, including the changes the core owns. Every change it makes is audited as
+`<you> via EasyOpen5GS owner (EasyManager)`. It can't change the ownership itself or touch the core's own service account. In the
+console the sidebar and top bar are EasyManager's; the pages are the ones you see here.
+
 ## Releasing the server
 
 Releasing ends the ownership and keeps **every** setting: the network, the HA pair, the paired appliances

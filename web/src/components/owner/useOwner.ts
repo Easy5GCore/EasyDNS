@@ -26,5 +26,8 @@ export function useOwner() {
 /** useOwnedNote is why the controls of an owned area are off here ("": not
  * owned). */
 export function useOwnedNote(area: OwnedArea): string {
-  return ownedNote(useOwner().data, area);
+  const { data: me } = useMe();
+  const st = useOwner().data;
+  // A person the owner signed in (EasyManager's console) makes the owned writes.
+  return me?.via_owner ? "" : ownedNote(st, area);
 }

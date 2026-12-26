@@ -4455,6 +4455,12 @@
             },
             "type": "array"
           },
+          "missing_images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "ok": {
             "type": "boolean"
           }
@@ -5220,6 +5226,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "doing": {
+            "type": "string"
+          },
           "eligible": {
             "type": "boolean"
           },
@@ -5237,6 +5246,10 @@
           },
           "management": {
             "type": "string"
+          },
+          "max_stall_s": {
+            "format": "double",
+            "type": "number"
           },
           "need_reseed": {
             "format": "int64",
@@ -5276,6 +5289,9 @@
           },
           "upstream": {
             "type": "string"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/HAWatchdogStatus"
           }
         },
         "required": [
@@ -8150,6 +8166,10 @@
           },
           "via": {
             "type": "string"
+          },
+          "via_owner": {
+            "description": "The session was opened by the owning EasyOpen5GS core's SSO (EasyManager's console): the owned areas are writable for it",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8159,7 +8179,8 @@
           "roles",
           "permissions",
           "via",
-          "mfa_setup_required"
+          "mfa_setup_required",
+          "via_owner"
         ],
         "type": "object"
       },
@@ -8270,6 +8291,119 @@
           "active_state",
           "sub_state",
           "unit_file_state"
+        ],
+        "type": "object"
+      },
+      "NavItem": {
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/NavItem"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "description": "A lucide icon name",
+            "examples": [
+              "Globe"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Zones"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The page's path in the UI, without a base path; empty for a group that only holds children",
+            "examples": [
+              "/zones"
+            ],
+            "type": "string"
+          },
+          "permission": {
+            "description": "The permission that shows the page (absent: any signed-in user)",
+            "examples": [
+              "dns.read"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "pair: the same on both nodes of an HA pair (open it on the active node); node: shows this node only (open it on the node you mean)",
+            "enum": [
+              "pair",
+              "node"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "icon",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "NavManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NavManifest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "product": {
+            "examples": [
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/NavSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "product",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "NavSection": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "examples": [
+              "dns"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NavItem"
+            },
+            "type": "array"
+          },
+          "title": {
+            "examples": [
+              "DNS"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "items"
         ],
         "type": "object"
       },
@@ -11429,6 +11563,83 @@
           "token_prefix",
           "old_prefix",
           "old_valid_until"
+        ],
+        "type": "object"
+      },
+      "OwnerSSORequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerSSORequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The person's display name (default: user)",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "return_to": {
+            "description": "Where the session lands: a path on this node (one leading /, no scheme or host), without the proxy's base path (GET /sso adds X-Forwarded-Prefix)",
+            "examples": [
+              "/zones"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          },
+          "role": {
+            "description": "admin, operator or viewer; any other value becomes viewer. The session gets that built-in role in full (an admin has user administration, full backups, reboots and Advanced mode too); it never acts on the owner account itself",
+            "examples": [
+              "operator"
+            ],
+            "maxLength": 32,
+            "type": "string"
+          },
+          "user": {
+            "description": "The person's user name in EasyManager",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "role",
+          "return_to"
+        ],
+        "type": "object"
+      },
+      "OwnerSSOTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerSSOTicket.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "Relative URL of the form /sso?ticket=...: open it once within 60 seconds to start the session (GET /sso)",
+            "examples": [
+              "/sso?ticket=Zm9v"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -24521,6 +24732,50 @@
         "x-permission": "system.read"
       }
     },
+    "/owner/sso": {
+      "post": {
+        "description": "200 with a relative URL, /sso?ticket=..., that starts a web session for the person named: open it (GET /sso) once within 60 seconds. The session belongs to the owner's service account, is marked via-owner and is audited as \"\u003cuser\u003e via EasyOpen5GS owner (EasyManager)\"; its role is the one given (admin, operator or viewer; anything else is viewer) with that built-in role's full permissions (an admin has users.manage, backup.full, system.power and Advanced mode too), and it may do anything a local user of that role may, owned writes included, but never act on the owner account itself (tokens, edits, password, disable, delete, roles) nor change the owner record, rotate or release. The redirect after opening goes to return_to under the proxy's X-Forwarded-Prefix. 422 owner.invalid_return_to unless return_to is a path on this node; 409 owner.managed for any other caller.",
+        "operationId": "createOwnerSSO",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerSSORequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerSSOTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The owner signs a person in (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
     "/owner/token/rotate": {
       "post": {
         "description": "201 with the new token (same account, same allowed sources). The old token stops at once, or after grace_minutes. 409 owner.managed for any other caller.",
@@ -26717,6 +26972,39 @@
         "summary": "Revoke an API token",
         "tags": [
           "tokens"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/ui/nav": {
+      "get": {
+        "description": "Sections of pages with each page's path (in the UI, without any base path), label, lucide icon name, the permission that shows it, and its scope: pair pages are the same on both nodes of an HA pair, node pages show the node you open them on. Only the pages the caller's permissions allow are listed (a via-owner session sees what its mapped role allows). The Components section is dynamic: groups (empty path) whose children are the components this node manages. Any signed-in user; each item's permission says what shows it.",
+        "operationId": "getUINav",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavManifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The sidebar's pages, as data (for a console that embeds this UI)",
+        "tags": [
+          "ui"
         ],
         "x-permission": ""
       }

@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, Globe, Network, Server } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { withBase } from "@/lib/base";
 
 const steps = [
   { icon: <Server />, title: "Mode", text: "Standalone, or the DNS of your Easy5GCore" },
@@ -16,7 +17,7 @@ export function SetupHero({ canOpen }: { canOpen: boolean }) {
   return (
     <Card className="mb-4 overflow-hidden">
       <div className="flex flex-col items-center gap-3 px-6 pt-10 pb-6 text-center">
-        <img src="/logo.svg" alt="" className="size-16" />
+        <img src={withBase("/logo.svg")} alt="" className="size-16" />
         <h2 className="text-xl font-semibold text-fg">Set up your DNS server</h2>
         <p className="max-w-xl text-sm text-fg-muted">
           No DNS configuration is deployed on this host yet. The setup walks you through a few short steps; the defaults give a

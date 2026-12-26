@@ -2,6 +2,8 @@
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
 // "logs:<unit>", "logs:?<filter query>" (central log), "services".
 
+import { withBase } from './base.ts'
+
 export type WsEvent = { topic: string; type: string; ts: string; data?: unknown }
 type Handler = (e: WsEvent) => void
 
@@ -23,7 +25,7 @@ class Socket {
 
   private url() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.host}/api/v1/ws`
+    return `${proto}//${location.host}${withBase('/api/v1/ws')}`
   }
 
   private connect() {

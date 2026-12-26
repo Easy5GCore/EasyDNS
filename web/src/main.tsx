@@ -8,6 +8,9 @@ import { makeRouter } from "@/router";
 import { StandbyGate } from "@/routes/standby";
 import { ApiError } from "@/lib/api";
 import { applyTheme, getStoredTheme, useTheme } from "@/lib/theme";
+import { BASE, EMBED, stripBase } from "@/lib/base";
+import { post, startBridge } from "@/lib/embedbridge";
+import { titleFor } from "@/lib/nav";
 import "./index.css";
 
 applyTheme(getStoredTheme());
@@ -26,9 +29,20 @@ const router = makeRouter(qc);
 window.addEventListener("easydns:unauthorized", () => {
   qc.setQueryData(["me"], null);
   router.navigate({
-    href: `/login?next=${encodeURIComponent(location.pathname)}`,
+    href: `/login?next=${encodeURIComponent(stripBase(location.pathname, BASE))}`,
   });
 });
+
+// Inside EasyManager's console: tell it where the app is on every
+// navigation, and follow it when it asks to go to a page.
+if (EMBED) {
+  const announce = () => {
+    const l = router.state.location;
+    post({ type: "route", path: l.pathname + (l.searchStr ?? "") + (l.hash ? `#${l.hash}` : ""), title: titleFor(l.pathname) });
+  };
+  router.subscribe("onResolved", announce);
+  startBridge((path) => void router.navigate({ href: path }));
+}
 
 // Toasts follow the theme; they sit on the surface like EasyRMM's.
 function ThemedToaster() {

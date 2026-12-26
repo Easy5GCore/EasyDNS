@@ -10,6 +10,7 @@ import { Page } from '@/components/layout/AppShell'
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Input, PageHeader, Select, Spinner, Table, Td, Th } from '@/components/ui'
 import { jobStatusLabel, jobTone, useJob } from '@/components/config/JobProgress'
 import { JobFiles, JobTimeline, fmtMs, jobDuration, plural, useJobEvents, useJobFiles } from '@/components/jobs/JobLog'
+import { withBase } from '@/lib/base'
 
 const kindLabel: Record<string, string> = {
   'dns.deploy': 'DNS deployment',
@@ -297,7 +298,7 @@ function StatsRow({ stats }: { stats: NonNullable<NonNullable<ReturnType<typeof 
 
 function download(href: string) {
   const a = document.createElement('a')
-  a.href = href
+  a.href = withBase(href)
   a.rel = 'noopener'
   document.body.appendChild(a)
   a.click()

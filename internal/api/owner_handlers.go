@@ -41,7 +41,7 @@ func (s *Server) withOwner(next http.Handler) http.Handler {
 
 // ownedCheck is the one check of an owned area (network, ha, sources,
 // handover): nil when this node has no owner or the caller is the owner's
-// token; otherwise 409 owner.managed. Every operation that changes an
+// token or a person the owner signed in through its SSO (GET /sso); otherwise 409 owner.managed. Every operation that changes an
 // owned area calls it after require (the HA API from haAuthorize, for
 // ha.write).
 func ownedCheck(ctx context.Context, area owner.Area) error {
@@ -53,7 +53,7 @@ func ownedCheck(ctx context.Context, area owner.Area) error {
 	if err != nil {
 		return problem(http.StatusInternalServerError, "", "reading the owner record failed; see the easydns-api log")
 	}
-	if rec == nil || owner.IsOwner(rec, principalFrom(ctx)) {
+	if rec == nil || owner.MayWriteOwned(rec, principalFrom(ctx)) {
 		return nil
 	}
 	return managedProblem(rec, "change "+area.Label()+" there")
@@ -124,6 +124,10 @@ func (s *Server) ownerErr(err error) error {
 		return problem(http.StatusConflict, "owner.no_tls", err.Error())
 	case errors.Is(err, owner.ErrAddress):
 		return problem(http.StatusUnprocessableEntity, "owner.address_needed", err.Error(), &huma.ErrorDetail{Location: "body.address", Message: err.Error()})
+	case errors.Is(err, owner.ErrReturnTo):
+		return problem(http.StatusUnprocessableEntity, "owner.invalid_return_to", err.Error(), &huma.ErrorDetail{Location: "body.return_to", Message: err.Error()})
+	case errors.Is(err, owner.ErrRateLimit):
+		return problem(http.StatusTooManyRequests, "owner.rate_limited", err.Error())
 	case errors.Is(err, owner.ErrInvalid):
 		return problem(http.StatusUnprocessableEntity, "owner.invalid", err.Error())
 	case errors.Is(err, owner.ErrAccount):
@@ -361,6 +365,31 @@ func (s *Server) registerOwner() {
 				return nil, s.ownerErr(err)
 			}
 			return &struct{ Body *owner.Rotated }{Body: r}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "createOwnerSSO", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/sso", Tags: tags,
+		Summary: "The owner signs a person in (owner token only)",
+		Description: "200 with a relative URL, /sso?ticket=..., that starts a web session for the person named: open it (GET /sso) once within 60 " +
+			"seconds. The session belongs to the owner's service account, is marked via-owner and is audited as \"<user> via EasyOpen5GS owner " +
+			"(EasyManager)\"; its role is the one given (admin, operator or viewer; anything else is viewer) with that built-in role's full permissions (an admin has users.manage, backup.full, system.power and Advanced mode too), " +
+			"and it may do anything a local user of that role may, owned writes included, but never act on the owner account itself (tokens, edits, " +
+			"password, disable, delete, roles) nor change the owner record, rotate or release. The redirect after opening goes to return_to under the proxy's " +
+			"X-Forwarded-Prefix. 422 owner.invalid_return_to unless return_to is a path on this node; 409 owner.managed for any other caller."},
+		func(ctx context.Context, in *struct{ Body owner.SSORequest }) (*struct{ Body *owner.SSOTicket }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			if _, err := s.ownerOnly(ctx, "sign a person in"); err != nil {
+				return nil, err
+			}
+			t, err := s.d.Owner.NewSSOTicket(ctx, in.Body, actorOf(ctx))
+			if err != nil {
+				return nil, s.ownerErr(err)
+			}
+			return &struct{ Body *owner.SSOTicket }{Body: t}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "releaseOwner", Extensions: ownerTokenOnly, Method: http.MethodPost, Path: "/owner/release", Tags: tags,

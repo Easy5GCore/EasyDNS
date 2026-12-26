@@ -2778,6 +2778,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The owner signs a person in (owner token only)
+         * @description 200 with a relative URL, /sso?ticket=..., that starts a web session for the person named: open it (GET /sso) once within 60 seconds. The session belongs to the owner's service account, is marked via-owner and is audited as "<user> via EasyOpen5GS owner (EasyManager)"; its role is the one given (admin, operator or viewer; anything else is viewer) with that built-in role's full permissions (an admin has users.manage, backup.full, system.power and Advanced mode too), and it may do anything a local user of that role may, owned writes included, but never act on the owner account itself (tokens, edits, password, disable, delete, roles) nor change the owner record, rotate or release. The redirect after opening goes to return_to under the proxy's X-Forwarded-Prefix. 422 owner.invalid_return_to unless return_to is a path on this node; 409 owner.managed for any other caller.
+         */
+        post: operations["createOwnerSSO"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/token/rotate": {
         parameters: {
             query?: never;
@@ -3593,6 +3613,26 @@ export interface paths {
         post?: never;
         /** Revoke an API token */
         delete: operations["revokeToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/nav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sidebar's pages, as data (for a console that embeds this UI)
+         * @description Sections of pages with each page's path (in the UI, without any base path), label, lucide icon name, the permission that shows it, and its scope: pair pages are the same on both nodes of an HA pair, node pages show the node you open them on. Only the pages the caller's permissions allow are listed (a via-owner session sees what its mapped role allows). The Components section is dynamic: groups (empty path) whose children are the components this node manages. Any signed-in user; each item's permission says what shows it.
+         */
+        get: operations["getUINav"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5300,6 +5340,7 @@ export interface components {
             failing?: string[];
             guard?: string;
             invariants?: string[];
+            missing_images?: string[];
             ok: boolean;
         };
         HAHeartbeatPath: {
@@ -5583,12 +5624,15 @@ export interface components {
             caught_up: boolean;
             /** Format: int64 */
             data_term: number;
+            doing?: string;
             eligible: boolean;
             health: components["schemas"]["HAHealth"];
             identity_ok: boolean;
             lost: boolean;
             maintenance: boolean;
             management: string;
+            /** Format: double */
+            max_stall_s?: number;
             /** Format: int64 */
             need_reseed?: number;
             node: string;
@@ -5604,6 +5648,7 @@ export interface components {
             transit_bfd: boolean;
             unseeded?: boolean;
             upstream?: string;
+            watchdog?: components["schemas"]["HAWatchdogStatus"];
         };
         HAPosition: {
             mariadb: string;
@@ -6645,6 +6690,8 @@ export interface components {
             roles: string[];
             username: string;
             via: string;
+            /** @description The session was opened by the owning EasyOpen5GS core's SSO (EasyManager's console): the owned areas are writable for it */
+            via_owner: boolean;
         };
         ModuleState: {
             condition?: string[];
@@ -6677,6 +6724,49 @@ export interface components {
             sub_state: string;
             /** @example enabled */
             unit_file_state: string;
+        };
+        NavItem: {
+            children?: components["schemas"]["NavItem"][];
+            /**
+             * @description A lucide icon name
+             * @example Globe
+             */
+            icon: string;
+            /** @example Zones */
+            label: string;
+            /**
+             * @description The page's path in the UI, without a base path; empty for a group that only holds children
+             * @example /zones
+             */
+            path: string;
+            /**
+             * @description The permission that shows the page (absent: any signed-in user)
+             * @example dns.read
+             */
+            permission?: string;
+            /**
+             * @description pair: the same on both nodes of an HA pair (open it on the active node); node: shows this node only (open it on the node you mean)
+             * @enum {string}
+             */
+            scope: "pair" | "node";
+        };
+        NavManifest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NavManifest.json
+             */
+            readonly $schema?: string;
+            /** @example easydns */
+            product: string;
+            sections: components["schemas"]["NavSection"][];
+        };
+        NavSection: {
+            /** @example dns */
+            id: string;
+            items: components["schemas"]["NavItem"][];
+            /** @example DNS */
+            title: string;
         };
         NetAddr: {
             cidr: string;
@@ -7774,6 +7864,43 @@ export interface components {
             /** @description The new owner token (shown once): send it as Authorization: Bearer */
             token: string;
             token_prefix: string;
+        };
+        OwnerSSORequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerSSORequest.json
+             */
+            readonly $schema?: string;
+            /** @description The person's display name (default: user) */
+            display_name?: string;
+            /**
+             * @description Where the session lands: a path on this node (one leading /, no scheme or host), without the proxy's base path (GET /sso adds X-Forwarded-Prefix)
+             * @example /zones
+             */
+            return_to: string;
+            /**
+             * @description admin, operator or viewer; any other value becomes viewer. The session gets that built-in role in full (an admin has user administration, full backups, reboots and Advanced mode too); it never acts on the owner account itself
+             * @example operator
+             */
+            role: string;
+            /** @description The person's user name in EasyManager */
+            user: string;
+        };
+        OwnerSSOTicket: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerSSOTicket.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * @description Relative URL of the form /sso?ticket=...: open it once within 60 seconds to start the session (GET /sso)
+             * @example /sso?ticket=Zm9v
+             */
+            url: string;
         };
         OwnerStatus: {
             /**
@@ -15017,6 +15144,39 @@ export interface operations {
             };
         };
     };
+    createOwnerSSO: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerSSORequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSSOTicket"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     rotateOwnerToken: {
         parameters: {
             query?: never;
@@ -16670,6 +16830,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getUINav: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavManifest"];
+                };
             };
             /** @description Error */
             default: {

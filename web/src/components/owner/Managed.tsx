@@ -5,6 +5,8 @@ import { ArrowRight, Cable, Router } from "lucide-react";
 import { Badge, Button, Callout, Card, Tip } from "@/components/ui";
 import { CODE_STATE_TERMS, OWNED_AREA_TERMS, managedBy, ownedNote, type OwnedArea } from "@/lib/owner";
 import { useOwner } from "./useOwner";
+import { useMe } from "@/lib/auth";
+import { withBase } from "@/lib/base";
 
 /** ManagedBadge is the shell's note while a core owns the node. */
 export function ManagedBadge() {
@@ -25,7 +27,10 @@ export function ManagedBadge() {
 
 /** ManagedCallout is the note at the top of an owned area's page. */
 export function ManagedCallout({ area, className }: { area: OwnedArea; className?: string }) {
-  const note = ownedNote(useOwner().data, area);
+  const { data: me } = useMe();
+  const st = useOwner().data;
+  // A person the owner signed in (EasyManager's console) makes the owned writes.
+  const note = me?.via_owner ? "" : ownedNote(st, area);
   if (!note) return null;
   return (
     <Callout tone="info" title={note} className={className}>
@@ -47,7 +52,7 @@ export function ManagedHero() {
   return (
     <Card className="mb-4 overflow-hidden">
       <div className="flex flex-col items-center gap-3 px-6 pt-10 pb-8 text-center">
-        <img src="/logo.svg" alt="" className="size-16" />
+        <img src={withBase("/logo.svg")} alt="" className="size-16" />
         <h2 className="text-xl font-semibold text-fg">{st.owner ? managedBy(st) : "Waiting for EasyOpen5GS"}</h2>
         <p className="max-w-xl text-sm text-fg-muted">
           {st.owner
