@@ -43,6 +43,38 @@ const ManagerAccountName = "easymanager-owner"
 // product an owner transfer hands the node to.
 const ProductManager = "easymanager"
 
+// roleFor is the built-in role of the owner's service account: every permission for EasyManager (the single console
+// does everything a node's UI does), the narrower owner role for an EasyOpen5GS core.
+func roleFor(product string) string {
+	if product == ProductManager {
+		return auth.RoleManager
+	}
+	return auth.RoleOwner
+}
+
+// EnsureOwnerRole gives the service account of an owner that is EasyManager its role (an existing claim made before
+// the role existed held the narrower owner role): it runs at every start, so an upgrade needs no re-claim. The
+// delegate's role is left as it is.
+func (s *Service) EnsureOwnerRole(ctx context.Context) error {
+	rec, err := s.Current(ctx)
+	if err != nil || rec == nil || rec.Product != ProductManager {
+		return err
+	}
+	accts, err := s.o.Accounts.ServiceAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range accts {
+		if a.ID == rec.AccountID {
+			if len(a.Roles) == 1 && a.Roles[0] == auth.RoleManager {
+				return nil
+			}
+			return s.o.Accounts.SetServiceAccountRoles(ctx, a.ID, []string{auth.RoleManager})
+		}
+	}
+	return nil
+}
+
 // accountFor is the service account name of an owner of product.
 func accountFor(product string) string {
 	if product == ProductManager {
@@ -62,15 +94,23 @@ const (
 	AreaHandover Area = "handover"
 )
 
+// AreaSwitchover is not an owned area but an operation: the planned switchover (Make Active) of the pair. The owner
+// may do it and so may the delegate (the core, after EasyManager took ownership), so Make Active works from the
+// diagram of every host; every other high-availability write stays the owner's alone (AreaHA).
+const AreaSwitchover Area = "switchover"
+
 // Areas lists the owned areas.
 var Areas = []Area{AreaNetwork, AreaHA, AreaSources, AreaHandover}
+
+// DelegateOperations are the operations (not areas) a delegate may do besides changing its areas.
+var DelegateOperations = []Area{AreaSwitchover}
 
 // Label words an area for messages.
 func (a Area) Label() string {
 	switch a {
 	case AreaNetwork:
 		return "the network settings"
-	case AreaHA:
+	case AreaHA, AreaSwitchover:
 		return "high availability"
 	case AreaSources:
 		return "the appliances and telecom DNS"
@@ -509,14 +549,14 @@ func (s *Service) newOwnerAccount(ctx context.Context, r *Record) (uint64, *auth
 			continue
 		}
 		// One left by an earlier claim (its record gone): replace it.
-		if !slices.Contains(a.Roles, auth.RoleOwner) {
+		if !slices.Contains(a.Roles, auth.RoleOwner) && !slices.Contains(a.Roles, auth.RoleManager) {
 			return 0, nil, ErrAccount
 		}
 		if err := s.o.Accounts.DeleteServiceAccount(ctx, a.ID); err != nil {
 			return 0, nil, err
 		}
 	}
-	id, err := s.o.Accounts.CreateServiceAccount(ctx, name, describe(r), []string{auth.RoleOwner})
+	id, err := s.o.Accounts.CreateServiceAccount(ctx, name, describe(r), []string{roleFor(r.Product)})
 	if err != nil {
 		return 0, nil, err
 	}

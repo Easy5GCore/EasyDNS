@@ -203,8 +203,8 @@ func (s *Server) registerClusterSwitchover() {
 		MaxBodyBytes: 4 << 10,
 		Summary:      "Make a node of any pair of the cluster active",
 		Description: "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active; the pair's active node checks that it is its standby, heard, " +
-			"eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owning core asks (its owner token, with the origin " +
-			"of the request); everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair " +
+			"eligible and caught up. This EasyDNS switches its own pair itself when no packet core owns it, and when the owner asks (its owner token, with the origin " +
+			"of the request: the owning core, or EasyManager); once EasyManager owns this node, the core (its delegate) may ask the same way, so Make Active works from every host's diagram; everything else goes to the packet core over the link (POST /link/cluster-switchover), which reaches every pair. GET /ha/cluster says per pair " +
 			"whether this node can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a " +
 			"problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role; while a core owns this node a local " +
 			"administrator may still ask: the core decides)."},
@@ -217,16 +217,30 @@ func (s *Server) registerClusterSwitchover() {
 			d := map[string]any{"pair": b.Pair, "node": b.Node, "user": p.Username, "origin": "EasyDNS " + hostName()}
 			var res *HASwitchoverResult
 			rec, oerr := s.ownerRecord(ctx)
+			// The core after EasyManager took this node over is the delegate: it may still ask for the switchover
+			// (an operation, not configuration), so Make Active works on the core's and EasyIMS's diagrams too.
+			var del *owner.Record
+			if oerr == nil && rec != nil && !owner.IsOwner(rec, p) && s.d.Owner != nil {
+				if del, oerr = s.d.Owner.Delegate(ctx); oerr != nil {
+					del = nil
+				}
+			}
 			switch {
 			case oerr != nil:
 				s.d.Log.Error("cluster switchover: reading the owner record", "err", oerr)
 				err = switchErr(http.StatusInternalServerError, "reading this node's owner record failed; see the easydns-api log")
-			case owner.IsOwner(rec, p):
+			case owner.IsOwner(rec, p) || owner.IsDelegate(del, p):
 				d["hop"] = "owner"
+				if owner.IsDelegate(del, p) {
+					d["hop"] = "delegate"
+				}
 				if o := b.Origin; o != nil {
 					d["user"], d["origin"], d["via"] = clip(o.User), strings.TrimSpace(clip(o.Product)+" "+clip(o.Host)), clip(o.Via)
 				} else {
 					d["user"], d["origin"] = "", rec.Name
+					if del != nil {
+						d["origin"] = del.Name
+					}
 				}
 				if b.Pair != cluster.KindDNS {
 					err = switchErr(http.StatusUnprocessableEntity, "the owner switches only this EasyDNS pair here (pair dns), not %s", b.Pair)

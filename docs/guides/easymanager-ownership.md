@@ -33,6 +33,14 @@ Both end the same way: EasyManager owns EasyDNS with its own service account `ea
 
 If the claim fails, nothing changes: the core stays the owner.
 
+## EasyManager's own account
+
+EasyManager is the single console: everything a node's UI can do, it can do through the API. Its service account
+(`easymanager-owner`) holds the built-in role `easymanager-owner`, which has every permission an administrator has
+(full backups and their restore, reboots, Advanced mode, jobs, users), like the same role on the core and on EasyIMS.
+An EasyDNS that EasyManager already owned before this role existed gets it at its next start: no re-claim.
+The core as owner (role `owner`) and as delegate (`core-delegate`) stay narrower.
+
 ## The delegate (the core) may
 
 The core keeps generating the DNS plan. The role `core-delegate` holds the permissions of the owner role, and
@@ -41,8 +49,9 @@ the owned-area check narrows them:
 | Allowed | Denied |
 |---|---|
 | Read everything the owner role reads: status, services, logs, jobs, config, network, DNS, sources | Network settings: `409 managed_by_easymanager` |
-| Write and deploy the DNS plan: zones, records, server settings (`dns.write`, `dns.deploy`) | High availability, every `ha.write` operation: `409 managed_by_easymanager` |
+| Write and deploy the DNS plan: zones, records, server settings (`dns.write`, `dns.deploy`) | High availability, every `ha.write` operation except the switchover: `409 managed_by_easymanager` |
 | Write appliances and telecom DNS (area `sources`: the pairing, policies, held and conflicting records the 3GPP zones are built from) | The handover: `409 managed_by_easymanager` |
+| Switch the pair over (`POST /ha/switchover`, Make Active): an operation, not configuration, so Make Active works from the core's and EasyIMS's diagrams too | |
 | `GET /owner`, `GET /owner/role` | The owner endpoints (`PUT /owner`, `/owner/token/rotate`, `/owner/sso`, `/owner/release`, `/owner/transfer`): `409 managed_by_easymanager` |
 | | Users, service accounts, tokens, backups, upgrades, reboots: `403 forbidden` (never in the owner role) |
 
@@ -52,7 +61,8 @@ its token can't be changed or revoked locally either.
 
 **`GET /api/v1/owner/role`** is how the core learns its role: `role` is `owner`, `delegate`, `none` or
 `unowned`; `owner_product`, `owner_name` and `manager_url` name the owner; `manages` and `managed_by_owner`
-list the owned areas the caller may and may not change (a delegate: `sources`; `network`, `ha` and `handover`).
+list the owned areas the caller may and may not change (a delegate: `sources`; `network`, `ha` and `handover`);
+`operations` lists what the caller may do besides (owner and delegate: `switchover`).
 `GET /api/v1/owner` also carries `delegate` (the previous owner) and `manager_url`.
 
 ## Release hands the node back

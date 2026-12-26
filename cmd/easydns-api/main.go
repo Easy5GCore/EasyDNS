@@ -264,6 +264,9 @@ func run(cfgPath string) error {
 	// Ownership by EasyOpen5GS: the owner code, the claim, the owned areas.
 	ownerSvc := owner.New(owner.Options{DB: database, Box: box, Accounts: authSvc, Audit: auditLog, Instance: srcSvc.InstanceID,
 		Version: version.Version, Log: log})
+	if err := ownerSvc.EnsureOwnerRole(ctx); err != nil {
+		log.Warn("owner role: could not set the owner account's role", "err", err)
+	}
 
 	known := map[string]bool{"easydns-api.service": true, "easydns-agent.service": true}
 	for _, c := range engine.Components() {

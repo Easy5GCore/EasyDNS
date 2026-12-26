@@ -14,7 +14,19 @@ import (
 // only the claim's account is (the owner record names it).
 const RoleOwner = "owner"
 
+// RoleManager is the built-in role of the service account an EasyManager claim creates (an EasyManager claim, or an
+// owner transfer then its claim). EasyManager is the single console: everything a local administrator can do on this
+// node, it can do through the API, so the role holds every permission admin holds (full backups and their restore,
+// reboots and the system power actions, Advanced mode, jobs, users). It is the same as the core's and EasyIMS's
+// manager roles. Holding the role does not make an account the owner: only the claim's account is.
+const RoleManager = "easymanager-owner"
+
 func init() {
+	BuiltinRoles = append(BuiltinRoles, BuiltinRole{
+		Name:        RoleManager,
+		Description: "EasyManager ownership (given by an EasyManager claim): every permission, like admin; the single console drives the whole node",
+		Permissions: allPerms(),
+	})
 	perms := []Permission{
 		PermSystemRead, PermServicesRead, PermLogsRead, PermJobsRead, PermConfigRead,
 		PermNetworkRead, PermNetworkWrite,

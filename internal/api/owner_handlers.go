@@ -58,7 +58,7 @@ func ownedCheck(ctx context.Context, area owner.Area) error {
 	}
 	// The core after EasyManager took over: a delegate changes only what its
 	// DNS plan is built from.
-	if area == owner.AreaSources && rec.Product == owner.ProductManager {
+	if (area == owner.AreaSources || area == owner.AreaSwitchover) && rec.Product == owner.ProductManager {
 		del, err := svc.Delegate(ctx)
 		if err != nil {
 			return problem(http.StatusInternalServerError, "", "reading the owner record failed; see the easydns-api log")

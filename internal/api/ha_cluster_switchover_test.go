@@ -457,3 +457,54 @@ func switchOf(t *testing.T, out map[string]any, kind string) cluster.Switch {
 	t.Fatalf("no %s pair", kind)
 	return cluster.Switch{}
 }
+
+// EasyManager owns the node, the core is the delegate: Make Active works for the manager (owner) and for the core
+// (delegate, with the origin of the request), pair dns only; an administrator's request goes to the core, which is
+// the hub; every other HA write stays refused for the delegate.
+func TestClusterSwitchoverDelegateAndManager(t *testing.T) {
+	ctl, calls := swCtl(t, readyStatus(), startedAnswer)
+	cs := &fakeCoreSwitch{}
+	e := newOwnerEnvWith(t, nil, func(d *Deps) { d.HA, d.CoreSwitch, d.Cluster = ctl, cs, fakeCluster{m: coreVerdicts()} })
+	core, err := e.claim(e.makeCode(), e.ownerOf("127.0.0.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := e.claimAsManager(e.transferCode(core.Token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := map[string]any{"product": "EasyIMS", "host": "ims-a", "user": "alice", "via": "EasyOpen5GS core-a"}
+	// the delegate (the core): switches the dns pair, with the audited origin
+	st, out := e.call("POST", "/ha/cluster/switchover", core.Token, map[string]any{"pair": "dns", "node": "b", "origin": origin})
+	if st != 200 || out["accepted"] != true {
+		t.Fatalf("delegate: %d %v", st, out["_raw"])
+	}
+	au := e.audits("ha.cluster_switchover")
+	if a := au[len(au)-1]; a["hop"] != "delegate" || a["user"] != "alice" || a["origin"] != "EasyIMS ims-a" || a["result"] != "success" {
+		t.Errorf("delegate audit %v", a)
+	}
+	// the delegate asks for no other pair here
+	st, out = e.call("POST", "/ha/cluster/switchover", core.Token, map[string]any{"pair": "ims", "node": "b", "origin": origin})
+	wantProblem(t, "delegate ims", st, out, http.StatusUnprocessableEntity, "ha.cluster_switchover")
+	// the manager (owner)
+	st, out = e.call("POST", "/ha/cluster/switchover", mgr.Token, map[string]any{"pair": "dns", "node": "b"})
+	if st != 200 || out["accepted"] != true {
+		t.Fatalf("manager: %d %v", st, out["_raw"])
+	}
+	au = e.audits("ha.cluster_switchover")
+	if a := au[len(au)-1]; a["hop"] != "owner" {
+		t.Errorf("manager audit %v", a)
+	}
+	if len(cs.asked) != 0 || len(*calls) < 2 {
+		t.Errorf("owner and delegate are not passed on: %v, controller %v", cs.asked, *calls)
+	}
+	// plain POST /ha/switchover (older cores): the delegate may, an administrator may not
+	if st, out := e.call("POST", "/ha/switchover", core.Token, nil); st != 200 {
+		t.Errorf("delegate plain switchover: %d %v", st, out["_raw"])
+	}
+	st, out = e.call("POST", "/ha/switchover", e.admin, nil)
+	wantProblem(t, "admin plain switchover", st, out, http.StatusConflict, "managed_by_easymanager")
+	// every other HA write stays the owner's
+	st, out = e.call("POST", "/ha/maintenance", core.Token, map[string]any{"on": true})
+	wantProblem(t, "delegate maintenance", st, out, http.StatusConflict, "managed_by_easymanager")
+}

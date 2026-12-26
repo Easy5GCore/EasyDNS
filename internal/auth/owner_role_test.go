@@ -59,3 +59,37 @@ func TestCoreDelegateRole(t *testing.T) {
 		}
 	}
 }
+
+// The role of an EasyManager owner holds every permission a local administrator holds (full backups and their restore,
+// reboots, Advanced mode, jobs, users): EasyManager is the single console. The core as owner (owner) and as delegate
+// (core-delegate) stay narrower.
+func TestManagerRoleHoldsEverything(t *testing.T) {
+	roles := map[string]*BuiltinRole{}
+	for i := range BuiltinRoles {
+		roles[BuiltinRoles[i].Name] = &BuiltinRoles[i]
+	}
+	mgr, admin := roles[RoleManager], roles["admin"]
+	if mgr == nil || admin == nil {
+		t.Fatal("no easymanager-owner or admin role")
+	}
+	for _, p := range AllPermissions {
+		if !slices.Contains(mgr.Permissions, p.Name) {
+			t.Errorf("the manager role lacks %s", p.Name)
+		}
+	}
+	if len(mgr.Permissions) != len(admin.Permissions) {
+		t.Errorf("manager %d permissions, admin %d", len(mgr.Permissions), len(admin.Permissions))
+	}
+	for _, name := range []string{RoleOwner, RoleCoreDelegate} {
+		r := roles[name]
+		if r == nil || len(r.Permissions) >= len(mgr.Permissions) {
+			t.Fatalf("%s must stay narrower than the manager's role", name)
+		}
+		for _, p := range AllPermissions {
+			n := string(p.Name)
+			if (strings.Contains(n, "backup") || strings.Contains(n, "reboot") || strings.HasPrefix(n, "users.")) && slices.Contains(r.Permissions, p.Name) {
+				t.Errorf("%s holds %s", name, n)
+			}
+		}
+	}
+}

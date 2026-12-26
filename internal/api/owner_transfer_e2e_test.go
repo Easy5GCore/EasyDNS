@@ -10,6 +10,7 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/ownerclaim"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
+	"github.com/Easy5GCore/EasyDNS/internal/auth"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 )
 
@@ -116,6 +117,35 @@ func TestOwnerTransferToManager(t *testing.T) {
 		t.Fatalf("accounts: %s", raw)
 	}
 
+	// The manager's account holds the manager role (every permission: full backups, reboots, Advanced mode); the core's
+	// stays core-delegate. An older claim (the narrower owner role) is corrected at start, no re-claim.
+	st, out = e.call("GET", "/service-accounts", e.admin, nil)
+	if raw := out["_raw"].(string); !strings.Contains(raw, `"easymanager-owner"`) || strings.Contains(raw, `"roles":["owner"]`) {
+		t.Errorf("roles after the claim: %s", raw)
+	}
+	if st, _ := e.call("GET", "/backups/full", mgr.Token, nil); st == 403 {
+		t.Errorf("the manager is refused full backups: %d", st)
+	}
+	if st, _ := e.call("GET", "/backups/full", core.Token, nil); st != 403 {
+		t.Errorf("the delegate holds backup.full: %d", st)
+	}
+	cur, err := e.owner.Current(context.Background())
+	if err != nil || cur == nil {
+		t.Fatal(cur, err)
+	}
+	if err := e.auth.SetServiceAccountRoles(context.Background(), cur.AccountID, []string{auth.RoleOwner}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.call("GET", "/backups/full", mgr.Token, nil); st != 403 {
+		t.Errorf("an older claim (owner role) lacks backup.full: %d", st)
+	}
+	if err := e.owner.EnsureOwnerRole(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.call("GET", "/backups/full", mgr.Token, nil); st == 403 {
+		t.Errorf("after EnsureOwnerRole the manager is still refused: %d", st)
+	}
+
 	// The delegate's allowed writes: the DNS plan and the sources.
 	if st, out := e.call("PUT", "/dns/plan", core.Token, map[string]any{}); st == 409 || st == 403 {
 		t.Errorf("delegate writes the DNS plan: %d %v", st, out["_raw"])
@@ -125,6 +155,20 @@ func TestOwnerTransferToManager(t *testing.T) {
 	st, out = e.call("PUT", "/sources/core-1/policy", core.Token, map[string]any{"policy": "hold"})
 	wantProblem(t, "delegate sets a policy", st, out, 404, "sources.not_found")
 
+	// Make Active is an operation, not configuration: the delegate switches the pair over (it reaches the HA
+	// controller: the test environment has none, so the answer is not 409/403), and so does the owner.
+	for who, tok := range map[string]string{"delegate": core.Token, "manager": mgr.Token} {
+		if st, out := e.call("POST", "/ha/switchover", tok, nil); st == 409 || st == 403 {
+			t.Errorf("%s switches over: %d %v", who, st, out["_raw"])
+		}
+	}
+	// An administrator signed in on EasyDNS may not.
+	st, out = e.call("POST", "/ha/switchover", e.admin, nil)
+	wantProblem(t, "admin switches over", st, out, 409, "managed_by_easymanager")
+	if st, out := e.call("GET", "/owner/role", core.Token, nil); st != 200 || len(out["operations"].([]any)) != 1 || out["operations"].([]any)[0] != "switchover" {
+		t.Errorf("delegate operations: %v", out["_raw"])
+	}
+
 	// The delegate's denied writes: network and HA answer 409
 	// managed_by_easymanager with the manager's URL; the owner's own
 	// operations too; user administration is 403.
@@ -132,6 +176,9 @@ func TestOwnerTransferToManager(t *testing.T) {
 		{"POST", "/network/apply"},
 		{"DELETE", "/network/restored"},
 		{"POST", "/history/network/versions/1/rollback"},
+		{"POST", "/ha/maintenance"},
+		{"POST", "/ha/reseed"},
+		{"POST", "/ha/standby/sync"},
 		{"PUT", "/owner"},
 		{"POST", "/owner/token/rotate"},
 		{"POST", "/owner/release"},
@@ -140,6 +187,8 @@ func TestOwnerTransferToManager(t *testing.T) {
 	} {
 		body := bodyFor(c.path, e)
 		switch c.path {
+		case "/ha/maintenance":
+			body = map[string]any{"on": true}
 		case "/owner/transfer":
 			body = map[string]any{"to_product": "easymanager", "address": "127.0.0.1"}
 		case "/owner/sso":

@@ -49,9 +49,10 @@ func IsDelegate(d *Record, p *auth.Principal) bool {
 
 // MayWriteDelegated reports whether a principal may change area although
 // it is not the owner: the delegate may change the appliances and telecom
-// DNS (what its DNS plan is built from), nothing else that is owned.
+// DNS (what its DNS plan is built from) and switch the pair over (Make Active,
+// an operation and not configuration), nothing else that is owned.
 func MayWriteDelegated(d *Record, p *auth.Principal, area Area) bool {
-	return area == AreaSources && IsDelegate(d, p)
+	return (area == AreaSources || area == AreaSwitchover) && IsDelegate(d, p)
 }
 
 // Delegate is the previous owner after a transfer (nil: none).
@@ -67,7 +68,9 @@ type Role struct {
 	OwnerName    string `json:"owner_name,omitempty"`
 	ManagerURL   string `json:"manager_url,omitempty" doc:"The owning EasyManager's URL (absent unless EasyManager owns this node)"`
 	// Manages says what the caller may change that is owned.
-	Manages []Area `json:"manages" doc:"The owned areas the caller may change (owner: all; delegate: sources only; others: none)"`
+	Manages []Area `json:"manages" doc:"The owned areas the caller may change (owner: all; delegate: sources only; others: none); the delegate also switches the pair over (operations)"`
+	// Operations are the operations besides the areas the caller may do.
+	Operations []Area `json:"operations" doc:"The operations (not configuration) the caller may do on an owned node: switchover (Make Active) for the owner and the delegate"`
 	// ManagedBy lists the owned areas the caller may not change.
 	ManagedBy []Area `json:"managed_by_owner" doc:"The owned areas only the owner changes and the caller does not (network, ha, handover for a delegate)"`
 }
@@ -78,7 +81,7 @@ func (s *Service) RoleOf(ctx context.Context, p *auth.Principal) (*Role, error) 
 	if err != nil {
 		return nil, err
 	}
-	out := &Role{Role: "unowned", Manages: []Area{}, ManagedBy: []Area{}}
+	out := &Role{Role: "unowned", Manages: []Area{}, ManagedBy: []Area{}, Operations: []Area{}}
 	if rec == nil {
 		return out, nil
 	}
@@ -92,8 +95,10 @@ func (s *Service) RoleOf(ctx context.Context, p *auth.Principal) (*Role, error) 
 	case MayWriteOwned(rec, p):
 		out.Role = "owner"
 		out.Manages = append(out.Manages, Areas...)
+		out.Operations = append(out.Operations, DelegateOperations...)
 	case IsDelegate(del, p):
 		out.Role = "delegate"
+		out.Operations = append(out.Operations, DelegateOperations...)
 		for _, a := range Areas {
 			if MayWriteDelegated(del, p, a) {
 				out.Manages = append(out.Manages, a)

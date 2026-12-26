@@ -38,6 +38,20 @@ func haAuthorize(ctx context.Context, perm auth.Permission) (*auth.Principal, er
 	return p, nil
 }
 
+// haAuthorizeSwitchover is haAuthorize for the planned switchover (Make Active): the owner may, and so may the core
+// as the delegate once EasyManager owns this node, so Make Active works from every host's diagram. Every other
+// ha.write operation stays the owner's alone.
+func haAuthorizeSwitchover(ctx context.Context) (*auth.Principal, error) {
+	p, err := require(ctx, auth.PermHAWrite)
+	if err != nil {
+		return nil, err
+	}
+	if err := ownedCheck(ctx, owner.AreaSwitchover); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
 // haOwner is this node's owner as the pairing compares it (nil: none).
 func (s *Server) haOwner(ctx context.Context) (*hajoin.NodeOwner, error) {
 	if s.d.Owner == nil {
@@ -200,9 +214,9 @@ func (s *Server) registerHA() {
 		Summary: "Switch the pair over to the other node",
 		Description: "Asks the controller for a planned switchover: this active node releases the floating DNS addresses and the API, and the standby takes over once it is eligible and exclusive. " +
 			"Both nodes keep answering DNS on their own node addresses throughout; clients of a floating address see a gap of about 20 s. Allowed in maintenance mode. " +
-			"Audited as ha.switchover. Needs ha.write (admin role; an API token of a service account with that role works the same way)."},
+			"Audited as ha.switchover. Needs ha.write (admin role; an API token of a service account with that role works the same way). While EasyManager owns this node, the owner and the core (its delegate) may switch over; every other HA write is the owner's alone."},
 		func(ctx context.Context, _ *struct{}) (*swOut, error) {
-			if _, err := haAuthorize(ctx, auth.PermHAWrite); err != nil {
+			if _, err := haAuthorizeSwitchover(ctx); err != nil {
 				return nil, err
 			}
 			res, err := ctl().Switchover(ctx)
