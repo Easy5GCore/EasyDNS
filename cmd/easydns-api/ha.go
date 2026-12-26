@@ -129,7 +129,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
 	go func() {
-		if ctl.Watch(ctx, false) {
+		if watchMode(ctx, ctl.Mode, time.Now, false, modeTick, modeUpAfter, modeDown) {
 			log.Info("this node is now active or no longer in a pair: restarting in normal mode")
 			changed.Store(true)
 			stop()

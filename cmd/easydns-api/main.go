@@ -93,6 +93,11 @@ func main() {
 	if err := run(*cfgPath); err != nil {
 		fmt.Fprintln(os.Stderr, "easydns-api:", err)
 		if errors.Is(err, errModeChange) {
+			// Straight into the other mode: no systemd restart delay.
+			// Only when that fails does the unit restart it (exit 75).
+			if xerr := reexecSelf(); xerr != nil {
+				fmt.Fprintln(os.Stderr, "easydns-api: restarting in place failed (systemd restarts it):", xerr)
+			}
 			os.Exit(exitModeChange)
 		}
 		os.Exit(1)
@@ -126,7 +131,7 @@ func run(cfgPath string) error {
 	var modeChanged atomic.Bool
 	if mode.Paired {
 		go func() {
-			if ctl.Watch(ctx, true) {
+			if watchMode(ctx, ctl.Mode, time.Now, true, modeTick, modeUpAfter, modeDown) {
 				log.Warn("this node is no longer active: restarting as the standby")
 				modeChanged.Store(true)
 				stop()
