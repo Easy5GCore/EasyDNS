@@ -336,9 +336,7 @@ func (p *fakePair) serve(n *fakeNode, w http.ResponseWriter, r *http.Request) {
 func setClients(m map[string]any, mgmt string) {
 	cs := m["client_addresses"].([]any)
 	out := []any{mgmt}
-	for _, c := range cs[1:] {
-		out = append(out, c)
-	}
+	out = append(out, cs[1:]...)
 	m["client_addresses"] = out
 }
 

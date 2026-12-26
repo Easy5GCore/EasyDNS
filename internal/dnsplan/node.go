@@ -249,7 +249,7 @@ type hold uint8
 
 const (
 	// holdShared: a primary on every node (standalone, or a static zone).
-	holdShared hold = iota
+	_ hold = iota
 	// holdActive: the active node's single-writer zone: primary, notifies
 	// the standby and lets it transfer with the internal key.
 	holdActive

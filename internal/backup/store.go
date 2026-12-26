@@ -277,13 +277,3 @@ func (e *Engine) Upload(r io.Reader, max int64) (*agentapi.BackupUpload, error) 
 	}
 	return &agentapi.BackupUpload{ID: id, Size: n}, nil
 }
-
-// prefix keeps the first bytes written.
-type prefix struct{ b *[]byte }
-
-func (p *prefix) Write(x []byte) (int, error) {
-	if room := cap(*p.b) - len(*p.b); room > 0 {
-		*p.b = append(*p.b, x[:min(room, len(x))]...)
-	}
-	return len(x), nil
-}

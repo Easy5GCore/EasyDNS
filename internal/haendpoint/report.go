@@ -53,8 +53,6 @@ type NodeReport struct {
 	LinkUp bool `json:"link_up" doc:"This node hears its peer on the pair link (ha0)"`
 }
 
-func reportMAC(key, report []byte) string { return infoMAC(reportInfo, key, report) }
-
 func infoMAC(info string, key, report []byte) string {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(info + "\n"))

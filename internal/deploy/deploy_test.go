@@ -14,7 +14,6 @@ import (
 )
 
 const zoneFile = dnsplan.ZoneDir + "/db.example.net"
-const reverseFile = dnsplan.ZoneDir + "/db.2.0.192.in-addr.arpa"
 
 func fileOf(pv *Preview, path string) *PreviewFile {
 	for i := range pv.Files {
