@@ -73,14 +73,20 @@ export const MANAGED_SETUP_FLAG = "easydns.setup-managed";
 
 /** managedBy is the shell's note ("" when no core owns the node). */
 export function managedBy(st: OwnerStatus | undefined): string {
-  return st?.owned && st.owner ? `Managed by EasyOpen5GS ${st.owner.name}` : "";
+  return st?.owned && st.owner ? `Managed by ${ownerProductLabel(st.owner.product)} ${st.owner.name}` : "";
+}
+
+/** ownerProductLabel words the owner's product (the core, or EasyManager
+ * once it took the node over by a transfer). */
+export function ownerProductLabel(product: string | undefined): string {
+  return product === "easymanager" ? "EasyManager" : "EasyOpen5GS";
 }
 
 /** ownedNote is why a control of an owned area is off ("" when the node
  * has no owner). A person is never the owner: only the core's token is. */
 export function ownedNote(st: OwnerStatus | undefined, area: OwnedArea): string {
   if (!st?.owned || !st.owner || !(st.areas ?? []).includes(area)) return "";
-  return `Managed by EasyOpen5GS ${st.owner.name}: change ${OWNED_AREA_TERMS[area].label.toLowerCase()} there.`;
+  return `Managed by ${ownerProductLabel(st.owner.product)} ${st.owner.name}: change ${OWNED_AREA_TERMS[area].label.toLowerCase()} there.`;
 }
 
 /** onManagedPath: the node is owned, or waits for a core with an open code

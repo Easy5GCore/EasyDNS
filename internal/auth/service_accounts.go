@@ -363,3 +363,25 @@ func (s *Service) authenticateAPIToken(ctx context.Context, tok, ip string, touc
 	}
 	return p, nil
 }
+
+// SetServiceAccountRoles replaces a service account's roles (the owner
+// transfer turns the previous owner's account into a delegate and a
+// release turns it back).
+func (s *Service) SetServiceAccountRoles(ctx context.Context, id uint64, roles []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var k int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ? AND kind = 'service'`, id).Scan(&k); err != nil {
+		return err
+	}
+	if k == 0 {
+		return ErrNotFound
+	}
+	if err := setRolesTx(ctx, tx, id, roles); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

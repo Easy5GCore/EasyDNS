@@ -52,11 +52,18 @@ func ownerRun(ctx context.Context, svc *owner.Service, args []string, actor audi
 			return err
 		}
 		if st.Owner == nil {
-			fmt.Fprintln(out, "Standalone: no EasyOpen5GS owns this node.")
+			fmt.Fprintln(out, "Standalone: no EasyOpen5GS or EasyManager owns this node.")
 		} else {
 			o := st.Owner
-			fmt.Fprintf(out, "Managed by EasyOpen5GS %s (instance %s), claimed %s from %s.\n", o.Name, o.InstanceID,
+			label := "EasyOpen5GS"
+			if o.Product == owner.ProductManager {
+				label = "EasyManager"
+			}
+			fmt.Fprintf(out, "Managed by %s %s (instance %s), claimed %s from %s.\n", label, o.Name, o.InstanceID,
 				o.ClaimedAt.Format("2006-01-02 15:04:05 MST"), o.ClaimedFrom)
+			if d := st.Delegate; d != nil {
+				fmt.Fprintf(out, "  delegate: EasyOpen5GS %s (role core-delegate: the DNS plan and the appliances and telecom DNS only; a release by %s hands the node back to it)\n", d.Name, label)
+			}
 			for _, n := range o.Nodes {
 				fmt.Fprintf(out, "  core node %s %s (certificate %s)\n", n.Name, n.URL, n.Fingerprint)
 			}
@@ -84,7 +91,7 @@ func ownerRun(ctx context.Context, svc *owner.Service, args []string, actor audi
 			return err
 		}
 		if rec == nil {
-			return errors.New("no EasyOpen5GS owns this node")
+			return errors.New("no EasyOpen5GS or EasyManager owns this node")
 		}
 		if confirm == "" {
 			if !tty {
@@ -101,7 +108,7 @@ func ownerRun(ctx context.Context, svc *owner.Service, args []string, actor audi
 		if _, err := svc.Release(ctx, "cli", actor); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "Released: EasyDNS runs standalone; the owner's service account %s and its token are gone. Every setting stays.\n", rec.Account)
+		fmt.Fprintf(out, "Released: EasyDNS runs standalone; the owner's service account %s and its token are gone (and the delegate's, if the node was transferred). Every setting stays.\n", rec.Account)
 		return nil
 	}
 	return errors.New(ownerUsage)

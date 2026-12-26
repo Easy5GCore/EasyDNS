@@ -1,6 +1,9 @@
 package auth
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // RoleOwner is the built-in role of the service account an EasyOpen5GS
 // claim creates (internal/owner, architecture §7.2). It covers everything
@@ -27,7 +30,11 @@ func init() {
 	}
 	BuiltinRoles = append(BuiltinRoles, BuiltinRole{
 		Name:        RoleOwner,
-		Description: "EasyOpen5GS ownership (given by an owner claim): DNS, appliances and telecom DNS, networking, high availability, handover, status; no user administration",
+		Description: "Ownership (given by an owner claim of EasyOpen5GS or EasyManager): DNS, appliances and telecom DNS, networking, high availability, handover, status; no user administration",
 		Permissions: perms,
+	}, BuiltinRole{
+		Name:        RoleCoreDelegate,
+		Description: "The EasyOpen5GS core after EasyManager took ownership (given by an owner transfer): DNS plan and deployment, appliances and telecom DNS, status; network, high availability and the handover are EasyManager's",
+		Permissions: slices.Clone(perms),
 	})
 }

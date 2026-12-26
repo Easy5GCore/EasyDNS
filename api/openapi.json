@@ -11431,6 +11431,10 @@
               "used"
             ],
             "type": "string"
+          },
+          "transfer_to": {
+            "description": "Set for a code made by POST /owner/transfer: the product that may claim it (easymanager)",
+            "type": "string"
           }
         },
         "required": [
@@ -11557,6 +11561,65 @@
           "account_id",
           "account",
           "token_prefix"
+        ],
+        "type": "object"
+      },
+      "OwnerRole": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerRole.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "managed_by_owner": {
+            "description": "The owned areas only the owner changes and the caller does not (network, ha, handover for a delegate)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "manager_url": {
+            "description": "The owning EasyManager's URL (absent unless EasyManager owns this node)",
+            "type": "string"
+          },
+          "manages": {
+            "description": "The owned areas the caller may change (owner: all; delegate: sources only; others: none)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "owner_product": {
+            "description": "The owner's product: easyopen5gs or easymanager",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner: the caller's token is the owner's; delegate: it is the previous owner's, kept as a scoped delegate after EasyManager took ownership; none: another caller (a user or another token) on an owned node; unowned: this node has no owner",
+            "enum": [
+              "owner",
+              "delegate",
+              "none",
+              "unowned"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "owned",
+          "manages",
+          "managed_by_owner"
         ],
         "type": "object"
       },
@@ -11721,8 +11784,16 @@
             "$ref": "#/components/schemas/OwnerCodeInfo",
             "description": "The node's owner code, without its secret (absent: none made)"
           },
+          "delegate": {
+            "$ref": "#/components/schemas/OwnerRecord",
+            "description": "The EasyOpen5GS core that owned this node before EasyManager took it over: it keeps its token with the role core-delegate and manages the DNS plan only (absent: none)"
+          },
           "instance_id": {
             "description": "This EasyDNS's instance ID (both nodes of an EasyDNS HA pair report the same one)",
+            "type": "string"
+          },
+          "manager_url": {
+            "description": "The owning EasyManager's URL, for the Open EasyManager link (absent unless EasyManager owns this node)",
             "type": "string"
           },
           "owned": {
@@ -11730,13 +11801,46 @@
           },
           "owner": {
             "$ref": "#/components/schemas/OwnerRecord",
-            "description": "The owning core (absent when standalone)"
+            "description": "The owner: an EasyOpen5GS core or an EasyManager (absent when standalone)"
           }
         },
         "required": [
           "owned",
           "areas",
           "instance_id"
+        ],
+        "type": "object"
+      },
+      "OwnerTransferInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerTransferInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The management address EasyManager reaches this node on (IP, or IP:port); absent: the address and port this request came in on",
+            "examples": [
+              "192.0.2.10"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "to_product": {
+            "description": "The product that takes over: easymanager",
+            "enum": [
+              "easymanager"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "to_product"
         ],
         "type": "object"
       },
@@ -12364,6 +12468,13 @@
               "$ref": "#/components/schemas/ErrorDetail"
             },
             "type": "array"
+          },
+          "manager_url": {
+            "description": "On managed_by_easymanager: the owning EasyManager's URL, where the setting is changed",
+            "examples": [
+              "https://192.0.2.5:8443"
+            ],
+            "type": "string"
           },
           "retry_after": {
             "description": "Seconds to wait before retrying (also sent as the Retry-After header)",
@@ -24755,7 +24866,7 @@
     },
     "/owner/release": {
       "post": {
-        "description": "200 with the released owner record. The owner record, the owner's service account and its tokens go; every setting stays (network, HA pair, appliances, zones) and EasyDNS runs standalone. 409 owner.managed for any other caller (in an emergency, root on the node runs easydnsctl owner release).",
+        "description": "200 with the released owner record. The owner record, the owner's service account and its tokens go; every setting stays (network, HA pair, appliances, zones). When EasyManager owns the node by a transfer from the core, the release hands the node back: the delegate (the core) becomes the owner again with the token it kept, so the cluster is never left unowned by surprise; otherwise EasyDNS runs standalone. 409 owner.managed for any other caller (in an emergency, root on the node runs easydnsctl owner release).",
         "operationId": "releaseOwner",
         "responses": {
           "200": {
@@ -24785,6 +24896,39 @@
         ],
         "x-owner-token": true,
         "x-permission": "system.read"
+      }
+    },
+    "/owner/role": {
+      "get": {
+        "description": "How the EasyOpen5GS core learns that EasyManager took over: role owner (the caller's token is the owner's), delegate (the caller is the previous owner, kept with the role core-delegate: it manages the DNS plan and the appliances and telecom DNS, and the network, high availability and handover are the manager's), none (anyone else on an owned node) or unowned. owner_product, owner_name and manager_url name the owner; manages and managed_by_owner list the owned areas the caller may and may not change. Any signed-in user or token.",
+        "operationId": "getOwnerRole",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the caller is on this node: owner, delegate or neither",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": ""
       }
     },
     "/owner/sso": {
@@ -24867,6 +25011,75 @@
           }
         },
         "summary": "The owner rotates its token (owner token only; the new one is shown once)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
+    "/owner/transfer": {
+      "delete": {
+        "description": "204: the transfer code stops working at once. 404 owner.no_code when there is none, 409 owner.managed for any other caller.",
+        "operationId": "revokeOwnerTransfer",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The owner withdraws its transfer code (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      },
+      "post": {
+        "description": "201 with a transfer code (valid one hour, one use, burnt after 5 wrong attempts; a new one replaces the open one) and its description, which carries the certificate fingerprint EasyManager pins. The caller stays the owner until EasyManager claims with the code (the standard claim, hello and claim, with the claimer's product easymanager). The claim makes EasyManager the owner, and turns the previous owner (the core) into a delegate: its service account keeps its token and gets the role core-delegate (DNS plan, appliances and telecom DNS; network, high availability and handover answer 409 managed_by_easymanager with manager_url). If EasyManager releases, ownership goes back to the delegate. 409 owner.managed for any other caller, 409 owner.transfer_unavailable when EasyManager already owns the node, 422 owner.address_needed.",
+        "operationId": "createOwnerTransfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerTransferInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNewCode"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The owner hands this node to EasyManager: a one-use claim code (owner token only)",
         "tags": [
           "owner"
         ],

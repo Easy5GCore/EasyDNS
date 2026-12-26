@@ -51,6 +51,12 @@ func (s *Service) saveOfferState(ctx context.Context, q queryer, o *ownerclaim.O
 }
 
 func (s *Service) putOffer(ctx context.Context, o *ownerclaim.Offer, createdBy string) error {
+	return s.putOfferFor(ctx, o, createdBy, "", "")
+}
+
+// putOfferFor stores the offer; transferTo and transferFrom are set for a
+// code the owner's transfer made.
+func (s *Service) putOfferFor(ctx context.Context, o *ownerclaim.Offer, createdBy, transferTo, transferFrom string) error {
 	sealed, err := s.o.Box.Seal(codeIdentity+":"+o.ID, o.Secret)
 	if err != nil {
 		return err
@@ -59,8 +65,8 @@ func (s *Service) putOffer(ctx context.Context, o *ownerclaim.Offer, createdBy s
 	if err != nil {
 		return err
 	}
-	_, err = s.o.DB.ExecContext(ctx, `REPLACE INTO owner_code (id, code_id, secret, address, fingerprint, created_at, expires_at, created_by, state)
-		VALUES (1,?,?,?,?,?,?,?,?)`, o.ID, sealed, o.Address, o.Fingerprint, o.Created, o.Expires, createdBy, string(b))
+	_, err = s.o.DB.ExecContext(ctx, `REPLACE INTO owner_code (id, code_id, secret, address, fingerprint, created_at, expires_at, created_by, state, transfer_to, transfer_from)
+		VALUES (1,?,?,?,?,?,?,?,?,?,?)`, o.ID, sealed, o.Address, o.Fingerprint, o.Created, o.Expires, createdBy, string(b), transferTo, transferFrom)
 	return err
 }
 
@@ -79,13 +85,23 @@ type queryer interface {
 }
 
 func (s *Service) loadRecord(ctx context.Context, q queryer) (*Record, error) {
+	return s.loadRecordFrom(ctx, q, "owner")
+}
+
+// loadDelegate is the previous owner after a transfer (nil: none).
+func (s *Service) loadDelegate(ctx context.Context, q queryer) (*Record, error) {
+	return s.loadRecordFrom(ctx, q, "owner_delegate")
+}
+
+// loadRecordFrom reads the row of table (owner or owner_delegate).
+func (s *Service) loadRecordFrom(ctx context.Context, q queryer, table string) (*Record, error) {
 	var (
 		r            Record
 		nodes, calls string
 	)
 	err := q.QueryRowContext(ctx, `SELECT o.instance_id, o.name, o.product, o.version, o.nodes, o.caller_addresses, o.account_id, u.username,
 		       o.token_prefix, o.claimed_at, o.claimed_from, o.updated_at
-		  FROM owner o JOIN users u ON u.id = o.account_id WHERE o.id = 1`).
+		  FROM `+table+` o JOIN users u ON u.id = o.account_id WHERE o.id = 1`).
 		Scan(&r.InstanceID, &r.Name, &r.Product, &r.Version, &nodes, &calls, &r.AccountID, &r.Account, &r.TokenPrefix, &r.ClaimedAt, &r.ClaimedFrom, &r.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -109,9 +125,13 @@ func (s *Service) loadRecord(ctx context.Context, q queryer) (*Record, error) {
 }
 
 func (s *Service) insertRecord(ctx context.Context, r *Record) error {
+	return insertRecordInto(ctx, s.o.DB, "owner", r)
+}
+
+func insertRecordInto(ctx context.Context, q queryer, table string, r *Record) error {
 	nodes, _ := json.Marshal(r.Nodes)
 	calls, _ := json.Marshal(r.CallerAddresses)
-	_, err := s.o.DB.ExecContext(ctx, `INSERT INTO owner (id, instance_id, name, product, version, nodes, caller_addresses, account_id, token_prefix,
+	_, err := q.ExecContext(ctx, `INSERT INTO `+table+` (id, instance_id, name, product, version, nodes, caller_addresses, account_id, token_prefix,
 		claimed_at, claimed_from, updated_at) VALUES (1,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.InstanceID, r.Name, r.Product, r.Version, string(nodes), string(calls), r.AccountID, r.TokenPrefix, r.ClaimedAt, r.ClaimedFrom, r.UpdatedAt)
 	return err
@@ -128,6 +148,22 @@ func (s *Service) updateRecord(ctx context.Context, r *Record) error {
 func (s *Service) deleteRecord(ctx context.Context) error {
 	_, err := s.o.DB.ExecContext(ctx, `DELETE FROM owner WHERE id = 1`)
 	return err
+}
+
+func (s *Service) deleteDelegate(ctx context.Context, q queryer) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM owner_delegate WHERE id = 1`)
+	return err
+}
+
+// loadTransfer is what the open code was made for: the product that may
+// claim it and the instance ID of the owner that made it (both empty: an
+// ordinary code for an unowned node).
+func (s *Service) loadTransfer(ctx context.Context, q queryer) (to, from string, err error) {
+	err = q.QueryRowContext(ctx, `SELECT transfer_to, transfer_from FROM owner_code WHERE id = 1`).Scan(&to, &from)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return to, from, err
 }
 
 func (s *Service) now() time.Time {

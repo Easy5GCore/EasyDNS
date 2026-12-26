@@ -2769,9 +2769,29 @@ export interface paths {
         put?: never;
         /**
          * The owner releases this node (owner token only)
-         * @description 200 with the released owner record. The owner record, the owner's service account and its tokens go; every setting stays (network, HA pair, appliances, zones) and EasyDNS runs standalone. 409 owner.managed for any other caller (in an emergency, root on the node runs easydnsctl owner release).
+         * @description 200 with the released owner record. The owner record, the owner's service account and its tokens go; every setting stays (network, HA pair, appliances, zones). When EasyManager owns the node by a transfer from the core, the release hands the node back: the delegate (the core) becomes the owner again with the token it kept, so the cluster is never left unowned by surprise; otherwise EasyDNS runs standalone. 409 owner.managed for any other caller (in an emergency, root on the node runs easydnsctl owner release).
          */
         post: operations["releaseOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller is on this node: owner, delegate or neither
+         * @description How the EasyOpen5GS core learns that EasyManager took over: role owner (the caller's token is the owner's), delegate (the caller is the previous owner, kept with the role core-delegate: it manages the DNS plan and the appliances and telecom DNS, and the network, high availability and handover are the manager's), none (anyone else on an owned node) or unowned. owner_product, owner_name and manager_url name the owner; manages and managed_by_owner list the owned areas the caller may and may not change. Any signed-in user or token.
+         */
+        get: operations["getOwnerRole"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2813,6 +2833,30 @@ export interface paths {
          */
         post: operations["rotateOwnerToken"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The owner hands this node to EasyManager: a one-use claim code (owner token only)
+         * @description 201 with a transfer code (valid one hour, one use, burnt after 5 wrong attempts; a new one replaces the open one) and its description, which carries the certificate fingerprint EasyManager pins. The caller stays the owner until EasyManager claims with the code (the standard claim, hello and claim, with the claimer's product easymanager). The claim makes EasyManager the owner, and turns the previous owner (the core) into a delegate: its service account keeps its token and gets the role core-delegate (DNS plan, appliances and telecom DNS; network, high availability and handover answer 409 managed_by_easymanager with manager_url). If EasyManager releases, ownership goes back to the delegate. 409 owner.managed for any other caller, 409 owner.transfer_unavailable when EasyManager already owns the node, 422 owner.address_needed.
+         */
+        post: operations["createOwnerTransfer"];
+        /**
+         * The owner withdraws its transfer code (owner token only)
+         * @description 204: the transfer code stops working at once. 404 owner.no_code when there is none, 409 owner.managed for any other caller.
+         */
+        delete: operations["revokeOwnerTransfer"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7811,6 +7855,8 @@ export interface components {
              * @enum {string}
              */
             state: "waiting" | "contacted" | "expired" | "burnt" | "used";
+            /** @description Set for a code made by POST /owner/transfer: the product that may claim it (easymanager) */
+            transfer_to?: string;
         };
         OwnerNewCode: {
             /**
@@ -7859,6 +7905,29 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             version: string;
+        };
+        OwnerRole: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerRole.json
+             */
+            readonly $schema?: string;
+            /** @description The owned areas only the owner changes and the caller does not (network, ha, handover for a delegate) */
+            managed_by_owner: string[];
+            /** @description The owning EasyManager's URL (absent unless EasyManager owns this node) */
+            manager_url?: string;
+            /** @description The owned areas the caller may change (owner: all; delegate: sources only; others: none) */
+            manages: string[];
+            owned: boolean;
+            owner_name?: string;
+            /** @description The owner's product: easyopen5gs or easymanager */
+            owner_product?: string;
+            /**
+             * @description owner: the caller's token is the owner's; delegate: it is the previous owner's, kept as a scoped delegate after EasyManager took ownership; none: another caller (a user or another token) on an owned node; unowned: this node has no owner
+             * @enum {string}
+             */
+            role: "owner" | "delegate" | "none" | "unowned";
         };
         OwnerRotateInBody: {
             /**
@@ -7938,11 +8007,33 @@ export interface components {
             areas: string[];
             /** @description The node's owner code, without its secret (absent: none made) */
             code?: components["schemas"]["OwnerCodeInfo"];
+            /** @description The EasyOpen5GS core that owned this node before EasyManager took it over: it keeps its token with the role core-delegate and manages the DNS plan only (absent: none) */
+            delegate?: components["schemas"]["OwnerRecord"];
             /** @description This EasyDNS's instance ID (both nodes of an EasyDNS HA pair report the same one) */
             instance_id: string;
+            /** @description The owning EasyManager's URL, for the Open EasyManager link (absent unless EasyManager owns this node) */
+            manager_url?: string;
             owned: boolean;
-            /** @description The owning core (absent when standalone) */
+            /** @description The owner: an EasyOpen5GS core or an EasyManager (absent when standalone) */
             owner?: components["schemas"]["OwnerRecord"];
+        };
+        OwnerTransferInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerTransferInBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The management address EasyManager reaches this node on (IP, or IP:port); absent: the address and port this request came in on
+             * @example 192.0.2.10
+             */
+            address?: string;
+            /**
+             * @description The product that takes over: easymanager
+             * @enum {string}
+             */
+            to_product: "easymanager";
         };
         OwnerUpdate: {
             /**
@@ -8188,6 +8279,11 @@ export interface components {
             detail?: string;
             /** @description Field-level details: location is a JSON path into the request (body.roles[0]) */
             errors?: components["schemas"]["ErrorDetail"][];
+            /**
+             * @description On managed_by_easymanager: the owning EasyManager's URL, where the setting is changed
+             * @example https://192.0.2.5:8443
+             */
+            manager_url?: string;
             /**
              * Format: int64
              * @description Seconds to wait before retrying (also sent as the Retry-After header)
@@ -15169,6 +15265,35 @@ export interface operations {
             };
         };
     };
+    getOwnerRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerRole"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     createOwnerSSO: {
         parameters: {
             query?: never;
@@ -15223,6 +15348,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OwnerRotated"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createOwnerTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerTransferInBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerNewCode"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revokeOwnerTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
