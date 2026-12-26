@@ -73,6 +73,15 @@ type Role struct {
 	Operations []Area `json:"operations" doc:"The operations (not configuration) the caller may do on an owned node: switchover (Make Active) for the owner and the delegate"`
 	// ManagedBy lists the owned areas the caller may not change.
 	ManagedBy []Area `json:"managed_by_owner" doc:"The owned areas only the owner changes and the caller does not (network, ha, handover for a delegate)"`
+	// TLS is this node's API key, with the staged next one: the channel on which the owner and the delegate learn a key change.
+	TLS *RoleTLS `json:"tls,omitempty" required:"false" doc:"This node's API key (spki) and, while a certificate is staged, the next one (next_spki): the owner and the delegate record it before POST /system/tls/activate; the owner then acknowledges it (POST /owner/pins/ack)"`
+}
+
+// RoleTLS is the node's API key as announced to its owner and delegate.
+type RoleTLS struct {
+	SPKI            string `json:"spki" doc:"SHA-256 of the node's API public key (survives the automatic renewals)"`
+	NextSPKI        string `json:"next_spki,omitempty" required:"false" doc:"The staged key, not served yet"`
+	NextFingerprint string `json:"next_fingerprint,omitempty" required:"false" doc:"SHA-256 of the staged leaf certificate"`
 }
 
 // RoleOf says what the principal is on this node.
