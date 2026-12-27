@@ -52,6 +52,24 @@ func (h *RoleHook) now() time.Time {
 	return time.Now()
 }
 
+// pendingError is a role that is not applied yet because the render that does
+// it is still to run or running (a role change in progress), not because it
+// failed: hanet logs it as a warning, not an error.
+type pendingError struct{ msg string }
+
+func (e *pendingError) Error() string { return e.msg }
+
+// Pending marks the error as transitional (see hanet.Pending).
+func (e *pendingError) Pending() bool { return true }
+
+// pending is a transitional error, or a plain one when the last render failed.
+func pending(msg, lastErr string) error {
+	if lastErr != "" {
+		return errors.New(msg + "; its last attempt failed: " + lastErr)
+	}
+	return &pendingError{msg}
+}
+
 // ApplyRole implements hanet.BindRole.
 func (h *RoleHook) ApplyRole(ctx context.Context, active bool) error {
 	r, ok, err := hapeer.ReadBindRole(h.path())
@@ -63,13 +81,9 @@ func (h *RoleHook) ApplyRole(ctx context.Context, active bool) error {
 		case ok && r.Role == dnsplan.NodeActive:
 			return nil
 		case ok && r.Role == dnsplan.NodeStandby:
-			msg := "named still serves the standby view; the API applies the active one after its restart (the job \"Serve as the active node of the pair\")"
-			if r.Error != "" {
-				msg += "; its last attempt failed: " + r.Error
-			}
-			return errors.New(msg)
+			return pending("named still serves the standby view; the API applies the active one after its restart (the job \"Serve as the active node of the pair\")", r.Error)
 		}
-		return errors.New("the view named serves is not recorded yet; the API's next DNS deployment (or its takeover after its restart) applies the active one")
+		return &pendingError{"the view named serves is not recorded yet; the API's next DNS deployment (or its takeover after its restart) applies the active one"}
 	}
 	if ok && r.Role == dnsplan.NodeStandby {
 		return nil
@@ -95,11 +109,11 @@ func (h *RoleHook) ApplyRole(ctx context.Context, active bool) error {
 			return fmt.Errorf("named does not serve the standby view yet, and starting the standby rendering failed: %w", err)
 		}
 	}
-	msg := "named does not serve the standby view yet: the standby rendering (easydns-ha-render.service) is pending"
-	if ok && r.Error != "" {
-		msg += "; its last attempt failed: " + r.Error
+	lastErr := ""
+	if ok {
+		lastErr = r.Error
 	}
-	return errors.New(msg)
+	return pending("named does not serve the standby view yet: the standby rendering (easydns-ha-render.service) is pending", lastErr)
 }
 
 // ServesStandby reports whether named serves this node's standby view

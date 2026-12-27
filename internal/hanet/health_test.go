@@ -258,3 +258,26 @@ func TestHealthReleaseGraceEnds(t *testing.T) {
 		t.Fatalf("no release: %+v", got)
 	}
 }
+
+type pendingRole struct{}
+
+func (pendingRole) Error() string { return "named does not serve the standby view yet" }
+func (pendingRole) Pending() bool { return true }
+
+// A role that is only pending (the render has not run yet) is logged as a
+// warning, a failure stays an error; both show in Health.
+func TestBindRolePendingIsAWarning(t *testing.T) {
+	h, n := newHost(t)
+	h.failBind = pendingRole{}
+	if err := n.Activate(t.Context(), promoted); err != nil {
+		t.Fatal(err)
+	}
+	logs := h.logs.String()
+	if !strings.Contains(logs, "level=WARN") || strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "named does not match the role yet") {
+		t.Fatalf("pending role logs:\n%s", logs)
+	}
+	got, _ := n.Health(t.Context(), ha.RoleActive, time.Minute)
+	if !strings.Contains(got.Detail, "named does not match the role") {
+		t.Fatalf("health: %+v", got)
+	}
+}

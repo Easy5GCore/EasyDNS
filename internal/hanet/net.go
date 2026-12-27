@@ -336,12 +336,24 @@ func (n *Net) applyBind(ctx context.Context, active, scan bool) error {
 	n.bindErr = msg
 	n.mu.Unlock()
 	switch {
+	case msg != "" && msg != prev && isPending(berr):
+		// A role change in progress: named serves the previous role's view
+		// until the render of the new one has run. Health shows it until it
+		// is done; a render that failed is still an error below.
+		n.log.Warn("ha network: named does not match the role yet (it keeps serving its current files until the render finishes)", "active", active, "pending", berr)
 	case msg != "" && msg != prev:
 		n.log.Error("ha network: named does not match the role (it keeps serving its current files)", "active", active, "err", berr)
 	case msg == "" && prev != "":
 		n.log.Info("ha network: named matches the role again", "active", active)
 	}
 	return nil
+}
+
+// isPending reports a transitional BindRole answer (the role is being
+// applied, nothing failed).
+func isPending(err error) bool {
+	var p interface{ Pending() bool }
+	return errors.As(err, &p) && p.Pending()
 }
 
 // bindError is the last BindRole failure, "" when it succeeded.
