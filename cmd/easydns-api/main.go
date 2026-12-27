@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/api"
@@ -316,6 +317,7 @@ func run(cfgPath string) error {
 	// An HA pair's API endpoints: this node's record, and the peer's read
 	// and verified every minute.
 	deps.OSNode = newOSNode(cfg, agent)
+	deps.Diag = newDiag(cfg, agent)
 	deps.Releases = newReleases(cfg, agent) // the release-push upgrade (/system/releases, /system/upgrade)
 	deps.Endpoints = api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent)
 	go deps.Endpoints.Peer.Run(ctx, log.Info)
@@ -674,6 +676,12 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 // jobs it queues.
 func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
 	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newDiag is the diagnostics' API side; the agent starts the jobs it queues. The API reads the
+// captures and bundles through its group, so the group id is not needed here.
+func newDiag(cfg appconfig.Config, agent *agentapi.Client) *diag.Manager {
+	return &diag.Manager{Cfg: relenv.Diag(cfg, -1), Kick: agent.DispatchHostjob}
 }
 
 // newOSNode is the OS settings' API side; the agent starts the jobs it queues.
