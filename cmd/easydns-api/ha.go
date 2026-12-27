@@ -144,7 +144,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 			stop()
 		}
 	}()
-	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { changed.Store(true); stop() })
 	errCh := serve(ctx, log, srv, lns, cfg, tlsStore)
 	select {
 	case <-ctx.Done():

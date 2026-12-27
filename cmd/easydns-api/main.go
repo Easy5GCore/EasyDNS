@@ -446,7 +446,7 @@ func run(cfgPath string) error {
 	if cfg.HTTP.Insecure {
 		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
 	}
-	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
+	watchListen(ctx, log, cfg, tlsStore, func() { modeChanged.Store(true); stop() })
 	errCh := serve(ctx, log, srv, lns, cfg, tlsStore)
 
 	select {
