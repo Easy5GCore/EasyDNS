@@ -66,6 +66,7 @@ var operationAuth = map[string]opAuth{
 	"forceHARelease":              {Permissions: []string{"ha.write"}},
 	"generateBackupAgeKey":        {Permissions: []string{"backup.full"}},
 	"getAccess":                   {Permissions: []string{"system.read"}},
+	"getActiveAlerts":             {Permissions: []string{"system.read"}},
 	"getBGPNeighborRoutes":        {Permissions: []string{"network.read"}},
 	"getBackupSchedule":           {Permissions: []string{"backup.full"}},
 	"getBackupSettings":           {Permissions: []string{"backup.full"}},
