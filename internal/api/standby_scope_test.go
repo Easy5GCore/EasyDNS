@@ -28,7 +28,7 @@ import (
 // and another service account's (account 9, also with every permission).
 type scopeVerifier struct {
 	fakeVerifier
-	rec     *owner.Record
+	rec *owner.Record
 }
 
 func (f *scopeVerifier) VerifyToken(_ context.Context, tok, _ string, _ auth.Permission) (*auth.Principal, error) {
@@ -129,6 +129,17 @@ func TestStandbyScopeServesItsOperations(t *testing.T) {
 	// Without acknowledge the operation's own validation still holds.
 	if w := r.do("POST", "/api/v1/system/reboot", `{"acknowledge":false}`, "edns_owner"); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("reboot without acknowledge: %d", w.Code)
+	}
+}
+
+func TestStandbyScopeServesActiveAlerts(t *testing.T) {
+	r := newScopeRig(t)
+	w := r.do("GET", "/api/v1/alerts/active", "", "edns_owner")
+	if w.Code != 200 || !strings.HasPrefix(strings.TrimSpace(w.Body.String()), "[") {
+		t.Fatalf("GET /alerts/active: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/alerts/active", "", "edns_other"); w.Code == 200 {
+		t.Errorf("another account's token read the alerts")
 	}
 }
 
