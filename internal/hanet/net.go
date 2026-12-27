@@ -389,7 +389,7 @@ func (n *Net) Standby(ctx context.Context, role ha.Role) error {
 		}
 		errs = append(errs, err)
 	}
-	moved, err := n.giveBack(ctx)
+	moved, err := n.giveBack(ctx, nil)
 	if errors.Is(err, ha.ErrAbandoned) {
 		return errors.Join(append(errs, err)...)
 	}
@@ -402,7 +402,18 @@ func (n *Net) Standby(ctx context.Context, role ha.Role) error {
 // on both nodes and goes on answering on the node's own loopback; the
 // standby reconcile that follows tells it the role (BindRole). The
 // controller makes the databases read-only after it.
-func (n *Net) Release(ctx context.Context) error {
+func (n *Net) Release(ctx context.Context) error { return n.ReleaseStaged(ctx, nil) }
+
+// ReleaseStaged is Release that calls held(ctx) once (when it is not nil),
+// after the services are stopped, the guard is on and the floating addresses
+// are off, and before the slow rest, the standby frr.conf and its reload.
+// The controller tells the peer at that point, so it can take the addresses
+// at once. Everything after held only makes this node hold less. A held
+// error aborts the release (frr.conf for the standby is then left to the
+// reconcile that follows). When a step before it failed (the addresses may still be
+// on), held is not called and the release fails: the peer must not be told
+// too early.
+func (n *Net) ReleaseStaged(ctx context.Context, held func(context.Context) error) error {
 	n.log.Info("ha network: releasing")
 	n.mu.Lock()
 	n.releasedAt = n.now()
@@ -414,7 +425,7 @@ func (n *Net) Release(ctx context.Context) error {
 		}
 		errs = append(errs, err)
 	}
-	moved, err := n.giveBack(ctx)
+	moved, err := n.giveBack(ctx, held)
 	errs = append(errs, err)
 	if moved && !errors.Is(err, ha.ErrAbandoned) {
 		// named lets go of the addresses at once (no BindRole: the
@@ -432,7 +443,7 @@ func (n *Net) Release(ctx context.Context) error {
 // giveBack is the end of every demotion: no marker, the standby role
 // recorded, no floating drop-ins (networkd takes the addresses off),
 // frr.conf for the standby. moved: a floating address was taken off.
-func (n *Net) giveBack(ctx context.Context) (moved bool, _ error) {
+func (n *Net) giveBack(ctx context.Context, held func(context.Context) error) (moved bool, _ error) {
 	var errs []error
 	do := func(what string, f func() error) bool {
 		err := step(ctx, what, f)
@@ -460,6 +471,11 @@ func (n *Net) giveBack(ctx context.Context) (moved bool, _ error) {
 	}
 	if !do("remove the floating addresses", func() (err error) { moved, err = n.writeDropins(ctx, nil); return err }) {
 		return moved, errors.Join(errs...)
+	}
+	if held != nil && len(errs) == 0 {
+		if herr := step(ctx, "tell the peer the service is released", func() error { return held(ctx) }); herr != nil {
+			return moved, errors.Join(append(errs, fmt.Errorf("released: %w", herr))...)
+		}
 	}
 	if rerr != nil {
 		errs = append(errs, fmt.Errorf("render the standby role: %w", rerr))
