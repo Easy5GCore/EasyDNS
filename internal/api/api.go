@@ -63,6 +63,9 @@ type Deps struct {
 	Logs    *logs.Service // central logging and log shipping
 	// DNS is the DNS plan provisioner (nil: the /dns operations answer 503).
 	DNS *deploy.Provisioner
+	// StandbyDNS builds, on first use, the provisioner of a standby node over
+	// the read-only replica (it only renders and reads; nothing writes).
+	StandbyDNS func(context.Context) (*deploy.Provisioner, error)
 	// CoreSites is the deployed DNS plan's history (site_versions; nil:
 	// the "dns" history is empty). DNSCoreSites(DNS) provides it.
 	CoreSites CoreSites

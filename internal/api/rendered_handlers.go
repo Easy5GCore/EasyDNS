@@ -64,6 +64,23 @@ func (s *Server) networkRendered(ctx context.Context) []deploy.PreviewFile {
 	return out
 }
 
+// renderedDNS is the provisioner that renders the plan in force: the node's
+// own, or on a standby the read-only one over the replica (Deps.StandbyDNS).
+func (s *Server) renderedDNS(ctx context.Context) (*deploy.Provisioner, error) {
+	if s.d.DNS != nil {
+		return s.d.DNS, nil
+	}
+	if s.standby && s.d.StandbyDNS != nil {
+		p, err := s.d.StandbyDNS(ctx)
+		if err != nil {
+			s.d.Log.Warn("standby provisioner", "err", err)
+			return nil, problem(http.StatusServiceUnavailable, "dns.unavailable", "the DNS provisioner is not running")
+		}
+		return p, nil
+	}
+	return nil, s.dnsReady()
+}
+
 func (s *Server) registerRendered() {
 	tags := []string{"config"}
 
@@ -80,10 +97,11 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
-			if err := s.dnsReady(); err != nil {
+			prov, err := s.renderedDNS(ctx)
+			if err != nil {
 				return nil, err
 			}
-			v, err := s.d.DNS.Rendered(ctx, !in.HashesOnly, s.networkRendered(ctx))
+			v, err := prov.Rendered(ctx, !in.HashesOnly, s.networkRendered(ctx))
 			if err != nil {
 				return nil, s.dnsErr(err)
 			}
@@ -100,10 +118,11 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
-			if err := s.dnsReady(); err != nil {
+			prov, err := s.renderedDNS(ctx)
+			if err != nil {
 				return nil, err
 			}
-			v, err := s.d.DNS.Rendered(ctx, true, s.networkRendered(ctx))
+			v, err := prov.Rendered(ctx, true, s.networkRendered(ctx))
 			if err != nil {
 				return nil, s.dnsErr(err)
 			}
@@ -137,8 +156,8 @@ func (s *Server) registerRendered() {
 					}
 				}
 			}
-			if s.d.DNS != nil {
-				if v, err := s.d.DNS.Rendered(ctx, false, s.networkRendered(ctx)); err == nil {
+			if prov, _ := s.renderedDNS(ctx); prov != nil {
+				if v, err := prov.Rendered(ctx, false, s.networkRendered(ctx)); err == nil {
 					for _, f := range v.Files {
 						if f.State == deploy.RenderedHandEdited || f.State == deploy.RenderedConflict {
 							o := ConfigOverride{Kind: "hand_edit", Target: f.Path, Files: []string{f.Path},

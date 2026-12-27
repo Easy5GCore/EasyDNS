@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,12 +21,24 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/api"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
+	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/catalog"
+	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/db"
+	"github.com/Easy5GCore/EasyDNS/internal/deploy"
+	"github.com/Easy5GCore/EasyDNS/internal/dnscatalog"
+	"github.com/Easy5GCore/EasyDNS/internal/dnsplan"
+	"github.com/Easy5GCore/EasyDNS/internal/hadns"
+	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
+	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/listenfollow"
+	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
+	"github.com/Easy5GCore/EasyDNS/internal/secretstore"
 	"github.com/Easy5GCore/EasyDNS/internal/tlsutil"
+	"github.com/Easy5GCore/EasyDNS/internal/ws"
 )
 
 // linkListeners are the API's listeners beside http.listen (which follows the
@@ -110,8 +123,9 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		return err
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent)})
+	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyDNS: sa.provisioner, TLS: tlsStore,
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),
@@ -162,6 +176,11 @@ type standbyAuth struct {
 	mu    sync.Mutex
 	check *auth.StandbyCheck
 	owner *owner.Service
+	db    *sql.DB
+	box   *secrets.Box
+	prov  *deploy.Provisioner
+	log   *slog.Logger
+	agent *agentapi.Client
 }
 
 func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
@@ -186,6 +205,7 @@ func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
 	// No long-lived connection on a standby: each check opens one and
 	// closes it when done.
 	database.SetMaxIdleConns(0)
+	a.db, a.box = database, box
 	a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
 	a.owner = owner.New(owner.Options{DB: database, Box: box})
 	return a.check, nil
@@ -216,4 +236,42 @@ func (a *standbyAuth) VerifyToken(ctx context.Context, token, ip string, perm au
 		return nil, err
 	}
 	return c.VerifyToken(ctx, token, ip, perm)
+}
+
+// provisioner is the standby's DNS provisioner over the read-only replica,
+// built on first use: it renders the plan in force for this node against the
+// live files (GET /config/rendered, /config/overrides) and writes nothing.
+func (a *standbyAuth) provisioner(ctx context.Context) (*deploy.Provisioner, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.prov != nil {
+		return a.prov, nil
+	}
+	bindCat, err := catalog.Default()
+	if err != nil {
+		return nil, fmt.Errorf("BIND option catalog: %w", err)
+	}
+	dnsCat, err := dnscatalog.New(bindCat)
+	if err != nil {
+		return nil, fmt.Errorf("BIND option catalog: %w", err)
+	}
+	auditLog := audit.New(a.db)
+	traced := jobs.Trace(a.agent)
+	store := secretstore.New(a.db, a.box)
+	hub := ws.NewHub(a.log)
+	runner := jobs.NewRunner(a.db, hub, a.log)
+	engine := configengine.New(a.db, traced, store, runner, auditLog, hub, a.log, configengine.DefaultComponents())
+	var prov *deploy.Provisioner
+	netSvc := network.NewService(a.db, a.agent, auditLog, netServices(a.cfg, &prov))
+	prov = deploy.New(deploy.Options{Store: deploy.NewSQLStore(a.db), Agent: traced, Engine: engine, Secrets: store, Jobs: runner,
+		Audit: auditLog, Firewall: netSvc, Catalog: dnsCat, Log: a.log, RoleFile: hapeer.RoleFile,
+		Node: func(context.Context) (dnsplan.Node, error) {
+			n, _, err := hadns.NodeFor(hadns.CurrentRole())
+			return n, err
+		}})
+	a.prov = prov
+	return prov, nil
 }
