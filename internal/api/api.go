@@ -85,7 +85,9 @@ type Deps struct {
 	Diag *diag.Manager
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
-	Log     *slog.Logger
+	// NodeExporterURL is the node exporter GET /metrics/node relays (empty: DefaultNodeExporter; tests set it).
+	NodeExporterURL string
+	Log             *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -312,6 +314,7 @@ func (s *Server) handler() http.Handler {
 		s.registerDNS()
 		s.registerSources()
 		s.registerObservability()
+		s.registerNodeMetrics()
 		s.registerBackup()
 		s.registerBackupSchedule()
 		s.registerServiceAccounts()
