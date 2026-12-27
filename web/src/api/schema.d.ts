@@ -1164,6 +1164,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an admin added on top of the rendering: Advanced drafts, hand edits, sysctl, extra FRR lines
+         * @description Read only. Each entry names the operations that create, change or delete it (the existing draft, review and deploy flow; nothing here bypasses it). Works on a standby with the owner token (open drafts are the active node's, so they are absent there). Needs config.read.
+         */
+        get: operations["listConfigOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/rendered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every file the plan in force renders, read only, against the live file
+         * @description Renders the plan in force (nothing is written) and sets each file against the live one: content (secrets masked), sha256 of both, and the state (in_sync, hand_edited, conflict, render_pending, missing, removed). It includes the files the configuration engine does not manage as components (zone files, TSIG keys by hash only, the host network, firewall, FRR, sysctl, hosts, resolved). Works on a standby with the owner token. Needs config.read.
+         */
+        get: operations["listRenderedFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/rendered/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One rendered file with its text and the live text
+         * @description 404 when the plan in force does not render that path. Works on a standby with the owner token. Needs config.read.
+         */
+        get: operations["getRenderedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/revisions/{id}": {
         parameters: {
             query?: never;
@@ -5829,6 +5889,24 @@ export interface components {
             /** @enum {string} */
             source: "gui" | "core_deploy" | "rollback" | "external" | "initial" | "upgrade";
         };
+        ConfigOverride: {
+            /** @description Operation ids that create, change or delete this override */
+            edit_via: string[];
+            files?: string[];
+            /**
+             * @description component_draft: an open Advanced-mode draft of a component; hand_edit: a live file edited by hand (a deployment keeps it); sysctl: the operator's kernel parameters; routing_advanced: the extra FRR lines of the network model
+             * @enum {string}
+             */
+            kind: "component_draft" | "hand_edit" | "sysctl" | "routing_advanced";
+            /** @description True: this node cannot change it through the API at all */
+            read_only: boolean;
+            read_only_why?: string;
+            /** @description A draft file was made against an older live file (rebase or discard) */
+            stale?: boolean;
+            summary: string;
+            /** @description The component, file or setting the override is on */
+            target: string;
+        };
         ConflictView: {
             held: boolean;
             /**
@@ -9832,6 +9910,65 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
+        };
+        RenderedFile: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RenderedFile.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The configuration-engine component the file belongs to (empty: a file the engine does not manage)
+             * @example dns
+             */
+            component?: string;
+            conflicts?: string[];
+            drift: boolean;
+            /**
+             * @description How an admin changes this file
+             * @enum {string}
+             */
+            edit: "component_draft" | "plan" | "read_only";
+            /**
+             * @description dns: a BIND file of the plan (named files, zone files, TSIG keys); network: a file of the host network (networkd, firewall, FRR, sysctl, hosts, resolved)
+             * @enum {string}
+             */
+            kind: "dns" | "network";
+            /** @example bind */
+            language: string;
+            /** @description The live file (secrets masked); absent with hashes_only, and for the TSIG keys file */
+            live?: string;
+            live_exists: boolean;
+            /** @description sha256 of the live file as masked here (empty: absent) */
+            live_sha256?: string;
+            notes?: string[];
+            /** @example /etc/bind/named.conf.options */
+            path: string;
+            /** @description The rendering (secrets masked); absent with hashes_only, and for the TSIG keys file */
+            rendered?: string;
+            /** @description sha256 of the rendering as masked here */
+            rendered_sha256: string;
+            /**
+             * Format: int64
+             * @description Bytes of the rendering
+             */
+            size: number;
+            /**
+             * @description The live file against the rendering
+             * @enum {string}
+             */
+            state: "in_sync" | "hand_edited" | "conflict" | "render_pending" | "missing" | "removed";
+        };
+        RenderedView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RenderedView.json
+             */
+            readonly $schema?: string;
+            deployed: boolean;
+            files: components["schemas"]["RenderedFile"][];
         };
         ResolveConflictRequest: {
             /**
@@ -13879,6 +14016,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenDraft"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listConfigOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigOverride"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listRenderedFiles: {
+        parameters: {
+            query?: {
+                /** @description Leave out the rendered and live texts: hashes and states only */
+                hashes_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getRenderedFile: {
+        parameters: {
+            query: {
+                /** @description Absolute path of a rendered file */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedFile"];
                 };
             };
             /** @description Error */
