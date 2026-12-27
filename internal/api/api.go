@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyDNS/internal/agentapi"
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
@@ -77,6 +78,8 @@ type Deps struct {
 	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
 	// answer 503).
 	OSNode *osnode.Manager
+	// Diag is the diagnostics toolbox (ping, traceroute, dig, capture, support bundle); nil: /diag answers 503.
+	Diag *diag.Manager
 	// Rotator rotates generated secrets the deployed plan uses (nil: none).
 	Rotator SecretRotator
 	Log     *slog.Logger
@@ -290,6 +293,7 @@ func (s *Server) handler() http.Handler {
 		s.registerOSUpdates()
 		s.registerHostReboot()
 		s.registerOSNode()
+		s.registerDiag()
 		s.registerReleases()
 		s.registerSecrets()
 		s.registerServices()

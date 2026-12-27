@@ -77,6 +77,13 @@ var standbyScopeOps = map[string]bool{
 	"confirmOSJob":      true,
 	"revertOSJob":       true,
 	"cancelOSJob":       true,
+	// Diagnostics: the tools, a capture and the support bundle (the owner token
+	// troubleshoots a standby too).
+	"getDiag": true, "runDiagPing": true, "runDiagTraceroute": true, "runDiagDig": true, "runDiagPort": true,
+	"runDiagDump": true, "runDiagSockets": true, "runDiagJournal": true, "startDiagCapture": true,
+	"listDiagJobs": true, "getDiagJob": true, "cancelDiagJob": true,
+	"downloadDiagCapture": true, "deleteDiagCapture": true,
+	"startSupportBundle": true, "downloadSupportBundle": true, "deleteSupportBundle": true,
 	// TLS: the certificate, a new one from the appliance CA, an uploaded one.
 	"getTLS":     true,
 	"issueTLS":   true,
@@ -161,6 +168,7 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		ns.registerOSUpdates()
 		ns.registerHostReboot()
 		ns.registerOSNode()
+		ns.registerDiag()
 		ns.registerReleases()
 		ns.registerServices()
 		ns.registerHost()

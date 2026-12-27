@@ -322,7 +322,7 @@ export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 # sqlite3: full backups copy Grafana's database with SQLite's online backup (ADR-0032).
 # wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
-HOST_PKGS=(mariadb-server chrony nftables iproute2 ca-certificates curl gnupg tcpdump software-properties-common sqlite3 wireguard-tools)
+HOST_PKGS=(mariadb-server chrony nftables iproute2 iputils-ping traceroute mtr-tiny dnsutils ca-certificates curl gnupg tcpdump software-properties-common sqlite3 wireguard-tools)
 
 # installed PKG: dpkg says it is installed.
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$'; }

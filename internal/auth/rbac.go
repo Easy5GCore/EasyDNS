@@ -45,6 +45,11 @@ const (
 	// (ADR-0032): they hold every secret, including the encryption key and
 	// the DNS keys (TSIG, DNSSEC). Admin only.
 	PermBackupFull Permission = "backup.full"
+	// PermDiagRun runs the node's diagnostic tools (ping, traceroute, dig, port checks,
+	// interface and socket dumps, journal reads, a packet capture) and builds and downloads
+	// the support bundle. A capture holds DNS traffic and a bundle holds the configuration,
+	// so it is admin and operator only.
+	PermDiagRun Permission = "diag.run"
 )
 
 // AllPermissions lists every permission with a description.
@@ -73,6 +78,7 @@ var AllPermissions = []struct {
 	{PermSourcesWrite, "Pair and unpair appliances, sync them now, rotate their link tokens and set their deploy policy"},
 	{PermHARead, "View the high-availability pair: role, status, settings, history and the pairing state"},
 	{PermHAWrite, "Pair this node, switch the pair over, set maintenance mode, re-seed the standby, force a release, dissolve or leave the pair"},
+	{PermDiagRun, "Run the diagnostic tools (ping, traceroute, dig, port check, packet capture, journal reads) and build and download the support bundle (a capture holds DNS traffic)"},
 	{PermBackupFull, "Create, download, schedule and restore full backups (they hold every secret: the encryption key, TSIG and DNSSEC keys)"},
 }
 
@@ -98,7 +104,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermConfigRead, PermConfigWrite,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead,
 			PermDNSRead, PermDNSWrite, PermDNSDeploy,
-			PermSourcesRead, PermSourcesWrite, PermHARead,
+			PermSourcesRead, PermSourcesWrite, PermHARead, PermDiagRun,
 		},
 	},
 	{

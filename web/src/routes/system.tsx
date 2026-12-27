@@ -8,6 +8,7 @@ import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { OSSettingsTab } from "@/components/system/OSSettings";
+import { DiagnosticsTab } from "@/components/system/DiagnosticsTab";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PageDrafts, useDraftSection } from "@/components/layout/PageDrafts";
@@ -422,8 +423,10 @@ export function SystemPage() {
   }, [moved, navigate]);
   // Backup & restore needs backup.full (admin only).
   const backups = can("backup.full");
+  // Diagnostics needs diag.run (admin and operator).
+  const diag = can("diag.run");
   const tab: Tab =
-    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups)
+    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups) && (search.tab !== "diag" || diag)
       ? search.tab
       : "host";
   const setTab = (t: Tab) =>
@@ -437,7 +440,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="Host settings EasyDNS owns besides the network and time: the hostname, storage, swap, kernel parameters and SSH access, the GUI's certificate, backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
+        description="Host settings EasyDNS owns besides the network and time: the hostname, storage, swap, kernel parameters and SSH access, the GUI's certificate, diagnostics (ping, traceroute, packet capture, support bundle), backups and restores, and the software versions. Time is set on the Chrony page, interfaces and routing on Network, services on Services."
         actions={
           <AuditHistoryButton
             title="System history"
@@ -456,6 +459,7 @@ export function SystemPage() {
             { value: "host", label: "Host" },
             { value: "os", label: "Operating system" },
             { value: "tls", label: "Certificate" },
+            ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
             ...(backups
               ? [{ value: "backup" as const, label: "Backup & restore" }]
               : []),
@@ -479,6 +483,7 @@ export function SystemPage() {
           <BackupTab />
         </PageDrafts>
       )}
+      {tab === "diag" && <DiagnosticsTab />}
       {tab === "about" && <AboutTab />}
     </Page>
   );
