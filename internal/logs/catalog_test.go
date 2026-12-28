@@ -19,7 +19,7 @@ func TestCatalog(t *testing.T) {
 	for _, f := range c.Functions {
 		ids = append(ids, f.ID)
 	}
-	want := []string{"dns", "time", "prometheus", "grafana", "network", "routing", "firewall", "easydns"}
+	want := []string{"dns", "time", "prometheus", "grafana", "network", "routing", "firewall", "easydns", "system"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("functions %v, want %v", ids, want)
 	}
@@ -30,7 +30,7 @@ func TestCatalog(t *testing.T) {
 	for unit, fn := range map[string]string{
 		"named.service": "dns", "prometheus-bind-exporter.service": "prometheus", "grafana-server.service": "grafana",
 		"chrony.service": "time", "systemd-networkd.service": "network", "easydns-net-guard.service": "easydns",
-		"frr.service": "routing", "sshd.service": "",
+		"frr.service": "routing", "sshd.service": "system",
 	} {
 		if got := c.FunctionOf(agentapi.LogEntry{Unit: unit}); got != fn {
 			t.Errorf("FunctionOf(%s) = %q, want %q", unit, got, fn)
@@ -40,22 +40,36 @@ func TestCatalog(t *testing.T) {
 		t.Errorf("kernel entry -> %q", got)
 	}
 
-	units, fw, err := c.Resolve([]string{"dns", "firewall"}, []string{"grafana-server.service"}, false)
+	units, fw, _, err := c.Resolve([]string{"dns", "firewall"}, []string{"grafana-server.service"}, false)
 	if err != nil || !fw || len(units) != 2 || !slices.Contains(units, "grafana-server.service") {
 		t.Errorf("resolve: %v %v %v", units, fw, err)
 	}
-	all, fw, _ := c.Resolve(nil, nil, true)
-	if !fw || !slices.Contains(all, "easydns-api.service") || !slices.Contains(all, "named.service") {
+	all, fw, everything, _ := c.Resolve(nil, nil, true)
+	if !fw || !everything || !slices.Contains(all, "easydns-api.service") || !slices.Contains(all, "named.service") {
 		t.Errorf("resolve all: %v %v", all, fw)
 	}
-	if _, fw, _ := c.Resolve(nil, nil, false); fw {
+	if _, fw, all, _ := c.Resolve(nil, nil, false); fw || all {
 		t.Error("the default live view includes firewall drops")
 	}
-	if _, _, err := c.Resolve([]string{"nope"}, nil, false); err == nil {
+	if _, _, _, err := c.Resolve([]string{"nope"}, nil, false); err == nil {
 		t.Error("unknown function accepted")
 	}
-	if _, _, err := c.Resolve(nil, []string{"sshd.service"}, false); err == nil {
+	if _, _, _, err := c.Resolve(nil, []string{"sshd.service"}, false); err == nil {
 		t.Error("foreign unit accepted")
+	}
+	// The system function is the whole journal: it claims what no other
+	// function does and makes the query read everything.
+	if got := c.FunctionOf(agentapi.LogEntry{Unit: "sshd.service"}); got != "system" {
+		t.Errorf("sshd -> %q, want system", got)
+	}
+	if got := c.FunctionOf(agentapi.LogEntry{}); got != "system" {
+		t.Errorf("non-firewall kernel line -> %q, want system", got)
+	}
+	if _, fw, all, err := c.Resolve([]string{"system"}, nil, false); err != nil || !fw || !all {
+		t.Errorf("resolve system: fw=%v all=%v err=%v", fw, all, err)
+	}
+	if fn, ok := c.Function("system"); !ok || !fn.All || len(fn.Units) != 0 {
+		t.Errorf("system function: %+v %v", fn, ok)
 	}
 }
 

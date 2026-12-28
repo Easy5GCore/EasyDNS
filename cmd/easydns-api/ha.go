@@ -33,6 +33,7 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/hapeer"
 	"github.com/Easy5GCore/EasyDNS/internal/jobs"
 	"github.com/Easy5GCore/EasyDNS/internal/listenfollow"
+	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/network"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 	"github.com/Easy5GCore/EasyDNS/internal/secrets"
@@ -105,6 +106,15 @@ func serve(ctx context.Context, log *slog.Logger, srv *http.Server, extra []net.
 	return errCh
 }
 
+// standbyLogs is the standby's logging service: it reads the node's journal
+// through the agent for the owner token (queryLogs, listLogFunctions) and
+// nothing else. The catalog comes from the static component list, and the
+// query paths never touch the database, secrets or audit log (all nil).
+func standbyLogs(agent *agentapi.Client, log *slog.Logger) *logs.Service {
+	comps := configengine.DefaultComponents()
+	return logs.NewService(nil, agent, nil, nil, func() []configengine.Component { return comps }, log)
+}
+
 // runStandby serves the standby node's API (see api.StandbyHandler): no
 // migrations, no role seeding, no long-lived database connection and no
 // background loop; only the UI, /healthz, the HA role and status, this
@@ -125,7 +135,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	sa := &standbyAuth{cfg: cfg, log: log, agent: agent}
 	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: sa, StandbyDNS: sa.provisioner, TLS: tlsStore,
-		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent)})
+		Endpoints: api.NewEndpoints(cfg.HTTP.Listen, tlsStore, ctl, agent), Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent), Diag: newDiag(cfg, agent), Logs: standbyLogs(agent, log)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),

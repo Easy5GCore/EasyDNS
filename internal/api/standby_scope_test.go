@@ -20,7 +20,9 @@ import (
 	"github.com/Easy5GCore/EasyDNS/internal/appconfig"
 	"github.com/Easy5GCore/EasyDNS/internal/audit"
 	"github.com/Easy5GCore/EasyDNS/internal/auth"
+	"github.com/Easy5GCore/EasyDNS/internal/configengine"
 	"github.com/Easy5GCore/EasyDNS/internal/haendpoint"
+	"github.com/Easy5GCore/EasyDNS/internal/logs"
 	"github.com/Easy5GCore/EasyDNS/internal/owner"
 )
 
@@ -63,6 +65,10 @@ func scopeAgent(t *testing.T, calls *[]string) *agentapi.Client {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/v1/logs":
+			// One entry of a unit outside the catalog, whose message is the query.
+			_ = json.NewEncoder(w).Encode(agentapi.LogStreamItem{E: &agentapi.LogEntry{Cursor: "s=1", Unit: "sshd.service", Priority: 6, Message: r.URL.RawQuery}})
+			_ = json.NewEncoder(w).Encode(agentapi.LogStreamItem{End: &agentapi.LogEnd{Cursor: "s=1", Scanned: 1, Matched: 1, Done: true}})
 		case "/v1/host":
 			_ = json.NewEncoder(w).Encode(agentapi.HostInfo{Hostname: "dns-b"})
 		case "/v1/host/reboot":
@@ -150,7 +156,7 @@ func TestStandbyScopeRefusesWhatIsOutside(t *testing.T) {
 	r := newScopeRig(t)
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/v1/users"}, {"GET", "/api/v1/config/components"}, {"POST", "/api/v1/dns/deploy"},
-		{"GET", "/api/v1/jobs"}, {"POST", "/api/v1/ha/maintenance"}, {"GET", "/api/v1/logs"}, {"GET", "/api/v1/nonsense"},
+		{"GET", "/api/v1/jobs"}, {"POST", "/api/v1/ha/maintenance"}, {"GET", "/api/v1/logs/export"}, {"GET", "/api/v1/logs/destinations"}, {"GET", "/api/v1/nonsense"},
 		{"DELETE", "/api/v1/system/time"},
 	} {
 		for _, tok := range []string{"edns_owner", "", "edns_other"} {
@@ -379,5 +385,28 @@ func TestStandbyScopeServesNodeMetrics(t *testing.T) {
 	stub.Close()
 	if w := r.do("GET", "/api/v1/metrics/node", "", "edns_owner"); w.Code != 503 {
 		t.Errorf("exporter down: %d %s", w.Code, w.Body)
+	}
+}
+
+// A standby serves the log read to the owner token, from the node's own
+// journal through the agent and without a database: EasyManager reads every
+// node's whole journal (fn=system) once a second.
+func TestStandbyScopeServesLogs(t *testing.T) {
+	r := newScopeRig(t, func(d *Deps) {
+		comps := configengine.DefaultComponents()
+		d.Logs = logs.NewService(nil, d.Agent, nil, nil, func() []configengine.Component { return comps }, d.Log)
+	})
+	w := r.do("GET", "/api/v1/logs?fn=system&after=s%3D0&limit=2000", "", "edns_owner")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"function":"system"`) || !strings.Contains(w.Body.String(), "all%3D1") && !strings.Contains(w.Body.String(), "all=1") {
+		t.Fatalf("queryLogs: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/logs/functions", "", "edns_owner"); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"system"`) {
+		t.Errorf("listLogFunctions: %d %s", w.Code, w.Body)
+	}
+	if w := r.do("GET", "/api/v1/logs?fn=system", "", "edns_other"); w.Code != 403 {
+		t.Errorf("another account's token: %d", w.Code)
+	}
+	if w := r.do("GET", "/api/v1/logs?fn=system", "", ""); w.Code != 401 {
+		t.Errorf("no token: %d", w.Code)
 	}
 }
