@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Fingerprint, KeyRound, MoreHorizontal, Plus, ShieldOff, Smartphone, Trash2, Users } from 'lucide-react'
@@ -6,8 +7,12 @@ import { api, errorMessage, unwrap, type Role, type User } from '@/lib/api'
 import { useMe } from '@/lib/auth'
 import { fmtRelative, fmtTime } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Switch, Table, Td, Th } from '@/components/ui'
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Spinner, Switch, Table, Td, Th } from '@/components/ui'
 import { HistoryButton } from '@/components/history/SettingsHistory'
+import { SectionLayout } from '@/components/layout/SectionLayout'
+import { pickSection } from '@/lib/sectionnav'
+import { withSections } from '@/lib/pagesections'
+import type { UsersTab } from '@/lib/routesearch'
 import { actorLabel } from '@/lib/labels'
 
 function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string[]; onChange: (v: string[]) => void }) {
@@ -245,7 +250,11 @@ function TokensPanel() {
 export function UsersPage() {
   const qc = useQueryClient()
   const { data: me } = useMe()
-  const [tab, setTab] = useState<'users' | 'roles' | 'tokens'>('users')
+  const search = useSearch({ strict: false }) as { tab?: UsersTab }
+  const navigate = useNavigate()
+  const sections = withSections<UsersTab>('/users')
+  const tab: UsersTab = pickSection(sections, search.tab, 'users') ?? 'users'
+  const setTab = (t: UsersTab) => void navigate({ to: '/users', search: t === 'users' ? {} : { tab: t }, replace: true })
   const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(api.GET('/users')) })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => unwrap(api.GET('/roles')) })
   const [edit, setEdit] = useState<{ user?: User } | undefined>()
@@ -284,6 +293,7 @@ export function UsersPage() {
   })
 
   return (
+    <SectionLayout id="users" title="Users" sections={sections} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<Users className="size-4.5" />}
@@ -304,18 +314,6 @@ export function UsersPage() {
           </>
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'users', label: 'Users' },
-            { value: 'roles', label: 'Roles' },
-            { value: 'tokens', label: 'API tokens' },
-          ]}
-        />
-      </div>
-
       {tab === 'users' && (
         <Card>
           <ErrorBox error={users.error} className="m-4" />
@@ -460,6 +458,7 @@ export function UsersPage() {
         The account and its sessions and API tokens are removed. Audit records keep the username.
       </Confirm>
     </Page>
+    </SectionLayout>
   )
 }
 

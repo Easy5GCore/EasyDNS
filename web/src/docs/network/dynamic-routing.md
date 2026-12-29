@@ -6,7 +6,7 @@ routes: [/network]
 tags: [OSPF, OSPFv3, BGP, FRR, BFD, transit, advertise, import, guard, max-prefix, ASN, router ID, HMAC, MD5, drift, vtysh, frr.conf, easydnsctl, service address, L3]
 ---
 
-Dynamic routing lets the EasyDNS host take part in your network's routing: it **announces** its own addresses (typically each service address as a `/32` on a dummy interface) to your routers, and **learns** routes from them, typically a default route and the subnets of your sites. It is set up on the **Dynamic routing** tab of the [Network page](/network?tab=routing). For static routes and default gateways, see [Routing](/docs/network/routing).
+Dynamic routing lets the EasyDNS host take part in your network's routing: it **announces** its own addresses (typically each service address as a `/32` on a dummy interface) to your routers, and **learns** routes from them, typically a default route and the subnets of your sites. It is set up on the **Dynamic routing** section of the [Network page](/network?tab=routing). For static routes and default gateways, see [Routing](/docs/network/routing).
 
 ## Concepts
 
@@ -30,7 +30,7 @@ EasyDNS takes part in routing as a **host**: it announces only its own addresses
 
 ## How EasyDNS does it
 
-EasyDNS runs **FRRouting** (FRR, from the Ubuntu archive). The installer puts it on the host and leaves it stopped; it starts when you set up routing and stops when you turn routing off. EasyDNS writes all of FRR's configuration (`/etc/frr/frr.conf` and `/etc/frr/daemons`) from the settings on the tab, and starts only the daemons it needs: `zebra` and `staticd`, plus `ospfd`, `ospf6d`, `bgpd` and `bfdd` as configured.
+EasyDNS runs **FRRouting** (FRR, from the Ubuntu archive). The installer puts it on the host and leaves it stopped; it starts when you set up routing and stops when you turn routing off. EasyDNS writes all of FRR's configuration (`/etc/frr/frr.conf` and `/etc/frr/daemons`) from the settings on the section, and starts only the daemons it needs: `zebra` and `staticd`, plus `ospfd`, `ospf6d`, `bgpd` and `bfdd` as configured.
 
 ### One change, one review, one rollback
 
@@ -57,7 +57,7 @@ Loopback, link-local and multicast prefixes and the default route can't be annou
 
 By default EasyDNS accepts **everything** the neighbours send, except what the always-on **import guard** rejects:
 
-- routes to the management sources (Firewall tab) and to your own browser's address at the time of the change, and every route that covers them, down to a `/1`;
+- routes to the management sources (Firewall section) and to your own browser's address at the time of the change, and every route that covers them, down to a `/1`;
 - this host's connected subnets and its own announced prefixes, and every route that covers them;
 - loopback, link-local, multicast, `0.0.0.0/8` and their IPv6 equivalents.
 
@@ -92,11 +92,11 @@ It never fixes drift by itself. The banner shows the difference and offers two w
 
 ## The setup wizard
 
-**Set up dynamic routing** opens a wizard with four steps and a review. Every value can be changed later on the tab.
+**Set up dynamic routing** opens a wizard with four steps and a review. Every value can be changed later in the section.
 
 ### 1. Transit link
 
-The interface that faces the router: an ethernet, bond or VLAN interface with a static IPv4 address (DHCP isn't allowed on a transit link). Add a VLAN on the Interfaces tab first if you need one; a dedicated transit VLAN with a `/30` or `/31` is the usual choice. The wizard shows the interface's address, whether it is a point-to-point or shared segment, and its MTU (OSPF needs the same MTU on both ends). On a `/30` or `/31` it suggests the neighbour's address and a point-to-point link.
+The interface that faces the router: an ethernet, bond or VLAN interface with a static IPv4 address (DHCP isn't allowed on a transit link). Add a VLAN on the Interfaces section first if you need one; a dedicated transit VLAN with a `/30` or `/31` is the usual choice. The wizard shows the interface's address, whether it is a point-to-point or shared segment, and its MTU (OSPF needs the same MTU on both ends). On a `/30` or `/31` it suggests the neighbour's address and a point-to-point link.
 
 > [!WARNING]
 > If the interface carries your management session (it holds the default gateway or the address you are connected to), the wizard says so. It is allowed: learned routes can never replace the path to the management sources, and a mistake is reverted at the deadline. A separate transit link or VLAN is still recommended.
@@ -142,7 +142,7 @@ The step lists what the guard always rejects, in plain words, and has **Also nev
 
 A one-line summary of the setup and anything still missing. **Review and apply** opens the normal network review.
 
-## After setup: the tab
+## After setup: the section
 
 | Card | What it shows |
 |---|---|
@@ -186,7 +186,7 @@ FRR lines EasyDNS has no setting for (for example a route-map or a BGP neighbour
 
 A router at `192.0.2.1` on VLAN 40, area `0.0.0.10`, with HMAC-SHA-256 key ID 1. The service address `198.51.100.53/32` is on a dummy interface.
 
-1. Interfaces tab: add VLAN 40 with `192.0.2.2/30`, and a dummy interface with `198.51.100.53/32`; apply and keep.
+1. Interfaces section: add VLAN 40 with `192.0.2.2/30`, and a dummy interface with `198.51.100.53/32`; apply and keep.
 2. Dynamic routing, **Set up dynamic routing**. Transit link: the VLAN. The wizard suggests point-to-point.
 3. Routing: OSPF on, area `0.0.0.10`, HMAC-SHA-256, key ID 1, **Generate** a key and set the same on the router.
 4. Advertise: tick `198.51.100.53/32`, over OSPF.
@@ -234,7 +234,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 - **Announce `/32` service addresses on a dummy interface**, so the services stay reachable over any transit that is up.
 - **Turn on BFD** when there are two paths, so failover takes under a second.
 - **Watch the Received view** after the first apply: filtered routes show what the guard or the policy rejected, and why.
-- **Don't edit `frr.conf` or use `vtysh` to configure.** Use the tab or the Advanced snippet; drift is shown, never kept silently.
+- **Don't edit `frr.conf` or use `vtysh` to configure.** Use the section or the Advanced snippet; drift is shown, never kept silently.
 
 ## Common mistakes
 

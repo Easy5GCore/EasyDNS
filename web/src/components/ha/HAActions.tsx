@@ -262,7 +262,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
           }
         />
         <div className="px-4 py-3 text-[13px] text-fg-muted">
-          Power the failed node off first. On the fresh node, open its Pairing tab and make a join code; then continue on this node's Pairing tab. This node keeps
+          Power the failed node off first. On the fresh node, open its Pairing section and make a join code; then continue on this node's Pairing section. This node keeps
           serving throughout; the failed node's own address goes unanswered until the replacement serves it.
         </div>
       </Card>
@@ -387,7 +387,7 @@ export function HAActions({ status, pair, maintenanceReason, onReplace }: { stat
         <p>
           Node {(s.node || "?").toUpperCase()} becomes a single node and keeps serving; the web UI restarts during the redeploy. Node {(s.peer.node || "?").toUpperCase()} must stay off until it
           leaves the pair (Leave the pair on its standby page, or {PRODUCT.agent} ha leave there): it still holds a copy of the DNS configuration and would
-          answer on its own address. To have a pair again, make it anew from the Pairing tab.
+          answer on its own address. To have a pair again, make it anew from the Pairing section.
         </p>
         <Field label={`Type "${DISSOLVE_PHRASE}" to confirm`}>
           <Input value={dTyped} onChange={(e) => setDTyped(e.target.value)} autoComplete="off" />

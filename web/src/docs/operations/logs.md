@@ -25,7 +25,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 > [!NOTE]
 > BIND logs what its `logging` statement sends to syslog. Ubuntu's default logs start-up, zone loading, transfers and errors, not every query. Query logging (`querylog`, or a `queries` category) on a busy server floods the journal: turn it on only for as long as you need it, on the [DNS (BIND)](/config/dns) page.
 
-## The Live log tab
+## The Live log section
 
 | Control | What it does |
 |---|---|
@@ -37,9 +37,9 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 | **Pause / Resume** | Freezes the live view without losing lines |
 | **Download** | As JSON lines (`.jsonl`) or syslog-style text; 100,000 entries by default, up to 1,000,000. Every download is recorded in the audit log (`logs.export`) |
 
-The live view starts with the last 100 lines and streams new ones over a WebSocket. The **Logs** icon on the [Services](/services) page and the **Logs** links on [Health](/health) open this tab filtered to one unit.
+The live view starts with the last 100 lines and streams new ones over a WebSocket. The **Logs** icon on the [Services](/services) page and the **Logs** links on [Health](/health) open this section filtered to one unit.
 
-## The Shipping tab
+## The Shipping section
 
 Log shipping copies the central log to remote servers in batches over SFTP. Each destination has its own SSH key. **History** shows every change to the destinations, and any earlier set can be put back.
 

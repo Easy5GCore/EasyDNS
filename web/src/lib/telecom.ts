@@ -98,7 +98,7 @@ export const WAITING_TERMS: Record<TelecomWaiting["reason"], ToneTerm> = {
   conflicts: {
     label: "held by conflicts",
     tone: "err",
-    help: "Conflicts in the draft hold every deployment until they are resolved (Conflicts tab).",
+    help: "Conflicts in the draft hold every deployment until they are resolved (Conflicts section).",
   },
   deploy_failed: {
     label: "deployment failed",
@@ -120,7 +120,7 @@ export const SET_STATUS_TERMS: Record<GeneratedSet["status"], ToneTerm> = {
   conflict: {
     label: "conflict",
     tone: "err",
-    help: "Another origin wants other data at the same name and type: it isn't served until the conflict is resolved (Conflicts tab).",
+    help: "Another origin wants other data at the same name and type: it isn't served until the conflict is resolved (Conflicts section).",
   },
   covered: { label: "covered", tone: "neutral", help: "An identical set an administrator typed in already serves it." },
 };
@@ -487,7 +487,7 @@ export function changeSummary(changes: readonly ZoneDiff[] | undefined): string 
 /** approveBlocked says why a held change can't be approved yet ("" = it can). */
 export function approveBlocked(h: Pick<HeldChange, "reason" | "conflicts">, canDeploy: boolean): string {
   if (!canDeploy) return "Approving deploys the change: it needs the dns.deploy permission.";
-  if (h.conflicts > 0) return `Resolve its ${h.conflicts === 1 ? "conflict" : `${h.conflicts} conflicts`} first (Conflicts tab).`;
+  if (h.conflicts > 0) return `Resolve its ${h.conflicts === 1 ? "conflict" : `${h.conflicts} conflicts`} first (Conflicts section).`;
   return "";
 }
 

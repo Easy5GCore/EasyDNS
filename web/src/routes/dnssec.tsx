@@ -1,16 +1,19 @@
 // The DNSSEC page: the draft's signing policies (dnssec-policy blocks),
 // BIND's built-in ones, and which zones each signs. Zones pick their
-// policy on their own DNSSEC tab; this page defines the policies.
+// policy on their own DNSSEC section; this page defines the policies.
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BookLock, Boxes, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
+import { BookLock, LockKeyhole, Plus } from "lucide-react";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, Card, CardHeader, Dialog, Empty, ErrorBox, Field, Input, PageHeader, Segmented, Spinner, Table, Td, Th } from "@/components/ui";
+import { Button, Callout, Card, CardHeader, Dialog, Empty, ErrorBox, Field, Input, PageHeader, Spinner, Table, Td, Th } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useDnsDraft } from "@/components/dns/useDnsDraft";
 import { DnsActionBar, DraftProblems, SaveError } from "@/components/dns/DnsActionBar";
-import { Explained, TabLabel } from "@/components/dns/parts";
+import { Explained } from "@/components/dns/parts";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { withSections } from "@/lib/pagesections";
 import { PolicyCard } from "@/components/dns/dnssec/PolicyCard";
 import { BuiltinPolicies } from "@/components/dns/dnssec/BuiltinPolicies";
 import { ValueChoice } from "@/components/dns/server/common";
@@ -25,7 +28,9 @@ export function DnssecPage() {
   const d = useDnsDraft();
   const search = useSearch({ strict: false }) as { tab?: Tab };
   const navigate = useNavigate();
-  const tab: Tab = search.tab ?? "policies";
+  const policyCount = d.work?.dnssec_policies?.length ?? 0;
+  const sections = withSections<Tab>("/dnssec", { policies: { badge: d.work ? policyCount : undefined } });
+  const tab: Tab = pickSection(sections, search.tab, "policies") ?? "policies";
   const setTab = (t: Tab) => void navigate({ to: "/dnssec", search: t === "policies" ? {} : { tab: t }, replace: true, ignoreBlocker: true });
   const [adding, setAdding] = useState(false);
 
@@ -33,27 +38,31 @@ export function DnssecPage() {
     <PageHeader
       icon={<LockKeyhole className="size-4.5" />}
       title="DNSSEC"
-      description="Signing policies: which keys BIND makes and rolls for a zone, how it proves names don't exist, and how long signatures last. A zone is signed by choosing a policy on its DNSSEC tab; BIND keeps the keys (never shown) in its key directory. Changes go to the DNS draft; nothing is live until you deploy."
+      description="Signing policies: which keys BIND makes and rolls for a zone, how it proves names don't exist, and how long signatures last. A zone is signed by choosing a policy on its DNSSEC section; BIND keeps the keys (never shown) in its key directory. Changes go to the DNS draft; nothing is live until you deploy."
       actions={<HistoryButton kind="dns" />}
     />
   );
   if (!d.access.read) {
     return (
-      <Page>
-        {header}
-        <Callout tone="warn" title="No access">
-          DNSSEC needs the dns.read permission.
-        </Callout>
-      </Page>
+      <SectionLayout id="dnssec" title="DNSSEC" sections={sections} current={tab} onSelect={setTab}>
+        <Page>
+          {header}
+          <Callout tone="warn" title="No access">
+            DNSSEC needs the dns.read permission.
+          </Callout>
+        </Page>
+      </SectionLayout>
     );
   }
   if (!d.work || !d.state) {
     return (
-      <Page>
-        {header}
-        <ErrorBox error={d.st.error} />
-        {!d.st.error && <Spinner />}
-      </Page>
+      <SectionLayout id="dnssec" title="DNSSEC" sections={sections} current={tab} onSelect={setTab}>
+        <Page>
+          {header}
+          <ErrorBox error={d.st.error} />
+          {!d.st.error && <Spinner />}
+        </Page>
+      </SectionLayout>
     );
   }
 
@@ -64,21 +73,11 @@ export function DnssecPage() {
   const policies = plan.dnssec_policies ?? [];
 
   return (
+    <SectionLayout id="dnssec" title="DNSSEC" sections={sections} current={tab} onSelect={setTab}>
     <Page>
       {header}
       <SaveError d={d} className="mb-4" />
       <DraftProblems plan={plan} problems={mine} dirty={d.dirty} className="mb-4" />
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "policies", label: <TabLabel icon={<BookLock />} text={`Policies (${policies.length})`} /> },
-            { value: "builtin", label: <TabLabel icon={<Boxes />} text="Built-in policies" /> },
-            { value: "zones", label: <TabLabel icon={<ShieldCheck />} text="Zones" /> },
-          ]}
-        />
-      </div>
       <SystemTabStack>
         {tab === "policies" && (
           <>
@@ -133,6 +132,7 @@ export function DnssecPage() {
       )}
       <DnsActionBar d={d} what="DNSSEC" />
     </Page>
+    </SectionLayout>
   );
 }
 
@@ -143,7 +143,7 @@ function SignedZones({ plan }: { plan: Plan }) {
     <Card>
       <CardHeader
         title="Zones and their policies"
-        description="Primary and secondary zones can be signed; choose or change a zone's policy on its DNSSEC tab."
+        description="Primary and secondary zones can be signed; choose or change a zone's policy on its DNSSEC section."
       />
       <Table>
         <thead>
@@ -180,7 +180,7 @@ function SignedZones({ plan }: { plan: Plan }) {
                 <Td>{pol ? <Explained term={VALUE_TERMS.inline_signing[z.dnssec?.inline_signing ?? ""]} raw={z.dnssec?.inline_signing ?? ""} /> : null}</Td>
                 <Td className="text-right">
                   <Link to="/zones/$zone" params={{ zone: z.name }} search={{ tab: "dnssec" }} className="text-[12px] text-accent hover:underline">
-                    DNSSEC tab
+                    DNSSEC section
                   </Link>
                 </Td>
               </tr>
@@ -226,7 +226,7 @@ function AddPolicy({ plan, onClose, onAdd }: { plan: Plan; onClose: () => void; 
       }
     >
       <div className="space-y-4">
-        <Field label="Name" error={touched ? problem : ""} hint="Zones name it on their DNSSEC tab, e.g. ecdsa-csk.">
+        <Field label="Name" error={touched ? problem : ""} hint="Zones name it on their DNSSEC section, e.g. ecdsa-csk.">
           <Input className="mono" value={name} autoFocus onChange={(e) => setName(e.target.value.trim())} placeholder="ecdsa-csk" />
         </Field>
         <div>

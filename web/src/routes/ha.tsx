@@ -6,10 +6,13 @@ import { Layers, Link2, UserPlus } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import type { HAStatusLike } from "@/lib/ha";
 import { api, unwrap } from "@/lib/api";
-import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, unfinishedTakeOut, type HATab, type PairStateLike } from "@/lib/hapage";
+import { ACTION_TEXT, haTabs, maintenanceReason, unfinishedTakeOut, type HATab, type PairStateLike } from "@/lib/hapage";
 import type { AuditEntry, AuditGroup } from "@/lib/systemhistory";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, Card, CardHeader, Confirm, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Button, Callout, Card, CardHeader, Confirm, PageHeader, Spinner } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { withSections } from "@/lib/pagesections";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
@@ -150,8 +153,9 @@ export function HAPage() {
   const navigate = useNavigate();
   const role = useHARole();
   const paired = role.data?.paired === true;
-  const tabs = haTabs(paired);
-  const tab: HATab = search.tab && tabs.includes(search.tab) ? search.tab : "overview";
+  const shownTabs = haTabs(paired);
+  const sections = withSections<HATab>("/ha").map((s) => ({ ...s, hidden: !shownTabs.includes(s.id) }));
+  const tab: HATab = pickSection(sections, search.tab, "overview") ?? "overview";
   const [pairMode, setPairMode] = useState<"make" | "join" | undefined>();
   const setTab = (t: HATab) => void navigate({ to: "/ha", search: t === "overview" ? {} : { tab: t }, replace: true });
   const status = useHAStatus();
@@ -160,6 +164,7 @@ export function HAPage() {
   const s = status.data?.paired ? (status.data.status as unknown as HAStatusLike) : null;
   const pair = (status.data?.pair ?? null) as PairStateLike | null;
   return (
+    <SectionLayout id="ha" title="High availability" sections={sections} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Layers className="size-4.5" />}
@@ -181,9 +186,6 @@ export function HAPage() {
         <Spinner />
       ) : (
         <>
-          <div className="mb-4 flex justify-center">
-            <Segmented value={tab} onChange={setTab} options={tabs.map((t) => ({ value: t, label: HA_TAB_LABELS[t] }))} />
-          </div>
           {tab === "overview" &&
             (!paired ? (
               <SingleNode
@@ -206,5 +208,6 @@ export function HAPage() {
         </>
       )}
     </Page>
+    </SectionLayout>
   );
 }

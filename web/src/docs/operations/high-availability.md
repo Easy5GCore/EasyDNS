@@ -98,7 +98,7 @@ address in every case.
 that is not active shows the standby page instead. History (top right) lists the audit log's HA
 actions.
 
-| Tab | Shows or does |
+| Section | Shows or does |
 |---|---|
 | Overview | A picture of the upstream router, both nodes (ns1, ns2, their own /32), the floating addresses on the node that announces them, the pair link, heartbeat, replication and pair deploy; the degraded banner; the Pair deploy card (version in force, the standby's last render, its zones and serials); both nodes side by side; whether the standby can take over now and why not; the OSPF reading; heartbeats; replication; the last role change; the alerts with what they mean. Refreshed every 2 s. |
 | Settings | Both nodes' identity (read-only); the upstream router; transit BFD; heartbeat paths (UDP 7843) and the pair link (WireGuard, UDP 51844); alert delivery; the controller's fixed timers; the files HA writes. **Review & apply** shows the dry run first. |

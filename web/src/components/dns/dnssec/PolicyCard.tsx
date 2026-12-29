@@ -86,14 +86,14 @@ export function PolicyCard({
               ))}
             </span>
           ) : (
-            "No zone uses it yet: choose it on a zone's DNSSEC tab."
+            "No zone uses it yet: choose it on a zone's DNSSEC section."
           )
         }
         actions={
           <Tip
             content={
               zones.length
-                ? `Signs ${zones.join(", ")}: give ${zones.length === 1 ? "that zone" : "those zones"} another policy first (zone DNSSEC tab). A zone can't point at a policy that no longer exists.`
+                ? `Signs ${zones.join(", ")}: give ${zones.length === 1 ? "that zone" : "those zones"} another policy first (zone DNSSEC section). A zone can't point at a policy that no longer exists.`
                 : "Remove the policy from the draft"
             }
           >

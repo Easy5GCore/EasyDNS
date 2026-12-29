@@ -239,7 +239,7 @@ function JoinPanel({ p }: { p: HAPairing }) {
               </div>
               <div className="mono mt-1 text-xl font-semibold tracking-wider break-all sm:text-2xl">{formatCode(shown)}</div>
               <div className="mt-1 text-[12px] text-fg-muted">
-                Expires in <span className="mono">{countdown(o!.expires, now)}</span>. Shown once: enter it on the other node's Pairing tab
+                Expires in <span className="mono">{countdown(o!.expires, now)}</span>. Shown once: enter it on the other node's Pairing section
               </div>
               <div className="mt-2 flex justify-center">
                 <CopyButton text={formatCode(shown)} label="the code" />
@@ -285,7 +285,7 @@ function JoinPanel({ p }: { p: HAPairing }) {
           />
           <div className="px-4 py-3">
             <ProgressSteps progress={p.join} />
-            {p.join.state === "failed" && <p className="mt-2 text-[13px] text-fg-muted">Resume it from the other node's Pairing tab (Retry): the join runs again from where it stopped.</p>}
+            {p.join.state === "failed" && <p className="mt-2 text-[13px] text-fg-muted">Resume it from the other node's Pairing section (Retry): the join runs again from where it stopped.</p>}
           </div>
         </Card>
       )}

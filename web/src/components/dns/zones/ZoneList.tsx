@@ -102,7 +102,7 @@ export function ZoneList({
           {policy ? (
             <Explained term={POLICY_TERMS[policy] ?? { label: policy, help: `The plan's DNSSEC policy ${policy}.` }} raw={policy} tone={policy === "none" ? "neutral" : "ok"} />
           ) : (
-            <Explained term={{ label: "unsigned", help: "No DNSSEC policy: the zone is served unsigned (DNSSEC tab of the zone)." }} raw="unsigned" badge={false} className="text-fg-subtle" />
+            <Explained term={{ label: "unsigned", help: "No DNSSEC policy: the zone is served unsigned (DNSSEC section of the zone)." }} raw="unsigned" badge={false} className="text-fg-subtle" />
           )}
         </Td>
         <Td className="text-[12.5px]">

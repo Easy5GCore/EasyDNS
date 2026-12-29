@@ -2,17 +2,19 @@
 // review with BIND's checks and Deploy (Review), the deployment as it runs
 // (Deploy, ?job=), and what named serves now (Status). History, top right,
 // lists every deployed version and rolls back to one. Every DNS page's
-// Review & deploy saves its draft and lands on the Review tab. Held
+// Review & deploy saves its draft and lands on the Review section. Held
 // telecom changes and the conflicts that hold deployment wait here too
 // (TelecomWaitingCard), with Approve.
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, FileDiff, ListChecks, Play, Rocket } from "lucide-react";
+import { Rocket, Play } from "lucide-react";
 import type { DeploymentTab } from "@/lib/routesearch";
 import { STATE_TERMS } from "@/lib/dnsreview";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Button, Callout, ErrorBox, PageActionBar, PageHeader, Spinner } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
-import { TabLabel } from "@/components/dns/parts";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { withSections } from "@/lib/pagesections";
 import { useDnsAccess, useDnsPlan, useDnsStatus } from "@/components/dns/useDnsDraft";
 import { Review } from "@/components/dns/review/Review";
 import { DeployStep } from "@/components/dns/review/DeployStep";
@@ -21,12 +23,6 @@ import { StatusPanel } from "@/components/dns/review/Status";
 import { TermBadge } from "@/components/dns/review/parts";
 import { TelecomWaitingCard } from "@/components/telecom/DeploymentsCard";
 
-const tabs: { value: DeploymentTab; label: React.ReactNode }[] = [
-  { value: "pending", label: <TabLabel icon={<ListChecks />} text="Pending changes" /> },
-  { value: "review", label: <TabLabel icon={<FileDiff />} text="Review" /> },
-  { value: "deploy", label: <TabLabel icon={<Play />} text="Deploy" /> },
-  { value: "status", label: <TabLabel icon={<Activity />} text="Status" /> },
-];
 
 export function DeploymentsPage() {
   const search = useSearch({ strict: false }) as { tab?: DeploymentTab; job?: number };
@@ -34,16 +30,18 @@ export function DeploymentsPage() {
   const access = useDnsAccess();
   const st = useDnsPlan(access.read);
   const status = useDnsStatus(access.read);
-  const tab = search.tab ?? "pending";
+  const sections = withSections<DeploymentTab>("/deployments");
+  const tab = pickSection(sections, search.tab, "pending") ?? "pending";
   const state = st.data?.state;
   const running = status.data?.running || undefined;
   const go = (t: DeploymentTab, job?: number) =>
-    void navigate({ to: "/deployments", search: job ? { tab: t, job } : { tab: t }, replace: t === tab && !job });
+    void navigate({ to: "/deployments", search: { ...(t === "pending" ? {} : { tab: t }), ...(job ? { job } : {}) }, replace: t === tab && !job });
   // The deployment the Deploy tab follows: the one in the URL, else the
   // one running, else the last one.
   const follow = search.job ?? running ?? status.data?.last_deploy?.job_id;
 
   return (
+    <SectionLayout id="deployments" title="Deployments" sections={sections} current={tab} onSelect={(t) => go(t, t === "deploy" ? search.job : undefined)}>
     <Page>
       <PageHeader
         icon={<Rocket className="size-4.5" />}
@@ -62,10 +60,6 @@ export function DeploymentsPage() {
       )}
 
       {access.read && <TelecomWaitingCard onJob={(j) => go("deploy", j)} />}
-
-      <div className="mb-4 flex justify-center">
-        <Segmented<DeploymentTab> value={tab} onChange={(t) => go(t, t === "deploy" ? search.job : undefined)} options={tabs} />
-      </div>
 
       {access.read && (
         <>
@@ -110,5 +104,6 @@ export function DeploymentsPage() {
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }

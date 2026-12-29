@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { generateKey, isEBGP, presetLabel } from "@/lib/routing";
 import { Badge, Button, Callout, Field, Input, Select, Spinner, Switch, Textarea } from "@/components/ui";
 
-// The wizard's step components, reused by the tab's edit dialogs (plan
+// The wizard's step components, reused by the section's edit dialogs (plan
 // §9.4): each edits one part of the routing settings in place.
 
 export type Routing = Schemas["NetworkRouting"];
@@ -202,7 +202,7 @@ export function TransitFields({
     <div className="space-y-4">
       <Field
         label="Transit interface"
-        hint="An ethernet, bond or VLAN interface with a static IPv4 address, facing the router. A dedicated VLAN is best; add one on the Interfaces tab first if you need it."
+        hint="An ethernet, bond or VLAN interface with a static IPv4 address, facing the router. A dedicated VLAN is best; add one on the Interfaces section first if you need it."
       >
         {all.isLoading ? (
           <Spinner />

@@ -26,6 +26,7 @@ import {
   validateServerSearch,
   validateSystemSearch,
   validateTelecomSearch,
+  validateUsersSearch,
   validateZoneSearch,
 } from "@/lib/routesearch";
 import { RestorePage } from "@/components/backup/RestoreProgress";
@@ -259,7 +260,12 @@ export function makeRouter(qc: QueryClient) {
       route("/jobs", () => <JobsPage />),
       route("/jobs/$id", () => <JobPage />),
       route("/audit", () => <AuditPage />),
-      route("/users", () => <UsersPage />),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/users",
+        component: () => <UsersPage />,
+        validateSearch: validateUsersSearch,
+      }),
       route("/service-accounts", () => <ServiceAccountsPage />),
       route("/profile", () => <ProfilePage />),
       route("/secrets", () => <SecretsPage />),

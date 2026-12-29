@@ -6,7 +6,7 @@ routes: [/deployments]
 tags: [deploy, deployment, review, preview, draft, pending changes, named-checkconf, named-checkzone, staged copy, rndc reload, rndc reconfig, serial, diff, keys.conf, hand edits, merge, conflict, overwrite, expect, stale, verify, restore, last known-good, status, zonestatus, history, rollback, version, dns.read, dns.write, dns.deploy]
 ---
 
-**Deployments** (under DNS in the sidebar) is where every DNS change goes live. The Zones, DNS server and DNSSEC pages and the setup wizard only edit the DNS draft; their **Review & deploy** saves it and opens this page's Review tab. Here you see exactly what deploying writes and reloads, BIND checks it, and a job installs it, verifies that named serves it, and puts the previous files back if it doesn't.
+**Deployments** (under DNS in the sidebar) is where every DNS change goes live. The Zones, DNS server and DNSSEC pages and the setup wizard only edit the DNS draft; their **Review & deploy** saves it and opens this page's Review section. Here you see exactly what deploying writes and reloads, BIND checks it, and a job installs it, verifies that named serves it, and puts the previous files back if it doesn't.
 
 ## How a change reaches BIND
 
@@ -42,7 +42,7 @@ There is **one DNS draft, shared by every page and every user**. Each page works
 
 ## The page
 
-Four tabs, in the address as `/deployments?tab=pending|review|deploy|status`; **History** at the top right; and a bottom bar with the draft's state and **Review & deploy**. While a deployment runs, a note on every tab links to it.
+Four sections, in the address as `/deployments?tab=pending|review|deploy|status`; **History** at the top right; and a bottom bar with the draft's state and **Review & deploy**. While a deployment runs, a note on every section links to it.
 
 ## Pending changes
 
@@ -56,7 +56,7 @@ What the saved draft changes compared with the plan in force, by part of the pla
 - **Views** and **DNSSEC policies**;
 - **Deployments**: the last deployment and the last known-good one, with their job.
 
-**Review** goes on to the next tab.
+**Review** goes on to the next section.
 
 ## Review
 
@@ -130,7 +130,7 @@ Nothing is overwritten unless you choose it, and only conflicting files offer **
 
 ## Deploy
 
-The job of the deployment, live: its status and progress, **Job N: full log**, the steps, and the live log. The tab follows `?job=`, else the running deployment, else the last one.
+The job of the deployment, live: its status and progress, **Job N: full log**, the steps, and the live log. The section follows `?job=`, else the running deployment, else the last one.
 
 | Step | What it does |
 |---|---|
@@ -171,7 +171,7 @@ The **DNS server** card on the [Overview](/) and [Health](/health) summarises th
 
 ## History and rollback
 
-**History**, at the top right of every DNS page, opens **History: DNS configuration**: one version per verified deployment or rollback, newest first. Each has its number, its source (**DNS deploy** or **Rollback**), **current** on the newest, the time, who, and a summary ("3 zones (…); 2 listeners, recursion off; 1 TSIG keys"). EasyDNS keeps the newest 100 versions. A zone's own History tab shows what each version changed in that zone.
+**History**, at the top right of every DNS page, opens **History: DNS configuration**: one version per verified deployment or rollback, newest first. Each has its number, its source (**DNS deploy** or **Rollback**), **current** on the newest, the time, who, and a summary ("3 zones (…); 2 listeners, recursion off; 1 TSIG keys"). EasyDNS keeps the newest 100 versions. A zone's own History section shows what each version changed in that zone.
 
 Pick a version to see its job and compare it: **What it changed** (with the version before it) or **Compared with now** (with the plan in force). TSIG secret references show as «redacted»; versions hold no secrets.
 

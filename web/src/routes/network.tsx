@@ -14,10 +14,11 @@ import { actorLabel, routeOrigin } from "@/lib/labels";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { isChangeMine, markChangeMine } from "@/lib/history";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { withSections } from "@/lib/pagesections";
 import {
   networkSearch,
   networkTab,
-  networkTabs,
   type NetworkTab,
 } from "@/lib/networktabs";
 import {
@@ -197,6 +198,7 @@ export function NetworkPage() {
   );
 
   return (
+    <SectionLayout id="network" title="Network" sections={withSections<NetworkTab>("/network")} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         title="Network"
@@ -320,13 +322,6 @@ export function NetworkPage() {
 
 
 
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={networkTabs.map((t) => ({ value: t.key, label: t.label }))}
-        />
-      </div>
 
 
       {tab === "interfaces" && (
@@ -484,6 +479,7 @@ export function NetworkPage() {
         />
       )}
     </Page>
+    </SectionLayout>
   );
 }
 

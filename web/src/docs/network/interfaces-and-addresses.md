@@ -46,7 +46,7 @@ EasyDNS keeps the desired network in its database and writes it as **systemd-net
 
 On a fresh install the host's network was set up by netplan (and perhaps cloud-init). The Network page then shows **EasyDNS doesn't manage this host's network yet**, with the settings it read from netplan or from the running interfaces. Review them and apply: EasyDNS writes equivalent networkd files, moves the netplan files aside, and stops cloud-init from changing the network. This first change uses the full confirm-or-revert flow, so if anything was lost in the translation you simply don't confirm, and the old configuration comes back.
 
-## The Interfaces tab
+## The Interfaces section
 
 Each managed interface is a card with its kind, state and live traffic rates, its addresses (with what uses each one and, with dynamic routing, the protocols that announce it) and its routes. Physical ports EasyDNS doesn't configure appear under **Other network ports**; choose to manage one to give it addresses or use it in a bond, bridge or VLAN. Edits are collected and applied together when you choose **Review and apply**.
 
@@ -85,7 +85,7 @@ Each managed interface is a card with its kind, state and live traffic rates, it
 | **DNS servers** | Name servers the host itself uses, learned for this link | One per line |
 | **Search domains** | Search domains for this link | One per line. Prefix with `~` (`~example.net`) to route that domain's lookups to this link's servers without adding it to the search list |
 
-**DNS servers** and **Search domains** configure the host's own resolver (systemd-resolved), which EasyDNS and the operating system use for their own lookups. They are not the DNS service EasyDNS provides to clients. The **DNS** tab lists them per interface under **Upstream DNS**, with **Edit**.
+**DNS servers** and **Search domains** configure the host's own resolver (systemd-resolved), which EasyDNS and the operating system use for their own lookups. They are not the DNS service EasyDNS provides to clients. The **DNS** section lists them per interface under **Upstream DNS**, with **Edit**.
 
 ## Best practices
 

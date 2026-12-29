@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLiveQuery } from "@/lib/live";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock, Globe, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, Plus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative } from "@/lib/utils";
@@ -23,7 +23,6 @@ import {
   Field,
   Input,
   PageActionBar,
-  Segmented,
   Spinner,
   Switch,
   Textarea,
@@ -34,26 +33,6 @@ type TimeSettings = Schemas["TimeSettings"];
 type HostTime = Schemas["HostTime"];
 type HostSettingsResult = Schemas["HostSettingsResult"];
 type Server = TimeSettings["servers"][number];
-
-/** The two views of the Chrony page: this panel, or its files. */
-export type ChronyView = "time" | "files";
-
-/** ChronyViewSwitch is the Chrony page's centred Time | Configuration
- * files strip. */
-export function ChronyViewSwitch({ value, onChange }: { value: ChronyView; onChange: (v: ChronyView) => void }) {
-  return (
-    <div className="flex justify-center border-b border-line px-4 py-2">
-      <Segmented<ChronyView>
-        value={value}
-        onChange={onChange}
-        options={[
-          { value: "time", label: <><Clock className="size-3.5" /> Time</> },
-          { value: "files", label: <><Globe className="size-3.5" /> Configuration files</> },
-        ]}
-      />
-    </div>
-  );
-}
 
 export function fmtOffset(s?: number) {
   if (s === undefined) return "—";
