@@ -9,7 +9,7 @@ export function OptionsTab({ plan, set, ro, problems }: TabProps) {
     <>
       <Section
         title="Options block"
-        description="Every option of named.conf.options: rate limits, cache sizes, timeouts, response policy and the rest. The options the other tabs set link to them."
+        description="Every option of named.conf.options: rate limits, cache sizes, timeouts, response policy and the rest. The options the other sections set link to them."
         flush
       >
         <OptionsEditor

@@ -102,6 +102,14 @@ export function validateDnssecSearch(s: Record<string, unknown>): { tab?: Dnssec
   return typeof s.tab === 'string' && (DNSSEC_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as DnssecTab } : {}
 }
 
+export const USERS_TABS = ['users', 'roles', 'tokens'] as const
+export type UsersTab = (typeof USERS_TABS)[number]
+
+/** validateUsersSearch keeps the Users page's section (/users?tab=roles). */
+export function validateUsersSearch(s: Record<string, unknown>): { tab?: UsersTab } {
+  return typeof s.tab === 'string' && (USERS_TABS as readonly string[]).includes(s.tab) ? { tab: s.tab as UsersTab } : {}
+}
+
 /* ---------- Integrations ---------- */
 
 export const TELECOM_TABS = ['records', 'conflicts', 'held', 'overrides'] as const

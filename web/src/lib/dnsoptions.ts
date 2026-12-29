@@ -28,7 +28,7 @@ export const SCOPE_WORDS: Record<OptionScope, string> = {
 
 /** Where an option the plan's structured fields own is edited. */
 export interface OwnedPlace {
-  /** The tab or field, in words ("Listeners"). */
+  /** The section or field, in words ("Listeners"). */
   label: string;
   /** The page that edits it; none = this block's own fields above. */
   to?: "/server" | "/dnssec" | "/zones";
@@ -83,8 +83,8 @@ export const ZONE_OWNED: Record<string, OwnedPlace> = {
   "allow-update": here("the zone's allow-update (Settings)"),
   notify: here("the zone's notify (Settings)"),
   "also-notify": here("the zone's also-notify (Settings)"),
-  "dnssec-policy": here("the zone's DNSSEC tab"),
-  "inline-signing": here("the zone's DNSSEC tab"),
+  "dnssec-policy": here("the zone's DNSSEC section"),
+  "inline-signing": here("the zone's DNSSEC section"),
   "in-view": here("the zone's views (Settings)"),
   "key-directory": fixed("EasyDNS (the DNSSEC key directory)"),
 };

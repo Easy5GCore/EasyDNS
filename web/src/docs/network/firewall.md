@@ -19,7 +19,7 @@ The firewall expresses this with **address sets** (who a kind of peer is) and **
 - **Its own table.** The rules live in an nftables table of their own, `inet easydns`, loaded by `easydns-firewall.service` from `/etc/easydns/firewall.nft`. EasyDNS never flushes the whole ruleset, so other software's nftables tables keep working.
 - **Priority.** The input chain runs just before the standard filter priority. A drop in it is final. An accept is not final across tables, so other tables still apply their own rules.
 - **Base rules**, always: established and related traffic, loopback, invalid packets dropped, the ICMP and ICMPv6 messages IPv4 and IPv6 need to work (including IPv6 neighbour discovery), and DHCP client replies.
-- **Service rules**, generated from the addresses and ports EasyDNS's services listen on, and shown read-only on the Firewall tab with their service, protocol, ports, address and allowed sources. Today they are SSH and the web UI, both from the management sources. Loopback-only services get no rule; loopback traffic is always allowed and can't come from outside.
+- **Service rules**, generated from the addresses and ports EasyDNS's services listen on, and shown read-only on the Firewall section with their service, protocol, ports, address and allowed sources. Today they are SSH and the web UI, both from the management sources. Loopback-only services get no rule; loopback traffic is always allowed and can't come from outside.
 - **Routing rules**, generated from the [dynamic routing](/docs/network/dynamic-routing) settings when routing is on: OSPF (IP protocol 89) on the transit interfaces, BGP (TCP 179) from the configured neighbours only, and BFD (UDP 3784 and 3785, and 4784 for multihop neighbours) from the neighbours. Everyone else is dropped on those ports, in scoped mode too. Turning routing off removes them.
 - **Applied like any network change.** Firewall edits go through the same review, apply and confirm-or-revert flow, so a rule that blocks your own browser is undone automatically (see [Changes and rollback](/docs/network/changes-and-rollback)).
 
@@ -27,7 +27,7 @@ The firewall expresses this with **address sets** (who a kind of peer is) and **
 
 ## Firewall settings
 
-Network page, [Firewall tab](/network?tab=firewall). While EasyDNS doesn't manage the firewall, the tab says so and offers **Manage the firewall**, which starts from the defaults below.
+Network page, [Firewall section](/network?tab=firewall). While EasyDNS doesn't manage the firewall, the section says so and offers **Manage the firewall**, which starts from the defaults below.
 
 ### Mode
 

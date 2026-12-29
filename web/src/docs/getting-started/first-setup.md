@@ -50,7 +50,7 @@ You can skip it and build the configuration on the DNS pages instead: [Zones](/z
 
 - **[Overview](/)**: the host's load, memory, disk, uptime and time sync, the services and their states, and the latest jobs and configuration changes.
 - **[Health](/health)**: what needs a look: failed or stopped services, the database or the agent not answering, the clock not synchronised.
-- **[System](/system)**: the host name, OS updates and reboots, the software versions, the web interface's certificate and backups. Download the appliance CA from its **Certificate** tab and trust it on your computer, so the browser stops warning.
+- **[System](/system)**: the host name, OS updates and reboots, the software versions, the web interface's certificate and backups. Download the appliance CA from its **Certificate** section and trust it on your computer, so the browser stops warning.
 - **[Chrony](/config/chrony)**: the clock, the time zone and the time servers the host follows.
 - **[Network](/network)**: the host's interfaces, addresses, firewall and dynamic routing.
 

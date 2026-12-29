@@ -9,7 +9,11 @@
         { "path": "/health", "label": "Health", "icon": "HeartPulse", "permission": "services.read", "scope": "node" },
         { "path": "/lookup", "label": "Lookup", "icon": "Search", "permission": "dns.read", "scope": "node" },
         { "path": "/dashboards", "label": "Dashboards", "icon": "LineChart", "permission": "services.read", "scope": "node" },
-        { "path": "/logs", "label": "Logs", "icon": "ScrollText", "permission": "logs.read", "scope": "node" },
+        { "path": "/logs", "label": "Logs", "icon": "ScrollText", "permission": "logs.read", "scope": "node",
+          "sections": [
+            { "id": "live", "label": "Live log" },
+            { "id": "shipping", "label": "Shipping" }
+          ] },
         { "path": "/jobs", "label": "Jobs", "icon": "ListChecks", "permission": "jobs.read", "scope": "pair" }
       ]
     },
@@ -18,10 +22,36 @@
       "title": "DNS",
       "items": [
         { "path": "/zones", "label": "Zones", "icon": "Globe", "permission": "dns.read", "scope": "pair" },
-        { "path": "/telecom", "label": "Telecom DNS", "icon": "RadioTower", "permission": "sources.read", "scope": "pair" },
-        { "path": "/server", "label": "DNS server", "icon": "ServerCog", "permission": "dns.read", "scope": "pair" },
-        { "path": "/dnssec", "label": "DNSSEC", "icon": "LockKeyhole", "permission": "dns.read", "scope": "pair" },
-        { "path": "/deployments", "label": "Deployments", "icon": "Rocket", "permission": "dns.read", "scope": "pair" }
+        { "path": "/telecom", "label": "Telecom DNS", "icon": "RadioTower", "permission": "sources.read", "scope": "pair",
+          "sections": [
+            { "id": "records", "label": "Records" },
+            { "id": "conflicts", "label": "Conflicts" },
+            { "id": "held", "label": "Held changes" },
+            { "id": "overrides", "label": "Overrides & notes" }
+          ] },
+        { "path": "/server", "label": "DNS server", "icon": "ServerCog", "permission": "dns.read", "scope": "pair",
+          "sections": [
+            { "id": "listeners", "label": "Listeners" },
+            { "id": "recursion", "label": "Recursion & forwarders" },
+            { "id": "access", "label": "Access (ACLs)" },
+            { "id": "tsig", "label": "TSIG keys" },
+            { "id": "views", "label": "Views" },
+            { "id": "logging", "label": "Logging" },
+            { "id": "options", "label": "All options" }
+          ] },
+        { "path": "/dnssec", "label": "DNSSEC", "icon": "LockKeyhole", "permission": "dns.read", "scope": "pair",
+          "sections": [
+            { "id": "policies", "label": "Policies" },
+            { "id": "builtin", "label": "Built-in policies" },
+            { "id": "zones", "label": "Zones" }
+          ] },
+        { "path": "/deployments", "label": "Deployments", "icon": "Rocket", "permission": "dns.read", "scope": "pair",
+          "sections": [
+            { "id": "pending", "label": "Pending changes" },
+            { "id": "review", "label": "Review" },
+            { "id": "deploy", "label": "Deploy" },
+            { "id": "status", "label": "Status" }
+          ] }
       ]
     },
     {
@@ -35,17 +65,44 @@
       "id": "system",
       "title": "System",
       "items": [
-        { "path": "/network", "label": "Network", "icon": "Network", "permission": "network.read", "scope": "node" },
+        { "path": "/network", "label": "Network", "icon": "Network", "permission": "network.read", "scope": "node",
+          "sections": [
+            { "id": "interfaces", "label": "Interfaces" },
+            { "id": "routes", "label": "Routes" },
+            { "id": "routing", "label": "Dynamic routing" },
+            { "id": "dns", "label": "DNS" },
+            { "id": "firewall", "label": "Firewall" }
+          ] },
         { "path": "/services", "label": "Services", "icon": "Server", "permission": "services.read", "scope": "node" },
-        { "path": "/system", "label": "System", "icon": "Settings2", "permission": "system.read", "scope": "node" },
-        { "path": "/ha", "label": "High availability", "icon": "Layers", "permission": "ha.read", "scope": "pair" }
+        { "path": "/system", "label": "System", "icon": "Settings2", "permission": "system.read", "scope": "node",
+          "sections": [
+            { "id": "host", "label": "Host" },
+            { "id": "os", "label": "Operating system" },
+            { "id": "tls", "label": "Certificate" },
+            { "id": "diag", "label": "Diagnostics", "permission": "diag.run" },
+            { "id": "backup", "label": "Backup & restore", "permission": "backup.full" },
+            { "id": "about", "label": "About" }
+          ] },
+        { "path": "/ha", "label": "High availability", "icon": "Layers", "permission": "ha.read", "scope": "pair",
+          "sections": [
+            { "id": "overview", "label": "Overview" },
+            { "id": "settings", "label": "Settings" },
+            { "id": "actions", "label": "Actions" },
+            { "id": "pairing", "label": "Pairing" },
+            { "id": "history", "label": "History" }
+          ] }
       ]
     },
     {
       "id": "admin",
       "title": "Administration",
       "items": [
-        { "path": "/users", "label": "Users", "icon": "UserRound", "permission": "users.manage", "scope": "pair" },
+        { "path": "/users", "label": "Users", "icon": "UserRound", "permission": "users.manage", "scope": "pair",
+          "sections": [
+            { "id": "users", "label": "Users" },
+            { "id": "roles", "label": "Roles" },
+            { "id": "tokens", "label": "API tokens" }
+          ] },
         { "path": "/service-accounts", "label": "Service accounts", "icon": "Bot", "permission": "users.manage", "scope": "pair" },
         { "path": "/secrets", "label": "Secrets", "icon": "KeyRound", "permission": "config.read", "scope": "pair" },
         { "path": "/audit", "label": "Audit log", "icon": "ShieldCheck", "permission": "audit.read", "scope": "pair" }

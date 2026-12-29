@@ -8,7 +8,7 @@ tags: [server, named.conf.options, listen-on, listener, HA pair, node loopback, 
 
 **DNS server** (under DNS in the sidebar) holds BIND's server-wide settings: where it listens and what it answers there, whether it resolves for clients, who may query and transfer, the TSIG keys, the views, logging, and every other option of `named.conf.options`. Like every DNS page it edits the DNS draft: nothing changes in BIND until you [deploy](/docs/dns/deployments-and-rollback).
 
-The tabs are in the address (`/server?tab=listeners|recursion|access|tsig|views|logging|options`). **History** at the top right lists the DNS plan's versions, and the bottom bar has **Discard**, **Save draft** and **Review & deploy** (see [The draft](/docs/dns/deployments-and-rollback#the-draft)). Problems of the saved draft about server settings or views show in a callout above the tabs, each with a **Fix in DNS server: …** link, and under the field they concern; they appear once the draft is saved. Without `dns.write` everything is read-only.
+The sections are in the address (`/server?tab=listeners|recursion|access|tsig|views|logging|options`). **History** at the top right lists the DNS plan's versions, and the bottom bar has **Discard**, **Save draft** and **Review & deploy** (see [The draft](/docs/dns/deployments-and-rollback#the-draft)). Problems of the saved draft about server settings or views show in a callout above the sections, each with a **Fix in DNS server: …** link, and under the field they concern; they appear once the draft is saved. Without `dns.write` everything is read-only.
 
 ## How EasyDNS writes it
 
@@ -52,7 +52,7 @@ The fresh plan listens on `127.0.0.1` and `::1`, port 53, role Both: the host's 
 
 ### HA pair: node roles and name servers
 
-In an HA pair one plan serves both nodes and each node renders it for itself. Two settings on this tab say what belongs to which node. A standalone server needs neither: it refuses **Node a**, **Node b** and **Node loopback** listeners and name servers. When a pair is dissolved, the node that stays converts the plan in force for itself before it redeploys: the **Node loopback** listener moves to its own loopback address, the other node's listeners go, the name servers list goes (this node's name servers stay in the zones' NS sets with an address record at its loopback; the other node's leave them), and the history records it as an **HA single node** version.
+In an HA pair one plan serves both nodes and each node renders it for itself. Two settings on this section say what belongs to which node. A standalone server needs neither: it refuses **Node a**, **Node b** and **Node loopback** listeners and name servers. When a pair is dissolved, the node that stays converts the plan in force for itself before it redeploys: the **Node loopback** listener moves to its own loopback address, the other node's listeners go, the name servers list goes (this node's name servers stay in the zones' NS sets with an address record at its loopback; the other node's leave them), and the history records it as an **HA single node** version.
 
 A listener's **Node**:
 
@@ -95,7 +95,7 @@ With recursion off, `allow-recursion`, `forward` and the forwarders are not writ
 
 **Zone transfers** (`allow-transfer`): who may transfer (AXFR/IXFR) the zones. Empty = BIND's default: none. Zones can set their own list. Name a TSIG key (`key xfr-secondary`) to require signed transfers.
 
-**NOTIFY**: **BIND's default (yes)**, **Yes** (notify the zone's name servers, except the SOA's primary, and the also-notify list), **Explicit** (only the also-notify list), **Primary only** (only for zones this server is primary for) or **No** (secondaries pick up changes at their refresh time). **Also notify** adds servers to notify: address, port and optional TSIG key per row. A zone can override both on its Settings tab.
+**NOTIFY**: **BIND's default (yes)**, **Yes** (notify the zone's name servers, except the SOA's primary, and the also-notify list), **Explicit** (only the also-notify list), **Primary only** (only for zones this server is primary for) or **No** (secondaries pick up changes at their refresh time). **Also notify** adds servers to notify: address, port and optional TSIG key per row. A zone can override both on its Settings section.
 
 ## TSIG keys
 

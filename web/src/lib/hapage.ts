@@ -20,7 +20,7 @@ export const HA_TAB_LABELS: Record<HATab, string> = {
 };
 
 /**
- * haTabs lists the tabs a node shows: a single node has nothing to set or act
+ * haTabs lists the sections a node shows: a single node has nothing to set or act
  * on yet (Overview says so and Pairing makes the pair); a paired node shows
  * all five.
  */
@@ -523,7 +523,7 @@ export const HA_FIELD_HELP: Record<string, string> = {
   // Pairing form.
   peer_address: "The joining node's management IPv4 address, as its page shows it (no port: the port of this page is assumed).",
   fingerprint:
-    "The SHA-256 fingerprint of the joining node's HTTPS certificate, from its Pairing tab. This node connects only to a server with this certificate: compare it character by character.",
+    "The SHA-256 fingerprint of the joining node's HTTPS certificate, from its Pairing section. This node connects only to a server with this certificate: compare it character by character.",
   code: "The one-time join code from the joining node's Pairing tab: 15 minutes, used once, burnt after five wrong attempts. It never crosses the network: it keys the proof and the sealed bundle.",
   "own.management": "This node's management address (the address this page was opened at, normally).",
   "own.transit": "This node's address on the transit network (also its OSPF router ID); it must be on one of this host's interfaces.",

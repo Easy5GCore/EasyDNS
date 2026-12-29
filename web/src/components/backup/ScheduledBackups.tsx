@@ -86,7 +86,7 @@ const targetsKey = ["backup-targets"] as const;
 const runsKey = ["backup-runs"] as const;
 
 /**
- * ScheduledBackups is the Backup & restore tab's schedule section
+ * ScheduledBackups is the Backup & restore section's schedule section
  * (ADR-0034): status, schedules and encryption, targets, recent runs.
  */
 export function ScheduledBackups() {
@@ -1025,7 +1025,7 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
       onOpenChange={(v) => !v && onClose()}
       wide
       title={`Backups on ${t.name}`}
-      description="Backup files EasyDNS made, as the target lists them. Download one to keep a copy or to restore it from the Backup & restore tab with Upload and restore."
+      description="Backup files EasyDNS made, as the target lists them. Download one to keep a copy or to restore it from the Backup & restore section with Upload and restore."
       footer={<Button onClick={onClose}>Close</Button>}
     >
       {q.isLoading ? (

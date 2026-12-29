@@ -6,7 +6,7 @@ routes: [/users, /service-accounts, /profile]
 tags: [users, service account, automation-readonly, rotate, allowed sources, roles, permissions, RBAC, admin, operator, viewer, API token, edns_, bearer, two-factor, MFA, TOTP, passkey, WebAuthn, password, session, lockout, least privilege, easydnsctl, backup.full]
 ---
 
-Everyone who uses EasyDNS signs in with their own account, and what they may do is set by roles made of permissions. Scripts and monitoring systems use API tokens, ideally issued to a service account. All of it is managed under Administration: the **Users** page (its **Users**, **Roles** and **API tokens** tabs) and the **Service accounts** page.
+Everyone who uses EasyDNS signs in with their own account, and what they may do is set by roles made of permissions. Scripts and monitoring systems use API tokens, ideally issued to a service account. All of it is managed under Administration: the **Users** page (its **Users**, **Roles** and **API tokens** sections) and the **Service accounts** page.
 
 ## Concepts
 
@@ -52,7 +52,7 @@ These roles are built in; they are marked **built-in** and can't be changed or d
 
 Note that the **viewer** role can read logs, which contain client addresses and the names they looked up, but not the audit log.
 
-**Custom roles**: on the **Roles** tab, **New role** takes a name, a description and the permission check boxes. Typical examples:
+**Custom roles**: on the **Roles** section, **New role** takes a name, a description and the permission check boxes. Typical examples:
 
 | Custom role | Permissions |
 |---|---|
@@ -63,7 +63,7 @@ Note that the **viewer** role can read logs, which contain client addresses and 
 
 ## Users
 
-The **Users** tab (needs `users.manage`) lists each user with their roles, two-factor method (passkey, app or off), status (active, locked or disabled) and last sign-in. Each row's menu can edit roles and name, set a password, reset two-factor, unlock, enable or disable, and delete. You can't delete or disable yourself, and the last active admin is protected. Deleted users' audit records keep their username.
+The **Users** section (needs `users.manage`) lists each user with their roles, two-factor method (passkey, app or off), status (active, locked or disabled) and last sign-in. Each row's menu can edit roles and name, set a password, reset two-factor, unlock, enable or disable, and delete. You can't delete or disable yourself, and the last active admin is protected. Deleted users' audit records keep their username.
 
 **The first admin** is created on the **Welcome to EasyDNS** page with a one-time setup token, written at installation to `/var/lib/easydns/setup-token` (readable by root only) and deleted once an admin exists.
 
@@ -71,7 +71,7 @@ The **Users** tab (needs `users.manage`) lists each user with their roles, two-f
 
 - **Passwords**: at least 12 characters, stored as argon2id hashes. Changing your password on **Profile & security** signs out your other sessions.
 - **Two-factor sign-in**: passkeys (recommended; up to 10 per user) or an authenticator app (TOTP, 6 digits, 30 seconds; a code can't be reused). The second step must follow the password within 5 minutes and 5 attempts.
-- **Sign-in policy** on the Users tab: **Require two-factor sign-in** (you need a second factor yourself to turn it on; users without one are taken to set one up) and **Allow signing in with a passkey alone**. **Sign-in policy history** lists every saved policy and can put an earlier one back.
+- **Sign-in policy** on the Users section: **Require two-factor sign-in** (you need a second factor yourself to turn it on; users without one are taken to set one up) and **Allow signing in with a passkey alone**. **Sign-in policy history** lists every saved policy and can put an earlier one back.
 - **Sessions** last 12 hours, ending after 30 minutes idle. The session cookie is HTTP-only, secure and same-site strict.
 - **Lockout**: 10 failed sign-ins lock the account for 15 minutes; sign-in attempts are also rate-limited per address and per username.
 
@@ -91,7 +91,7 @@ Scripts and other systems use API tokens instead of passwords.
 
 - A token looks like `edns_<8 hex>_<secret>`. Only a hash is stored; the token is shown **once**, when created ("Copy this token now — it won't be shown again").
 - Send it as `Authorization: Bearer edns_…` to `/api/v1`. See [the API reference](/docs/api).
-- On the **API tokens** tab, **Create token** asks for a name (for example "monitoring"). The table shows name, owner, prefix, last used, expiry and **Revoke**.
+- On the **API tokens** section, **Create token** asks for a name (for example "monitoring"). The table shows name, owner, prefix, last used, expiry and **Revoke**.
 - A token created in the GUI carries **its owner's full permissions and never expires**. Through the API ([`POST /tokens`](/docs/api/createToken)) you can create a token with a subset of your permissions (`permissions`) and an expiry (`expires_at`).
 - Tokens can only be created from an interactive session, not by another token. Users manage their own tokens; `users.manage` sees everyone's.
 

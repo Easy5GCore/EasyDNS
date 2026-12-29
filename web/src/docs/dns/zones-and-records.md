@@ -82,7 +82,7 @@ The trash icon deletes a zone (its records and settings) from the working copy, 
 | **Name server** | primary, redirect held here | The zone's name server: the SOA's primary server and the apex NS record. Relative (`ns1`, the default) or fully qualified (`ns1.example.org.`). |
 | **Name server address** | same, when the name server is inside the zone | Its IPv4 or IPv6 address, added as glue (an A or AAAA set). Prefilled with the first listener that isn't loopback. |
 | **Primaries** | secondary, stub, mirror, redirect copied | Address, port (empty = 53) and an optional TSIG key per row; **Add primary** adds a row. At least one, except for a root mirror. |
-| **Records from** | redirect | **Held here** (records on the Records tab) or **Copied from primaries**. |
+| **Records from** | redirect | **Held here** (records on the Records section) or **Copied from primaries**. |
 | **Forwarders** and **Forward** | forward | Address and port per row (no TSIG key). **Forward**: **BIND's default (first)**, **First** (ask the forwarders, then resolve from the root), **Only** (ask only the forwarders; the query fails when they don't answer). |
 | **Server addresses**, **Server names** | static stub | One per line; names end with a dot. At least one of the two. |
 
@@ -90,7 +90,7 @@ A new primary (or redirect held here) gets an SOA with the name server, `hostmas
 
 ## The zone page
 
-The address is `/zones/<zone>`, with the tab in `?tab=records|settings|dnssec|history`. The root zone is `/zones/(root)`, because browsers drop a path ending in `/.`. The header shows the zone type, its draft state, **Unsaved** when you have edits, its BIND state, and **History** at the top right. **All zones** goes back to the list.
+The address is `/zones/<zone>`, with the section in `?tab=records|settings|dnssec|history`. The root zone is `/zones/(root)`, because browsers drop a path ending in `/.`. The header shows the zone type, its draft state, **Unsaved** when you have edits, its BIND state, and **History** at the top right. **All zones** goes back to the list.
 
 ## Records
 
@@ -107,7 +107,7 @@ The **Record sets** card lists the sets: the apex first, then by name, then by t
 | **Origin** | **Admin**, **Generated** or **Imported**, **Pinned** if overridden, and for sync's sets the source, the rule and the reason. |
 | **Scope** | **Global** or **Host-local** with its views (only when the plan has views). |
 
-The first row is the SOA (owner `@`, TTL "zone default", origin "zone settings"), with its timers in words; it is edited on the Settings tab. Filter the table with **Search names and data** (owners and record data; data is searched in its fully qualified form), the type and the origin.
+The first row is the SOA (owner `@`, TTL "zone default", origin "zone settings"), with its timers in words; it is edited on the Settings section. Filter the table with **Search names and data** (owners and record data; data is searched in its fully qualified form), the type and the origin.
 
 Row actions:
 
@@ -158,7 +158,7 @@ After **Save draft** the server checks the whole zone and adds what the dialog c
 
 ## Settings
 
-Only the cards the zone's type takes are shown. Without `dns.write` the tab is read-only.
+Only the cards the zone's type takes are shown. Without `dns.write` the section is read-only.
 
 **Zone**
 
@@ -203,7 +203,7 @@ The serial is not edited: EasyDNS sets it at each deployment as `YYYYMMDDnn`, an
 
 ## DNSSEC
 
-Choose the zone's DNSSEC policy and inline signing, and see the keys the policy makes. Only primary and secondary zones can be signed. See [DNSSEC](/docs/dns/dnssec#a-zones-dnssec-tab).
+Choose the zone's DNSSEC policy and inline signing, and see the keys the policy makes. Only primary and secondary zones can be signed. See [DNSSEC](/docs/dns/dnssec#a-zones-dnssec-section).
 
 ## History
 
@@ -211,7 +211,7 @@ Choose the zone's DNSSEC policy and inline signing, and see the keys the policy 
 
 ## Problems and the bottom bar
 
-The dialogs check what you type at once. The server checks the **saved** draft: a draft with problems can still be saved, and its problems then show in a callout above the page ("The saved draft has 2 errors"), under the field they concern, and as triangles in the tables. Each has a **Fix in …** link to the zone and tab. **Errors** stop a deployment; **warnings** don't. While you have unsaved edits, the callout reminds you it shows the saved settings.
+The dialogs check what you type at once. The server checks the **saved** draft: a draft with problems can still be saved, and its problems then show in a callout above the page ("The saved draft has 2 errors"), under the field they concern, and as triangles in the tables. Each has a **Fix in …** link to the zone and section. **Errors** stop a deployment; **warnings** don't. While you have unsaved edits, the callout reminds you it shows the saved settings.
 
 The bottom bar shows **deployed** or **not deployed**, **saved, not deployed**, **unsaved changes** or **read-only**, and:
 

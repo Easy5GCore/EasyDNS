@@ -177,7 +177,7 @@ export const DURATION_GROUPS: { title: string; help: string; fields: DurationFie
 
 /** The other fields of a policy, explained. */
 export const POLICY_FIELD_TERMS: Record<"name" | "keys" | "nsec3" | "cdnskey" | "cds_digest_types" | "inline_signing" | "offline_ksk", Term> = {
-  name: { label: "Name", help: "Zones name the policy (zone DNSSEC tab). Letters, digits, hyphen and underscore." },
+  name: { label: "Name", help: "Zones name the policy (zone DNSSEC section). Letters, digits, hyphen and underscore." },
   keys: { label: "Keys", help: "The keys BIND creates, uses and rolls for each zone of the policy: one CSK, or a KSK and a ZSK." },
   nsec3: { label: "Denial of existence", help: "How the signed zone proves a name or type doesn't exist: NSEC or NSEC3." },
   cdnskey: { label: "cdnskey", help: "Publish CDNSKEY records, so a parent that scans for them (RFC 7344, RFC 8078) can update the DS by itself." },

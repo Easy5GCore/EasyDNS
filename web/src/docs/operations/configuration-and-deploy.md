@@ -127,7 +127,7 @@ To roll back only part of a change, or edit an old version first, use **Open in 
 
 ### Settings history
 
-Settings that aren't files keep their own versions, under [`/history/{kind}`](/docs/api/listHistory) in the API: `network` (the Network page's **History**), `logship` (**History** on the Logs page's **Shipping** tab), `auth` (**Sign-in policy history** on the Users page) and `dns` (the DNS plan's versions; empty until one is deployed). Putting a version back is recorded in the audit log as `<kind>.rollback`.
+Settings that aren't files keep their own versions, under [`/history/{kind}`](/docs/api/listHistory) in the API: `network` (the Network page's **History**), `logship` (**History** on the Logs page's **Shipping** section), `auth` (**Sign-in policy history** on the Users page) and `dns` (the DNS plan's versions; empty until one is deployed). Putting a version back is recorded in the audit log as `<kind>.rollback`.
 
 > [!TIP]
 > A component rollback restores files, not data. Users, the secret store and host networking are not part of component versions; the network has its own [confirm-or-revert](/docs/network/changes-and-rollback).

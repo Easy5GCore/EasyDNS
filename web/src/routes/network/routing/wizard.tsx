@@ -181,7 +181,7 @@ export function RoutingWizard({
                 The interface that faces your router. EasyDNS announces its service addresses over it and learns routes (a default
                 route, your networks) from it. The host stays a host: it never forwards traffic for others.
               </p>
-              <p>A second transit can be added later from the tab.</p>
+              <p>A second transit can be added later from the section.</p>
             </Intro>
             <Card className="p-4">
               <TransitFields

@@ -26,7 +26,7 @@ Static routes are simple and predictable, and enough for most installations: one
 
 ## How EasyDNS does it
 
-Default gateways are interface settings (see [Interfaces and addresses](/docs/network/interfaces-and-addresses#addresses)). Routes are part of the same host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The [Routes tab](/network?tab=routes) on the Network page holds the static routes and the live routing table.
+Default gateways are interface settings (see [Interfaces and addresses](/docs/network/interfaces-and-addresses#addresses)). Routes are part of the same host network model, written as systemd-networkd files and applied through the [confirm-or-rollback transaction](/docs/network/changes-and-rollback). The [Routes section](/network?tab=routes) on the Network page holds the static routes and the live routing table.
 
 ### Static routes
 
@@ -54,7 +54,7 @@ What the kernel is using now, from every source: connected subnets, static route
 
 ## Dynamic routing: OSPF and BGP
 
-EasyDNS can also learn routes (a default route, your client and management subnets) over OSPF or BGP, and announce its service addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the [Dynamic routing tab](/network?tab=routing); [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
+EasyDNS can also learn routes (a default route, your client and management subnets) over OSPF or BGP, and announce its service addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the [Dynamic routing section](/network?tab=routing); [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
 
 ## Best practices
 

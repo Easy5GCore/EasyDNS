@@ -7,14 +7,17 @@
 // history, where telecom deployments carry their reason.
 import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Hourglass, ListTree, Pin, Play, RadioTower, Split } from "lucide-react";
+import { Play, RadioTower } from "lucide-react";
 import type { TelecomTab } from "@/lib/routesearch";
 import { STATE_TERMS } from "@/lib/dnsreview";
 import { CONFLICT_TERMS, TELECOM_TERMS, telecomCounts } from "@/lib/telecom";
 import { Page } from "@/components/layout/AppShell";
-import { Button, Callout, ErrorBox, PageActionBar, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Button, Callout, ErrorBox, PageActionBar, PageHeader, Spinner } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
-import { Explained, TabLabel } from "@/components/dns/parts";
+import { Explained } from "@/components/dns/parts";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { withSections } from "@/lib/pagesections";
 import { TermBadge } from "@/components/dns/review/parts";
 import { useDnsAccess } from "@/components/dns/useDnsDraft";
 import { JobLine, useSourcesAccess, useTelecom } from "@/components/integrations/common";
@@ -25,12 +28,6 @@ import { HeldPanel } from "@/components/telecom/HeldPanel";
 import { OverridesPanel } from "@/components/telecom/OverridesPanel";
 import { ManagedCallout } from "@/components/owner/Managed";
 
-function Count({ n, tone }: { n: number; tone: "err" | "warn" | "neutral" }) {
-  if (!n) return null;
-  const c = tone === "err" ? "bg-err text-white" : tone === "warn" ? "bg-warn text-white" : "bg-surface-3 text-fg-muted";
-  return <span className={`ml-0.5 rounded-full px-1.5 text-[10.5px] leading-4 font-semibold ${c}`}>{n}</span>;
-}
-
 export function TelecomPage() {
   const search = useSearch({ strict: false }) as { tab?: TelecomTab };
   const navigate = useNavigate();
@@ -38,13 +35,19 @@ export function TelecomPage() {
   const dns = useDnsAccess();
   const q = useTelecom(access.read);
   const [job, setJob] = useState<{ id: number; what: string }>();
-  const tab = search.tab ?? "records";
   const setTab = (t: TelecomTab) => void navigate({ to: "/telecom", search: t === "records" ? {} : { tab: t }, replace: true });
   const v = q.data;
   const n = telecomCounts(v);
   const onJob = (id: number, what: string) => setJob({ id, what });
+  const sections = withSections<TelecomTab>("/telecom", {
+    conflicts: { badge: v && v.conflicts.length ? v.conflicts.length : undefined, tone: n.blocking ? "err" : "warn" },
+    held: { badge: n.held || undefined, tone: "warn" },
+    overrides: { badge: v && n.overrides + v.notes.length ? n.overrides + v.notes.length : undefined },
+  });
+  const tab = pickSection(sections, search.tab, "records") ?? "records";
 
   return (
+    <SectionLayout id="telecom" title="Telecom DNS" sections={sections} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<RadioTower className="size-4.5" />}
@@ -70,42 +73,6 @@ export function TelecomPage() {
       {v && (
         <>
           <StatusCard v={v} />
-          <div className="mb-4 flex justify-center">
-            <Segmented<TelecomTab>
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "records", label: <TabLabel icon={<ListTree />} text="Records" /> },
-                {
-                  value: "conflicts",
-                  label: (
-                    <>
-                      <TabLabel icon={<Split />} text="Conflicts" />
-                      <Count n={v.conflicts.length} tone={n.blocking ? "err" : "warn"} />
-                    </>
-                  ),
-                },
-                {
-                  value: "held",
-                  label: (
-                    <>
-                      <TabLabel icon={<Hourglass />} text="Held changes" />
-                      <Count n={n.held} tone="warn" />
-                    </>
-                  ),
-                },
-                {
-                  value: "overrides",
-                  label: (
-                    <>
-                      <TabLabel icon={<Pin />} text="Overrides & notes" />
-                      <Count n={n.overrides + v.notes.length} tone="neutral" />
-                    </>
-                  ),
-                },
-              ]}
-            />
-          </div>
           {tab === "records" && <RecordsPanel v={v} />}
           {tab === "conflicts" && <ConflictsPanel v={v} onJob={onJob} />}
           {tab === "held" && <HeldPanel v={v} onJob={onJob} />}
@@ -122,5 +89,6 @@ export function TelecomPage() {
         )}
       </PageActionBar>
     </Page>
+    </SectionLayout>
   );
 }

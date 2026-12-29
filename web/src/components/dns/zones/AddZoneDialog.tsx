@@ -134,7 +134,7 @@ export function AddZoneDialog({ plan, onClose, onAdd }: { plan: Plan; onClose: (
         {type === "redirect" && (
           <FieldBox label="Records from" help="A redirect zone holds its own records here, or is copied from primaries like a secondary zone.">
             <Select className="text-[13px]" value={redirectFrom} aria-label="Records from" onChange={(e) => setRedirectFrom(e.target.value as "records" | "primaries")}>
-              <option value="records">Held here (records on the Records tab)</option>
+              <option value="records">Held here (records on the Records section)</option>
               <option value="primaries">Copied from primaries</option>
             </Select>
           </FieldBox>

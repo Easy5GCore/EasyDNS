@@ -2,7 +2,7 @@
 // DNSSEC and History). Both edit a working copy of the DNS draft (GET/PUT
 // /dns/plan): Save draft stores it, Review & deploy makes it live.
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Globe, History, ListTree, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Globe } from "lucide-react";
 import { Page } from "@/components/layout/AppShell";
 import { Card, Empty, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
@@ -13,13 +13,24 @@ import { DRAFT_STATE_TERMS, LIVE_STATE_TERMS, draftState, liveState, unsavedZone
 import type { ZoneTab } from "@/lib/routesearch";
 import { useDnsDraft, useDnsStatus, type DnsDraft } from "@/components/dns/useDnsDraft";
 import { DnsActionBar, DraftProblems, SaveError } from "@/components/dns/DnsActionBar";
-import { Explained, TabLabel } from "@/components/dns/parts";
+import { Explained } from "@/components/dns/parts";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { EMBED } from "@/lib/base";
+import { pickSection, type SectionItem } from "@/lib/sectionnav";
 import { ZoneTypeBadge } from "@/components/dns/zones/common";
 import { ZoneList } from "@/components/dns/zones/ZoneList";
 import { RecordsTab } from "@/components/dns/zones/RecordsTab";
 import { SettingsTab } from "@/components/dns/zones/SettingsTab";
 import { DnssecTab } from "@/components/dns/zones/DnssecTab";
 import { HistoryTab } from "@/components/dns/zones/HistoryTab";
+
+/** A zone's sections: its second navbar (per zone, so not in EasyManager's tree: framed, the page switches them itself). */
+const ZONE_SECTIONS: SectionItem<ZoneTab>[] = [
+  { id: "records", label: "Records" },
+  { id: "settings", label: "Settings" },
+  { id: "dnssec", label: "DNSSEC" },
+  { id: "history", label: "History" },
+];
 
 /** Loading, no permission, or the draft's read error; null when ready. */
 function NotReady({ d }: { d: DnsDraft }) {
@@ -69,7 +80,7 @@ export function ZonePage() {
   const name = zoneFromParam(params.zone);
   const d = useDnsDraft();
   const status = useDnsStatus(d.access.read);
-  const tab: ZoneTab = search.tab ?? "records";
+  const tab: ZoneTab = pickSection(ZONE_SECTIONS, search.tab, "records") ?? "records";
   const setTab = (t: ZoneTab) =>
     void navigate({
       to: "/zones/$zone",
@@ -80,6 +91,11 @@ export function ZonePage() {
       ignoreBlocker: true,
     });
   const title = name === "." ? ". (root)" : name;
+  const wrap = (page: React.ReactNode) => (
+    <SectionLayout id="zone" title={title} sections={ZONE_SECTIONS} current={tab} onSelect={setTab}>
+      {page}
+    </SectionLayout>
+  );
   const back = (
     <Link to="/zones" className="inline-flex items-center gap-1 text-[12.5px] text-accent hover:underline">
       <ArrowLeft className="size-3.5" /> All zones
@@ -87,16 +103,16 @@ export function ZonePage() {
   );
 
   if (!d.work || !d.state) {
-    return (
+    return wrap(
       <Page>
         <PageHeader icon={<Globe className="size-4.5" />} title={title} description={back} actions={<HistoryButton kind="dns" />} />
         <NotReady d={d} />
-      </Page>
+      </Page>,
     );
   }
   const i = zoneIndex(d.work, name);
   if (i < 0) {
-    return (
+    return wrap(
       <Page>
         <PageHeader icon={<Globe className="size-4.5" />} title={title} description={back} actions={<HistoryButton kind="dns" />} />
         <Card>
@@ -108,7 +124,7 @@ export function ZonePage() {
             .
           </Empty>
         </Card>
-      </Page>
+      </Page>,
     );
   }
   const zone = d.work.zones[i];
@@ -126,7 +142,7 @@ export function ZonePage() {
   const ds = draftState(name, d.state.plan, applied);
   const live = liveState(zoneStatuses(status.data?.zones, name), !!applied?.zones?.some((z) => z.name === name));
 
-  return (
+  return wrap(
     <Page>
       <PageHeader
         icon={<Globe className="size-4.5" />}
@@ -144,18 +160,12 @@ export function ZonePage() {
       />
       <SaveError d={d} className="mb-4" />
       <DraftProblems plan={d.state.plan} problems={zoneProblems} dirty={d.dirty} className="mb-4" />
-      <div className="mb-4 flex justify-center">
-        <Segmented<ZoneTab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "records", label: <TabLabel icon={<ListTree />} text="Records" /> },
-            { value: "settings", label: <TabLabel icon={<Settings2 />} text="Settings" /> },
-            { value: "dnssec", label: <TabLabel icon={<ShieldCheck />} text="DNSSEC" /> },
-            { value: "history", label: <TabLabel icon={<History />} text="History" /> },
-          ]}
-        />
-      </div>
+      {EMBED && (
+        // A zone's sections are not in EasyManager's tree (one entry per zone would not fit it): framed, the page keeps its own switch.
+        <div className="mb-4 flex justify-center">
+          <Segmented<ZoneTab> value={tab} onChange={setTab} options={ZONE_SECTIONS.map((s) => ({ value: s.id, label: s.label }))} />
+        </div>
+      )}
       {tab === "records" && (
         <RecordsTab
           zone={zone}
@@ -172,6 +182,6 @@ export function ZonePage() {
       {tab === "dnssec" && <DnssecTab zone={zone} plan={plan} si={si} problems={problems} writable={d.writable} setZone={setZone} />}
       {tab === "history" && <HistoryTab zone={name} />}
       <DnsActionBar d={d} what="zone" />
-    </Page>
+    </Page>,
   );
 }

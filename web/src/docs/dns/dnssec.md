@@ -6,7 +6,7 @@ routes: [/dnssec]
 tags: [DNSSEC, dnssec-policy, KASP, KSK, ZSK, CSK, algorithm, ECDSA, Ed25519, RSA, key roll, rollover, NSEC, NSEC3, opt-out, salt, signatures-validity, signatures-refresh, dnskey-ttl, max-zone-ttl, DS, CDS, CDNSKEY, parent, registrar, inline-signing, insecure, key-directory, checkds, parental-agents]
 ---
 
-**DNSSEC** (under DNS in the sidebar) holds the signing policies of the DNS plan. A zone is signed by choosing a policy on its own **DNSSEC** tab; BIND then creates the keys, signs the zone and rolls the keys on the policy's schedule. Like every DNS page, it edits the DNS draft: nothing is signed until you [deploy](/docs/dns/deployments-and-rollback).
+**DNSSEC** (under DNS in the sidebar) holds the signing policies of the DNS plan. A zone is signed by choosing a policy on its own **DNSSEC** section; BIND then creates the keys, signs the zone and rolls the keys on the policy's schedule. Like every DNS page, it edits the DNS draft: nothing is signed until you [deploy](/docs/dns/deployments-and-rollback).
 
 ## Concepts
 
@@ -34,7 +34,7 @@ BIND 9.20 signs zones with a **dnssec-policy** (key and signing policy, KASP): y
 
 ## The page
 
-The page has three tabs (`/dnssec?tab=policies|builtin|zones`), **History** at the top right (the DNS plan's versions, see [Deployments and rollback](/docs/dns/deployments-and-rollback#history-and-rollback)), and the DNS bottom bar (**Discard**, **Save draft**, **Review & deploy**). Problems of the saved draft about policies or a zone's DNSSEC settings show in a callout above the tabs, each with a **Fix in …** link.
+The page has three sections (`/dnssec?tab=policies|builtin|zones`), **History** at the top right (the DNS plan's versions, see [Deployments and rollback](/docs/dns/deployments-and-rollback#history-and-rollback)), and the DNS bottom bar (**Discard**, **Save draft**, **Review & deploy**). Problems of the saved draft about policies or a zone's DNSSEC settings show in a callout above the sections, each with a **Fix in …** link.
 
 ## Policies
 
@@ -46,14 +46,14 @@ The page has three tabs (`/dnssec?tab=policies|builtin|zones`), **History** at t
 
 | Field | Meaning |
 |---|---|
-| **Name** | What zones name on their DNSSEC tab, such as `ecdsa-csk`. Letters, digits, hyphen and underscore, 63 at most, starting with a letter or digit. Not `default`, `insecure` or `none` (BIND's own), and not a name already in the plan. |
+| **Name** | What zones name on their DNSSEC section, such as `ecdsa-csk`. Letters, digits, hyphen and underscore, 63 at most, starting with a letter or digit. Not `default`, `insecure` or `none` (BIND's own), and not a name already in the plan. |
 | **Start from** | **One CSK** (default): one ECDSA P-256 combined key that never rolls, like BIND's `default`; the DS at the parent never changes. **KSK + ZSK**: an ECDSA P-256 KSK that never rolls and a ZSK rolled every 90 days; the signing key changes without touching the parent. |
 
 Every other setting starts at BIND's default; change any of it on the card afterwards.
 
 ### The policy card
 
-The card's header says which zones the policy signs, with a link to each zone's DNSSEC tab, or "No zone uses it yet".
+The card's header says which zones the policy signs, with a link to each zone's DNSSEC section, or "No zone uses it yet".
 
 **Name.** Renaming a policy updates every zone that uses it. The new name is taken when you press Enter or leave the field, and only if it is valid.
 
@@ -118,9 +118,9 @@ BIND's own policies, which any zone can use without defining them. They can't be
 
 ## Zones
 
-**Zones and their policies** lists every zone of the draft with its type, its policy (**not signed** when it has none; the name with "(no such policy)" when it names a policy that doesn't exist), its inline signing (shown when a policy is set) and a link to its **DNSSEC tab**. Only primary and secondary zones can be signed. The list shows the plan, not BIND's live key state.
+**Zones and their policies** lists every zone of the draft with its type, its policy (**not signed** when it has none; the name with "(no such policy)" when it names a policy that doesn't exist), its inline signing (shown when a policy is set) and a link to its **DNSSEC section**. Only primary and secondary zones can be signed. The list shows the plan, not BIND's live key state.
 
-## A zone's DNSSEC tab
+## A zone's DNSSEC section
 
 `/zones/<zone>?tab=dnssec`. Zones of other types show "DNSSEC signs primary and secondary zones": they serve no records of their own to sign. Resolving through them still validates when the server's DNSSEC validation is on ([DNS server › Recursion](/server?tab=recursion)).
 
@@ -129,18 +129,18 @@ BIND's own policies, which any zone can use without defining them. They can't be
 | Field | Values |
 |---|---|
 | **DNSSEC policy** | **Not signed (no policy)**: no `dnssec-policy`, the zone is served unsigned (this also clears the inline signing setting). **BIND's built-in policies**: `default`, `insecure`, `none`. **This plan's policies**: the ones defined on the DNSSEC page. A name the plan doesn't define shows as "(not defined)" and is an error. |
-| **Inline signing** | Shown once a policy is chosen. **BIND's choice**: BIND signs inline when the zone takes no dynamic updates. **Yes**: keep the zone file unsigned and serve a signed copy beside it. **No**: sign the zone in place, which needs **Allow update** on the zone's Settings tab so BIND can write the signatures; EasyDNS doesn't check that for you. |
+| **Inline signing** | Shown once a policy is chosen. **BIND's choice**: BIND signs inline when the zone takes no dynamic updates. **Yes**: keep the zone file unsigned and serve a signed copy beside it. **No**: sign the zone in place, which needs **Allow update** on the zone's Settings section so BIND can write the signatures; EasyDNS doesn't check that for you. |
 
 **Keys the policy uses** repeats the policy's keys (role, algorithm, key size, lifetime: "never rolls" or "rolls every …"), read-only: a policy's keys apply to every zone using it and are changed on the DNSSEC page.
 
 ## Signing a zone
 
-1. Pick a policy on the zone's DNSSEC tab: `default` is a sound start (one ECDSA P-256 CSK that never rolls, so the DS never changes).
+1. Pick a policy on the zone's DNSSEC section: `default` is a sound start (one ECDSA P-256 CSK that never rolls, so the DS never changes).
 2. **Review & deploy**. BIND creates the keys in the key directory, signs the zone and starts serving DNSKEY, RRSIG and NSEC or NSEC3 records.
-3. Give the parent the DS. Once the new key has been published long enough for every cache to know it (the DNSKEY TTL plus the safety margins), BIND publishes CDS and CDNSKEY records in the zone. Ask this server for the zone's `CDS` on [Lookup](/lookup?type=CDS) (or its `DNSKEY`, with `+dnssec`): the CDS data is exactly the DS record to give the parent's operator (the registrar, or the parent zone's administrator). If the parent zone is on this server too, add the DS as a record set at the delegation (owner = the child's label, beside its NS records) on the parent zone's Records tab.
+3. Give the parent the DS. Once the new key has been published long enough for every cache to know it (the DNSKEY TTL plus the safety margins), BIND publishes CDS and CDNSKEY records in the zone. Ask this server for the zone's `CDS` on [Lookup](/lookup?type=CDS) (or its `DNSKEY`, with `+dnssec`): the CDS data is exactly the DS record to give the parent's operator (the registrar, or the parent zone's administrator). If the parent zone is on this server too, add the DS as a record set at the delegation (owner = the child's label, beside its NS records) on the parent zone's Records section.
 4. Check the chain: ask a validating resolver for a name in the zone; the answer should carry the `ad` flag.
 
-When a KSK or CSK rolls, the new DS must reach the parent again: BIND publishes the new CDS and moves on with the roll only once it sees the new DS at the parent. By default (`checkds`) BIND asks the parent zone's name servers itself; when it can't reach them, or the parent is private, list the servers to ask in the zone's `parental-agents` (Settings tab, **Every other zone option**). EasyDNS has no button for `rndc dnssec -checkds`. A ZSK rolls without the parent.
+When a KSK or CSK rolls, the new DS must reach the parent again: BIND publishes the new CDS and moves on with the roll only once it sees the new DS at the parent. By default (`checkds`) BIND asks the parent zone's name servers itself; when it can't reach them, or the parent is private, list the servers to ask in the zone's `parental-agents` (Settings section, **Every other zone option**). EasyDNS has no button for `rndc dnssec -checkds`. A ZSK rolls without the parent.
 
 ## Unsigning a zone
 

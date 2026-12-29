@@ -16,7 +16,11 @@ export type NavDefItem = {
   scope: NavScope
   /** Highlight only on this exact path (the Overview). */
   exact?: boolean
+  /** The page's sections (its second navbar), the default first; EasyManager lists them as children of the page. */
+  sections?: NavDefSection2[]
 }
+
+export type NavDefSection2 = { id: string; label: string; /** Permission that shows the section (absent: the page's). */ permission?: string }
 
 export type NavDefSection = { id: string; title: string; items: NavDefItem[] }
 

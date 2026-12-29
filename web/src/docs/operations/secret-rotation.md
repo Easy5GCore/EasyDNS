@@ -22,7 +22,7 @@ Everything in the secret store, by placeholder name, with the files each is **Fo
 
 To change a secret that another system shares (a TSIG key), change it there in the same maintenance window, or add the new key alongside the old one in BIND's configuration first and remove the old one once both sides use the new one.
 
-The log-shipping SSH keys are rotated from **Logs → Shipping** (**Rotate key**), and a backup target's SSH key and credentials from the target's settings under **Schedules and encryption** on the System page's **Backup & restore** tab (see [Backup and restore](/docs/operations/backup-and-restore)).
+The log-shipping SSH keys are rotated from **Logs → Shipping** (**Rotate key**), and a backup target's SSH key and credentials from the target's settings under **Schedules and encryption** on the System page's **Backup & restore** section (see [Backup and restore](/docs/operations/backup-and-restore)).
 
 ### Generated secrets
 

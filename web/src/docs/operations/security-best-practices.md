@@ -36,7 +36,7 @@ Before any log line leaves the agent, secrets are masked: values after credentia
 
 ### The GUI
 
-- **HTTPS only.** The installer creates a self-signed certificate. On the [System](/system?tab=tls) page, **Certificate** tab, the card **Certificate the GUI is served with** shows its subject, issuer, validity and SHA-256 fingerprint, and offers **Issue from the appliance CA** (certificates valid 397 days, renewed automatically within 30 days of expiry; the **Appliance CA** is valid 10 years and can be downloaded) or **Upload your own** (PEM certificate, intermediates and key; the key is never shown again). List the names and addresses you reach the GUI by, so the issued certificate matches.
+- **HTTPS only.** The installer creates a self-signed certificate. On the [System](/system?tab=tls) page, **Certificate** section, the card **Certificate the GUI is served with** shows its subject, issuer, validity and SHA-256 fingerprint, and offers **Issue from the appliance CA** (certificates valid 397 days, renewed automatically within 30 days of expiry; the **Appliance CA** is valid 10 years and can be downloaded) or **Upload your own** (PEM certificate, intermediates and key; the key is never shown again). List the names and addresses you reach the GUI by, so the issued certificate matches.
 - **One address.** The GUI listens on one explicit address (by default the one holding the default route) on port 8443, never on all addresses.
 - **Sign-in protection**: argon2id passwords of at least 12 characters, two-factor sign-in with passkeys or TOTP, 12-hour sessions with a 30-minute idle timeout, lockout after 10 failures. See [Users, roles and API tokens](/docs/operations/users-roles-and-tokens).
 - **Monitoring stays inside.** Prometheus and the exporters listen on `127.0.0.1` only, and the BIND exporter reads BIND's statistics channel there too; Grafana is reached only through the EasyDNS sign-in.
@@ -53,7 +53,7 @@ Every change, sign-in and denied attempt is in the hash-chained [audit log](/doc
 
 EasyDNS installs, configures and tests specific versions of its components together: BIND 9 and its tools from the Ubuntu archive, MariaDB (EasyDNS's own database), chrony, nftables, FRR, Prometheus and its exporters, and Grafana (held at major version 13). Ubuntu's security updates install by themselves, but EasyDNS keeps them from restarting its services or rebooting the host behind your back: `needrestart` only lists what needs a restart, and unattended upgrades never reboot.
 
-On the [System](/system) page, **Host** tab, **Operating system updates** shows which services run outdated libraries and whether a reboot is pending, with **Restart affected services now** (needs `services.control`) and **Reboot host** (needs `system.power`) for when you choose to do it.
+On the [System](/system) page, **Host** section, **Operating system updates** shows which services run outdated libraries and whether a reboot is pending, with **Restart affected services now** (needs `services.control`) and **Reboot host** (needs `system.power`) for when you choose to do it.
 
 > [!IMPORTANT]
 > Don't upgrade, rebuild or replace BIND or the other components yourself (from another repository or a source build). A different version can change configuration syntax or behaviour that EasyDNS relies on. Running a new release's `install.sh` upgrades EasyDNS in place and keeps the configuration, the database, the encryption key and the deployed DNS configuration; a running `named` is not touched.
@@ -71,7 +71,7 @@ On the [System](/system) page, **Host** tab, **Operating system updates** shows 
 ### Network and firewall
 
 - Keep the firewall in **appliance** mode.
-- **Check Exposure** on the Firewall tab after every change: only DNS (53, UDP and TCP) should face your clients, and only from the networks that use this server.
+- **Check Exposure** on the Firewall section after every change: only DNS (53, UDP and TCP) should face your clients, and only from the networks that use this server.
 - **Watch firewall drops** (Logs, source **Firewall**) for scanning and misconfigured peers.
 
 ### BIND

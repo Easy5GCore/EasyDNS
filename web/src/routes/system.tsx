@@ -6,6 +6,9 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { pickSection } from "@/lib/sectionnav";
+import { withSections } from "@/lib/pagesections";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { OSSettingsTab } from "@/components/system/OSSettings";
 import { DiagnosticsTab } from "@/components/system/DiagnosticsTab";
@@ -24,7 +27,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -34,7 +36,7 @@ import {
 import { validateSystemSearch, type SystemTab } from "@/lib/routesearch";
 import { withBase } from "@/lib/base";
 
-// The tabs and their URL validator live in lib/routesearch (the router
+// The sections and their URL validator live in lib/routesearch (the router
 // checks ?tab= before this page loads).
 type Tab = SystemTab;
 export { validateSystemSearch };
@@ -425,10 +427,8 @@ export function SystemPage() {
   const backups = can("backup.full");
   // Diagnostics needs diag.run (admin and operator).
   const diag = can("diag.run");
-  const tab: Tab =
-    search.tab && search.tab !== "time" && (search.tab !== "backup" || backups) && (search.tab !== "diag" || diag)
-      ? search.tab
-      : "host";
+  const sections = withSections<Tab>("/system", { diag: { hidden: !diag }, backup: { hidden: !backups } });
+  const tab: Tab = pickSection(sections, search.tab, "host") ?? "host";
   const setTab = (t: Tab) =>
     void navigate({
       to: "/system",
@@ -436,6 +436,7 @@ export function SystemPage() {
       replace: true,
     });
   return (
+    <SectionLayout id="system" title="System" sections={sections} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
@@ -451,22 +452,6 @@ export function SystemPage() {
           />
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "host", label: "Host" },
-            { value: "os", label: "Operating system" },
-            { value: "tls", label: "Certificate" },
-            ...(diag ? [{ value: "diag" as const, label: "Diagnostics" }] : []),
-            ...(backups
-              ? [{ value: "backup" as const, label: "Backup & restore" }]
-              : []),
-            { value: "about", label: "About" },
-          ]}
-        />
-      </div>
       {tab === "host" && (
         <PageDrafts writable={write}>
           <HostTab write={write} />
@@ -486,5 +471,6 @@ export function SystemPage() {
       {tab === "diag" && <DiagnosticsTab />}
       {tab === "about" && <AboutTab />}
     </Page>
+    </SectionLayout>
   );
 }

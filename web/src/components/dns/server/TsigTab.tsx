@@ -273,7 +273,7 @@ export function TsigTab({ d, problems }: { d: DnsDraft; problems: readonly PlanP
           setSaving(false);
           setSaveFirst(undefined);
           if (ok) run?.();
-          else toast.error("The draft could not be saved; see the error above the tabs.");
+          else toast.error("The draft could not be saved; see the error above the sections.");
         }}
       >
         Key operations change the saved draft on the server. This page has unsaved changes: they are saved first so

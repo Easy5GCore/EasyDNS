@@ -131,7 +131,7 @@ export function PendingPanel({ state, status, onReview }: { state: DnsState; sta
       )}
 
       <Card>
-        <CardHeader title="Deployments" description="The latest attempt and the last verified one; the Status tab has the details and History rolls back." />
+        <CardHeader title="Deployments" description="The latest attempt and the last verified one; the Status section has the details and History rolls back." />
         <ul className="divide-y divide-line/70 text-[13px]">
           {[
             { label: "Last deployment", rec: last },
