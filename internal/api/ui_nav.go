@@ -24,7 +24,7 @@ type NavItem struct {
 	Icon       string    `json:"icon" doc:"A lucide icon name" example:"Globe"`
 	Permission string    `json:"permission,omitempty" doc:"The permission that shows the page (absent: any signed-in user)" example:"dns.read"`
 	Scope      string    `json:"scope" enum:"pair,node" doc:"pair: the same on both nodes of an HA pair (open it on the active node); node: shows this node only (open it on the node you mean)"`
-	Children   []NavItem `json:"children,omitempty" doc:"A group's pages, or a page's sections (the first has the page's bare path, the others add ?tab=<id>)"`
+	Children   []NavItem `json:"children,omitempty"`
 }
 
 // NavSection is a titled group of pages.
@@ -51,11 +51,6 @@ type navDef struct {
 			Icon       string `json:"icon"`
 			Permission string `json:"permission"`
 			Scope      string `json:"scope"`
-			Sections   []struct {
-				ID         string `json:"id"`
-				Label      string `json:"label"`
-				Permission string `json:"permission"`
-			} `json:"sections"`
 		} `json:"items"`
 	} `json:"sections"`
 	Components struct {
@@ -99,20 +94,7 @@ func BuildNav(comps []configengine.Component) (*NavManifest, error) {
 	for _, s := range d.Sections {
 		sec := NavSection{ID: s.ID, Title: s.Title, Items: []NavItem{}}
 		for _, it := range s.Items {
-			item := NavItem{Path: it.Path, Label: it.Label, Icon: it.Icon, Permission: it.Permission, Scope: it.Scope}
-			// The page's sections (its second navbar in the UI): the first, the default, is the page's bare path.
-			for i, c := range it.Sections {
-				path := it.Path
-				if i > 0 {
-					path += "?tab=" + c.ID
-				}
-				perm := c.Permission
-				if perm == "" {
-					perm = it.Permission
-				}
-				item.Children = append(item.Children, NavItem{Path: path, Label: c.Label, Icon: it.Icon, Permission: perm, Scope: it.Scope})
-			}
-			sec.Items = append(sec.Items, item)
+			sec.Items = append(sec.Items, NavItem{Path: it.Path, Label: it.Label, Icon: it.Icon, Permission: it.Permission, Scope: it.Scope})
 		}
 		m.Sections = append(m.Sections, sec)
 	}

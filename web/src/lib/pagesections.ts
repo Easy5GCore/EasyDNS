@@ -1,6 +1,5 @@
-// A page's sections (its second navbar), from the sidebar's definition (nav.json) so that this UI's SectionLayout and
-// EasyManager's tree (GET /ui/nav children) list the same ids and labels. The first section is the page's default
-// and has no ?tab= in its URL.
+// A page's sections (its second navbar), from the sidebar's definition (nav.json): the one list SectionLayout draws and the
+// URL validators are tested against. The first section is the page's default and has no ?tab= in its URL.
 
 import { navSections } from './nav.ts'
 import type { SectionItem } from './sectionnav.ts'

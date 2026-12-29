@@ -4,7 +4,7 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Globe } from "lucide-react";
 import { Page } from "@/components/layout/AppShell";
-import { Card, Empty, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { Card, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { useMe } from "@/lib/auth";
 import { editBlocked } from "@/lib/permissions";
@@ -15,7 +15,6 @@ import { useDnsDraft, useDnsStatus, type DnsDraft } from "@/components/dns/useDn
 import { DnsActionBar, DraftProblems, SaveError } from "@/components/dns/DnsActionBar";
 import { Explained } from "@/components/dns/parts";
 import { SectionLayout } from "@/components/layout/SectionLayout";
-import { EMBED } from "@/lib/base";
 import { pickSection, type SectionItem } from "@/lib/sectionnav";
 import { ZoneTypeBadge } from "@/components/dns/zones/common";
 import { ZoneList } from "@/components/dns/zones/ZoneList";
@@ -24,7 +23,7 @@ import { SettingsTab } from "@/components/dns/zones/SettingsTab";
 import { DnssecTab } from "@/components/dns/zones/DnssecTab";
 import { HistoryTab } from "@/components/dns/zones/HistoryTab";
 
-/** A zone's sections: its second navbar (per zone, so not in EasyManager's tree: framed, the page switches them itself). */
+/** A zone's sections: its second navbar (per zone, so not in nav.json). */
 const ZONE_SECTIONS: SectionItem<ZoneTab>[] = [
   { id: "records", label: "Records" },
   { id: "settings", label: "Settings" },
@@ -160,12 +159,6 @@ export function ZonePage() {
       />
       <SaveError d={d} className="mb-4" />
       <DraftProblems plan={d.state.plan} problems={zoneProblems} dirty={d.dirty} className="mb-4" />
-      {EMBED && (
-        // A zone's sections are not in EasyManager's tree (one entry per zone would not fit it): framed, the page keeps its own switch.
-        <div className="mb-4 flex justify-center">
-          <Segmented<ZoneTab> value={tab} onChange={setTab} options={ZONE_SECTIONS.map((s) => ({ value: s.id, label: s.label }))} />
-        </div>
-      )}
       {tab === "records" && (
         <RecordsTab
           zone={zone}

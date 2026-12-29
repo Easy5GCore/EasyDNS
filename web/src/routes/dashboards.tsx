@@ -5,6 +5,8 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { withBase } from "@/lib/base";
 import { useTheme } from "@/lib/theme";
 import { cn, fmtRelative } from "@/lib/utils";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import type { SectionItem } from "@/lib/sectionnav";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -15,7 +17,6 @@ import {
   Dot,
   ErrorBox,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -93,7 +94,11 @@ export function DashboardsPage() {
   const up = targets.filter((t) => t.health === "up").length;
   const grafanaUp = !!st?.grafana.up;
 
+  // One section per Grafana dashboard: the second navbar picks the board.
+  const sections: SectionItem[] = (d?.dashboards ?? []).map((b) => ({ id: b.uid, label: b.title.replace(/:.*$/, "") }));
+
   return (
+    <SectionLayout id="dashboards" title="Dashboards" sections={sections} current={board?.uid ?? ""} onSelect={choose}>
     <Page wide>
       <PageHeader
         title="Dashboards"
@@ -187,15 +192,6 @@ export function DashboardsPage() {
           {grafanaUp && board && (
             <Card className="overflow-hidden">
               <div className="flex flex-col items-center gap-1.5 border-b border-line px-3 py-2">
-                <Segmented
-                  value={board.uid}
-                  onChange={choose}
-                  options={d.dashboards.map((b) => ({
-                    value: b.uid,
-                    label: b.title.replace(/:.*$/, ""),
-                    title: b.description,
-                  }))}
-                />
                 <span className="max-w-4xl text-center text-xs text-balance text-fg-muted">
                   {board.description}
                 </span>
@@ -266,5 +262,6 @@ export function DashboardsPage() {
         </div>
       )}
     </Page>
+    </SectionLayout>
   );
 }

@@ -4,14 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
-  Code2,
   FileCode2,
   FileText,
   FolderOpen,
   GitMerge,
   History,
   Save,
-  SlidersHorizontal,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -19,7 +17,7 @@ import { api, errorMessage, unwrap, type CatalogProject, type ManagedFile } from
 import { useCan } from '@/lib/auth'
 import { socket } from '@/lib/ws'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageDocs, Segmented, Spinner, Tip } from '@/components/ui'
+import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, PageDocs, Spinner, Tip } from '@/components/ui'
 import { CodeEditor, type EditorCatalog } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
@@ -28,7 +26,9 @@ import { StaleDraftBanner } from '@/components/config/StaleDraft'
 import { MERGED_NOTE } from '@/lib/staledraft'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { serviceLabel, serviceTone, useServices } from './services'
-import { ChronyTimePanel, ChronyViewSwitch, type ChronyView } from '@/components/chrony/TimePanel'
+import { ChronyTimePanel } from '@/components/chrony/TimePanel'
+import { SectionLayout } from '@/components/layout/SectionLayout'
+import type { SectionItem } from '@/lib/sectionnav'
 
 type Mode = 'settings' | 'advanced'
 
@@ -102,7 +102,7 @@ export function ComponentPage() {
   const services = useServices()
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>('settings')
-  const [chronyView, setChronyView] = useState<ChronyView>('time')
+  const [chronyTime, setChronyTime] = useState(true)
   const [buffer, setBuffer] = useState<string>()
   const [jumpLine, setJumpLine] = useState<number>()
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -283,7 +283,23 @@ export function ComponentPage() {
     </>
   )
 
+  // The page's sections (its second navbar): Chrony's Time view, then the configuration files' Settings and Advanced views.
+  const chronyView = component === 'chrony' && chronyTime ? 'time' : 'files'
+  const view: 'time' | Mode = chronyView === 'time' ? 'time' : mode
+  const group = component === 'chrony' ? 'Configuration files' : undefined
+  const sections: SectionItem<'time' | Mode>[] = [
+    ...(component === 'chrony' ? [{ id: 'time' as const, label: 'Time' }] : []),
+    { id: 'settings', label: 'Settings', group, hidden: !!file.data && !file.data.format },
+    { id: 'advanced', label: 'Advanced', group },
+  ]
+  const selectSection = (id: 'time' | Mode) => {
+    if (id === 'time') return setChronyTime(true)
+    setChronyTime(false)
+    void switchMode(id)
+  }
+
   return (
+    <SectionLayout id={`config.${component}`} title={c.title} sections={sections} current={view} onSelect={selectSection}>
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface/50 px-5 py-3">
@@ -313,7 +329,6 @@ export function ComponentPage() {
       </div>
 
       {c.error && <ErrorBox error={c.error} className="mx-5 mt-3" />}
-      {component === 'chrony' && <ChronyViewSwitch value={chronyView} onChange={setChronyView} />}
 
       {component === 'chrony' && chronyView === 'time' ? (
         <ChronyTimePanel bar={draftFiles > 0 && canWrite ? draftButtons('outline') : undefined} />
@@ -331,21 +346,13 @@ export function ComponentPage() {
             />
           </SideNav>
           <section className="flex min-w-0 flex-1 flex-col">
-            {/* File toolbar: the file, the centred Settings | Advanced switch, the file's own draft */}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-line px-4 py-2">
+            {/* File toolbar: the file and its own draft (Settings and Advanced are the page's sections) */}
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="mono truncate text-[12px] text-fg-muted" title={selected}>{selected}</span>
                 {file.data?.in_draft && <Badge tone="warn">draft</Badge>}
                 {mode === 'advanced' && !canAdvanced && <Badge>read-only</Badge>}
               </div>
-              <Segmented<Mode>
-                value={mode}
-                onChange={switchMode}
-                options={[
-                  { value: 'settings', label: <><SlidersHorizontal className="size-3.5" /> Settings</>, disabled: !file.data?.format, title: file.data?.format ? undefined : 'No settings view for this file type' },
-                  { value: 'advanced', label: <><Code2 className="size-3.5" /> Advanced</> },
-                ]}
-              />
               <div className="flex items-center justify-end gap-1.5">
                 {file.data?.in_draft && canWrite && (
                   <Button variant="ghost" size="sm" onClick={() => discard.mutate(selected)} title="Discard this file's draft">
@@ -474,5 +481,6 @@ export function ComponentPage() {
         Unapplied changes to {draftFiles} file{draftFiles === 1 ? '' : 's'} of {c.title} will be lost. The live configuration isn't affected.
       </Confirm>
     </div>
+    </SectionLayout>
   )
 }
