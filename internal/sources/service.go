@@ -565,6 +565,51 @@ func (s *Service) Get(ctx context.Context, id string) (*Source, error) { return 
 // List returns every source, in pairing order.
 func (s *Service) List(ctx context.Context) ([]*Source, error) { return s.o.Store.List(ctx) }
 
+// CorePool is one UE address pool a paired packet core announces, from its
+// DNS manifest facts: Name is the data network, Subnet the pool CIDR.
+type CorePool struct {
+	Source  string
+	Name    string
+	Subnet  string
+	Purpose string
+}
+
+// CorePools are the UE address pools of every paired core (its data
+// networks), decoded from the accepted manifests' facts. EasyDNS's FRR
+// import always accepts these, so it tracks a core's pools without a frozen
+// accept list (a data network added to the core is accepted on the next
+// render). Deduplicated by subnet, in pairing order.
+func (s *Service) CorePools() []CorePool {
+	s.mu.Lock()
+	accepted := append([]acceptedManifest(nil), s.accepted...)
+	s.mu.Unlock()
+	var out []CorePool
+	seen := map[string]bool{}
+	for _, a := range accepted {
+		if a.m == nil || len(a.m.Facts) == 0 {
+			continue
+		}
+		var f struct {
+			DNNs []struct {
+				Name     string `json:"name"`
+				IPv4Pool string `json:"ipv4_pool"`
+				Purpose  string `json:"purpose"`
+			} `json:"dnns"`
+		}
+		if json.Unmarshal(a.m.Facts, &f) != nil {
+			continue
+		}
+		for _, d := range f.DNNs {
+			if d.IPv4Pool == "" || seen[d.IPv4Pool] {
+				continue
+			}
+			seen[d.IPv4Pool] = true
+			out = append(out, CorePool{Source: a.name, Name: d.Name, Subnet: d.IPv4Pool, Purpose: d.Purpose})
+		}
+	}
+	return out
+}
+
 // ---------------------------------------------------------------- sync
 
 // failed records a failed contact: the state says what kind.

@@ -83,6 +83,13 @@ type FRRInput struct {
 	// the role's OSPF cost on the floating interfaces and the UE pools'
 	// BGP announcements for the active role only.
 	HA *HA
+	// CorePools are the packet core's current UE address pools, learned
+	// from the core (its data networks). They are always accepted from the
+	// BGP neighbours, on top of the import preset, so the pools the core
+	// announces are tracked without a frozen accept list: a pool added to
+	// the core is accepted on the next render. Empty: nothing is added
+	// (the render is then identical to before this field existed).
+	CorePools []netip.Prefix
 }
 
 // FRRFiles are the rendered FRR files. Conf has «secret:…» placeholders.
@@ -226,9 +233,44 @@ func GuardDescription(m Model, in FRRInput) []string {
 	return out
 }
 
+// poolEntry renders one pool prefix as a prefix-list entry (a /32 or /128
+// exactly, anything else with "le <max>").
+func poolEntry(u netip.Prefix) string {
+	if u.Bits() == u.Addr().BitLen() {
+		return u.String()
+	}
+	return fmt.Sprintf("%s le %d", u, u.Addr().BitLen())
+}
+
+// unionPrefixes returns a then b, each network once (masked). When b is
+// empty it returns a unchanged, so a render without core pools is identical.
+func unionPrefixes(a, b []netip.Prefix) []netip.Prefix {
+	if len(b) == 0 {
+		return a
+	}
+	out := make([]netip.Prefix, 0, len(a)+len(b))
+	seen := map[netip.Prefix]bool{}
+	add := func(p netip.Prefix) {
+		m := p.Masked()
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	for _, p := range a {
+		add(p)
+	}
+	for _, p := range b {
+		add(p)
+	}
+	return out
+}
+
 // importEntries turns the import policy into prefix-list entries for one
-// family. A nil result means the list is empty (accept nothing).
-func importEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
+// family. A nil result means the list is empty (accept nothing). corePools
+// are the packet core's UE pools: they are always accepted (on top of a
+// custom list; the pool presets already carry them through pools).
+func importEntries(ip *ImportPolicy, pools, corePools []netip.Prefix, v4 bool) []string {
 	def, all := "0.0.0.0/0", "0.0.0.0/0 le 32"
 	if !v4 {
 		def, all = "::/0", "::/0 le 128"
@@ -238,11 +280,7 @@ func importEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
 		if u.Addr().Is4() != v4 {
 			continue
 		}
-		if u.Bits() == u.Addr().BitLen() {
-			poolEntries = append(poolEntries, u.String())
-		} else {
-			poolEntries = append(poolEntries, fmt.Sprintf("%s le %d", u, u.Addr().BitLen()))
-		}
+		poolEntries = append(poolEntries, poolEntry(u))
 	}
 	switch ip.Preset {
 	case ImportAll:
@@ -255,6 +293,7 @@ func importEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
 		return poolEntries
 	case ImportCustom:
 		var out []string
+		seen := map[string]bool{}
 		for _, e := range ip.Accept {
 			p, ge, le, err := parseImportEntry(e)
 			if err != nil || p.Addr().Is4() != v4 {
@@ -268,6 +307,15 @@ func importEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
 				s += " le " + strconv.Itoa(le)
 			}
 			out = append(out, s)
+			seen[p.String()] = true
+		}
+		// The core's own UE pools are always accepted, on top of the list.
+		for _, u := range corePools {
+			if u.Addr().Is4() != v4 || seen[u.Masked().String()] {
+				continue
+			}
+			out = append(out, poolEntry(u.Masked()))
+			seen[u.Masked().String()] = true
 		}
 		return out
 	}
@@ -393,7 +441,7 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	if in.ExporterPort == 0 {
 		in.ExporterPort = DefaultFRRExporterPort
 	}
-	pools := m.UEPoolPrefixes()
+	pools := unionPrefixes(m.UEPoolPrefixes(), in.CorePools)
 	ospf6 := r.OSPF != nil && r.OSPF.IPv6
 	bgp6 := len(r.neighbors(false)) > 0
 	bgp4 := len(r.neighbors(true)) > 0
@@ -433,7 +481,7 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	}
 	use4 := bgp4 || ospf4
 	use6 := bgp6 || ospf6
-	imp4, imp6 := importEntries(&r.Import, pools, true), importEntries(&r.Import, pools, false)
+	imp4, imp6 := importEntries(&r.Import, pools, in.CorePools, true), importEntries(&r.Import, pools, in.CorePools, false)
 	rej4, rej6 := rejectEntries(&r.Import, pools, true), rejectEntries(&r.Import, pools, false)
 	// Neighbors with their own import policy get their own lists.
 	type ownImport struct {
@@ -448,7 +496,7 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 			if n.Import == nil {
 				continue
 			}
-			o := ownImport{n: n, v4: v4, imp: importEntries(n.Import, pools, v4), rej: rejectEntries(n.Import, pools, v4)}
+			o := ownImport{n: n, v4: v4, imp: importEntries(n.Import, pools, in.CorePools, v4), rej: rejectEntries(n.Import, pools, v4)}
 			o.pli, o.plr, o.rm = neighborImportNames(n.Address, v4)
 			own = append(own, o)
 		}

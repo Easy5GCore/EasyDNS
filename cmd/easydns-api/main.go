@@ -275,6 +275,17 @@ func run(cfgPath string) error {
 	}
 	dnsProv.SetChecks(srcSvc.Checks)
 	dnsProv.SetDraftHook(srcSvc.DraftHook)
+	// The FRR import always accepts the paired cores' UE pools (their data
+	// networks), so EasyDNS tracks a core's pools without a frozen accept
+	// list: a pool added to the core is accepted on the next render.
+	netSvc.SetCorePools(func(context.Context) []network.CorePool {
+		pools := srcSvc.CorePools()
+		out := make([]network.CorePool, 0, len(pools))
+		for _, p := range pools {
+			out = append(out, network.CorePool{DNN: p.Name, Subnet: p.Subnet})
+		}
+		return out
+	})
 
 	// Ownership by EasyOpen5GS: the owner code, the claim, the owned areas.
 	ownerSvc := owner.New(owner.Options{DB: database, Box: box, Accounts: authSvc, Audit: auditLog, Instance: srcSvc.InstanceID,

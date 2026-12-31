@@ -1,6 +1,9 @@
 package network
 
-import "context"
+import (
+	"context"
+	"net/netip"
+)
 
 // UEPools are the UE address pools the operator declared: the UE pool
 // routes, then the firewall's UE pools, each once, in that order.
@@ -56,6 +59,19 @@ type CorePool struct {
 // SetCorePools sets where the core plan's UE pools come from (the
 // provisioner's plan in force).
 func (s *Service) SetCorePools(f func(ctx context.Context) []CorePool) { s.corePools = f }
+
+// corePoolPrefixes are the core's UE pools as masked prefixes, for the FRR
+// renderer to always accept (FRRInput.CorePools). A pool that does not parse
+// is skipped. Empty when no source is set (SetCorePools not called).
+func (s *Service) corePoolPrefixes(ctx context.Context) []netip.Prefix {
+	var out []netip.Prefix
+	for _, c := range s.CorePools(ctx) {
+		if p, err := netip.ParsePrefix(c.Subnet); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
 
 // CorePools are the UE pools of the core plan in force (none before the
 // first deployment or without a source).
